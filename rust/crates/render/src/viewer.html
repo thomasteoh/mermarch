@@ -1,0 +1,884 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:">
+<title>%TITLE%</title>
+<style>
+%CSS%
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html{color-scheme:%SCHEME%}
+html,body{height:100%;margin:0}
+body{display:flex;flex-direction:column;font:14px/1.4 %SANS%;color:%INK%;background:%PAPER%}
+header{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;padding:10px 16px;border-bottom:1px solid %BORDER%}
+h1{font-size:16px;font-weight:600;margin:0 8px 0 0}
+button,select,input{font:inherit;color:inherit;background:%PAPER%;border:1px solid %BORDER%;border-radius:6px;padding:5px 10px;min-height:32px}
+button{cursor:pointer}
+button:hover{background:%SURFACE%}
+:focus-visible{outline:2px solid %ACCENT%;outline-offset:2px}
+.tabs{display:flex;padding-left:1px;max-width:100%;overflow-x:auto}
+.tabs button{border-radius:0;margin-left:-1px}
+.tabs button:first-child{border-radius:6px 0 0 6px;margin:0}
+.tabs button:last-child{border-radius:0 6px 6px 0}
+.tabs button[aria-pressed=true]{background:%INK%;color:%PAPER%;border-color:%INK%}
+a{color:%LINK%}
+#sources{position:relative}
+#sources ol{position:absolute;bottom:100%;left:0;margin:0 0 8px;padding:10px 14px;list-style:none;width:max-content;max-width:min(520px,90vw);max-height:50vh;overflow:auto;background:%CARD%;border:1px solid %BORDER%;border-radius:8px}
+label{display:flex;align-items:center;gap:6px;color:%MUTED%}
+label select,label input{color:%INK%}
+#find{width:170px}
+main{flex:1;display:flex;min-height:0}
+#stage{flex:1;position:relative;overflow:hidden;touch-action:none;cursor:grab;min-width:0}
+#stage.drag{cursor:grabbing}
+.view{position:absolute;left:0;top:0;transform-origin:0 0}
+.view svg{display:block}
+.el{cursor:pointer}
+.el:focus{outline:none}
+.el:focus-visible .face{stroke:%ACCENT%;stroke-width:3}
+.view.tracing .el,.view.tracing .ln{opacity:.16}
+.view.tracing .el.on,.view.tracing .ln.on{opacity:1}
+.view.tracing .coast{opacity:.45}
+.el.pick .face{stroke:%INK%;stroke-width:2.5;stroke-dasharray:none}
+@media (prefers-reduced-motion:no-preference){.el,.ln{transition:opacity .15s}}
+.el.now .face{stroke:%ACCENT%;stroke-width:2.5;stroke-dasharray:none}
+.view.tracing .past:not(.on){opacity:.55}
+.view.tracing .tag.past{opacity:1}
+.view[data-like=matrix] .el{mix-blend-mode:%BLEND%}
+.logo{flex:none}
+#steps{position:absolute;left:12px;right:150px;bottom:12px;display:flex;gap:4px;align-items:center;width:fit-content;max-width:640px;padding:4px;background:%CARD%;border:1px solid %BORDER%;border-radius:8px;cursor:default}
+#steps p{margin:0;padding:0 8px;overflow-wrap:anywhere}
+#steps small{display:block;color:%MUTED%;font-size:12px}
+#steps button{min-width:32px;padding:5px 8px;flex:none}
+#steps [aria-disabled=true]{opacity:.4;cursor:default}
+#zoom{position:absolute;right:12px;bottom:12px;display:flex;gap:4px}
+#zoom button{min-width:32px;padding:5px 8px}
+aside{width:290px;flex:none;border-left:1px solid %BORDER%;padding:16px;overflow:auto}
+aside h2{font-size:16px;margin:0 0 2px;padding-right:32px;overflow-wrap:anywhere}
+aside h3{font-size:13px;margin:16px 0 4px}
+aside p{margin:0 0 8px;color:%MUTED%}
+aside h2+p{padding-right:32px}
+aside dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:12px 0}
+aside dt{color:%MUTED%}
+aside dd{margin:0;overflow-wrap:anywhere}
+aside code{font:12px %MONO%}
+aside ul{list-style:none;margin:0;padding:0}
+aside li button{width:100%;text-align:left;border:0;padding:5px 8px;margin:0 -8px}
+aside li small{display:block;color:%MUTED%;font-size:12px}
+#close{position:absolute;right:12px}
+#panel{position:relative}
+footer{display:flex;flex-wrap:wrap;gap:6px 18px;padding:8px 16px;border-top:1px solid %BORDER%;color:%MUTED%;font-size:13px;min-height:36px}
+footer span{display:inline-flex;align-items:center;gap:6px}
+footer i{width:13px;height:13px;border-radius:3px;border:1px solid #9aa5af}
+#shades{display:contents}
+footer .line{display:inline-flex;align-items:center;gap:6px;min-height:26px;padding:2px 8px}
+footer .line[aria-pressed=false]{opacity:.45;text-decoration:line-through}
+.ln.off{display:none}
+.el.idle{opacity:.3}
+.view.near:not(.tracing) .el,.view.near:not(.tracing) .ln{opacity:.4}
+.view.near:not(.tracing) .el.by,.view.near:not(.tracing) .ln.by{opacity:1}
+.hit{fill:none;stroke:transparent;stroke-width:14;pointer-events:stroke}
+.bead{fill:none;stroke-linecap:round;stroke-dasharray:.1 20;pointer-events:none;animation:flow var(--pace,.9s) linear infinite}
+.bead.back{animation-direction:reverse}
+@keyframes flow{from{stroke-dashoffset:20.1}to{stroke-dashoffset:0}}
+@media (prefers-reduced-motion:reduce){.bead{animation:none;display:none}}
+#tip{position:absolute;z-index:2;max-width:300px;padding:9px 12px;background:%CARD%;border:1px solid %BORDER%;border-radius:8px;box-shadow:0 3px 12px rgba(0,0,0,.16);pointer-events:none;font-size:13px;overflow-wrap:anywhere}
+#tip strong{display:block;font-size:14px}
+#tip p{margin:2px 0 0}
+#tip p.quiet{color:%MUTED%}
+code,#tip code{font:.92em %MONO%}
+aside .cols{width:100%;border-collapse:collapse;font-size:12.5px}
+aside .cols td{padding:4px 6px 4px 0;border-top:1px solid %BORDER%;vertical-align:top;overflow-wrap:anywhere}
+aside .cols small{color:%MUTED%;display:block}
+@media (max-width:700px){main{flex-direction:column}aside{width:auto;max-height:45%;border-left:0;border-top:1px solid %BORDER%}#find{width:130px}}
+@media print{header>:not(.logo),#steps button,#zoom,#tip,aside{display:none!important}html,body{height:auto}body,main,#stage{display:block;overflow:visible}.view{position:static;transform:none!important}.view svg{width:100%;height:auto;max-height:88vh}header:not(:has(.logo)){display:none}header{border:0}#steps{position:static;border:0}#sources summary{list-style:none}#sources ol{position:static;border:0;max-height:none;max-width:none;padding:0}*{print-color-adjust:exact}}
+</style>
+</head>
+<body>
+<header>
+%LOGO%<h1>%TITLE%</h1>
+<div class="tabs" role="group" aria-label="View">
+<button data-view="board">Board</button><button data-view="flow">Flow</button><button data-view="layers">Layers</button><button data-view="map">Map</button><button data-view="entities">Entities</button><button data-view="matrix">Matrix</button><button data-view="transit">Transit</button><button data-view="meaning">Meaning</button><button data-view="focus">Focus</button>
+</div>
+<label id="named-row" hidden>Show <select id="named"><option value="">Everything</option></select></label>
+<label id="detail-row">Detail <select id="detail"></select></label>
+<label>Colour by <select id="shade"></select></label>
+<button id="back" hidden>Back</button>
+<label id="way-row">Trace <select id="way"><option value="both">Both ways</option><option value="up">What leads here</option><option value="down">What follows</option></select></label>
+<label id="flow-row">Animate <select id="flow"><option value="hover">On hover</option><option value="always">Always</option><option value="off">Off</option></select></label>
+<label id="walk-row" hidden>Walk through <select id="walk"><option value="">Nothing</option></select></label>
+<label>Find <input id="find" type="search" list="names" autocomplete="off"><datalist id="names"></datalist></label>
+</header>
+<main>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>%DEFS%</defs></svg>
+<div id="stage">
+<div id="tip" role="tooltip" hidden></div>
+<div id="steps" role="group" aria-label="Steps" hidden><button id="prev" aria-label="Previous step">&larr;</button><button id="next" aria-label="Next step">&rarr;</button><p id="said" aria-live="polite"></p><button id="stop" aria-label="Stop the walk">&times;</button></div>
+<div id="zoom"><button id="out" aria-label="Zoom out">&minus;</button><button id="in" aria-label="Zoom in">+</button><button id="fit">Fit</button></div>
+</div>
+<aside id="panel" hidden aria-live="polite"></aside>
+</main>
+<footer>%KEY%<span id="shades"></span></footer>
+<script type="application/json" id="data">%DATA%</script>
+<script>
+(function () {
+  "use strict";
+  var data = JSON.parse(document.getElementById("data").textContent);
+  var $ = function (id) { return document.getElementById(id); };
+  var stage = $("stage"), panel = $("panel");
+  function push(m, k, v) { if (!m.has(k)) m.set(k, []); m.get(k).push(v); }
+  // An environment can change what's there, so each has facts of its own.
+  // Elements name each other by position in the file. Everything below uses ids.
+  function world(w) {
+    var all = w.elements, byId = new Map(), leaves = new Map(), out = new Map(), into = new Map(), links = [], told = new Set();
+    all.forEach(function (e) { e.leaf = true; byId.set(e.id, e); leaves.set(e.id, new Set()); });
+    all.forEach(function (e) {
+      if (e.parent != null) { all[e.parent].leaf = false; e.parent = all[e.parent].id; }
+      e.layer = e.layer ? e.layer[0].toUpperCase() + e.layer.slice(1) : "";
+      e.refs = (e.refs || []).map(function (r) { return data.refs[r]; });
+    });
+    all.forEach(function (e) {
+      if (e.leaf) for (var p = e; p; p = byId.get(p.parent)) leaves.get(p.id).add(e.id);
+    });
+    // A connection between groups holds for everything inside them.
+    w.links.forEach(function (l) {
+      leaves.get(all[l.from].id).forEach(function (a) { leaves.get(all[l.to].id).forEach(function (b) {
+        var k = JSON.stringify([a, b, l.line]);
+        if (told.has(k)) return;
+        told.add(k);
+        links.push(Object.assign({}, l, { from: a, to: b, line: data.kinds[l.line] }));
+      }); });
+    });
+    links.forEach(function (l) {
+      push(out, l.from, l); push(into, l.to, l);
+      if (l.both) { var r = { from: l.to, to: l.from, line: l.line, label: l.label, twin: l }; push(out, r.from, r); push(into, r.to, r); }
+    });
+    return { apart: w.apart, all: all, byId: byId, leaves: leaves, links: links, out: out, into: into };
+  }
+  data.worlds.forEach(function (w) {
+    w.apart = w.base != null;
+    if (w.apart) w.elements = JSON.parse(JSON.stringify(data.worlds[w.base].elements)).concat(w.elements);
+  });
+  var worlds = data.worlds.map(world), main = worlds[0], here, all, byId, leaves, links, out, into;
+  function enter(w) {
+    if (w === here) return false;
+    here = w; all = w.all; byId = w.byId; leaves = w.leaves; links = w.links; out = w.out; into = w.into;
+    $("names").replaceChildren.apply($("names"), all.map(function (e) { var o = document.createElement("option"); o.value = e.label; o.label = e.id; return o; }));
+    return true;
+  }
+  // Relationships between tables aren't in any line style, so none hides them.
+  function gone(line) { return !here.apart && hidden.has(line); }
+  enter(main);
+  var named = data.named || [], walks = data.walks || [];
+  var views = data.views.map(function (v) {
+    var n = v.n == null ? null : named[v.n];
+    return { kind: v.k, depth: String(v.d || 0), root: v.r == null ? null : all[v.r].id, name: n && n.name, world: worlds[v.e || 0], like: v.v || v.k, w: v.w / 10, h: v.h / 10, raw: v, node: null, touched: false };
+  });
+
+  var flowed = data.interact.flow;
+  var state = { name: data.name || null, walk: "", step: 1, view: data.start, depth: String(data.depth), shade: "", way: "both", pick: null, root: data.focus == null ? null : all[data.focus].id };
+  var hidden = new Set();
+  if ((data.show || []).length) document.querySelectorAll("[data-show]").forEach(function (b) { if (!data.show.includes(b.dataset.show)) hidden.add(b.dataset.show); });
+  var asked = Array.from(hidden); // what the drawing itself leaves out. A named view has already done so
+  if (state.view === "named") hidden.clear();
+  var trail = []; // earlier focus elements, for Back
+  var place = new Map(); // pan and zoom, remembered for each view
+
+  function make(tag, text, cls) {
+    var n = document.createElement(tag);
+    if (text != null) n.textContent = text;
+    if (cls) n.className = cls;
+    return n;
+  }
+  // Styled text arrives as pairs, so nothing here is parsed as HTML.
+  function write(n, v) {
+    if (typeof v === "string") n.append(v);
+    else (v || []).forEach(function (r) { n.append(r[1] ? make(r[1], r[0]) : r[0]); });
+    return n;
+  }
+  function table(title, rows, cells) {
+    if (!rows || !rows.length) return;
+    panel.append(make("h3", title));
+    var t = make("table", null, "cols");
+    rows.forEach(function (r) {
+      var tr = make("tr");
+      cells(r).forEach(function (c) { var td = make("td", c[0]); if (c[1]) td.append(make("small", c[1])); tr.append(td); });
+      t.append(tr);
+    });
+    panel.append(t);
+  }
+  function current() {
+    if (state.view === "focus") return views.find(function (v) { return v.kind === "focus" && v.root === state.root; });
+    if (state.view === "named") return views.find(function (v) { return v.kind === "named" && v.name === state.name; });
+    var kind = views.filter(function (v) { return v.kind === state.view; });
+    return kind.find(function (v) { return v.depth === state.depth; }) || kind[kind.length - 1];
+  }
+
+  // Building a view. The file holds each card once, and lines as short steps
+  // in tenths of a pixel.
+  var corners = ["60,0,60,60", "60,0,60,-60", "-60,0,-60,60", "-60,0,-60,-60", "0,60,60,60", "0,60,-60,60", "0,-60,60,-60", "0,-60,-60,-60"];
+  function route(s) {
+    if (s[0] === "!") return s.slice(1).replace(/_/g, " ");
+    return s.replace(/([a-zA-Z])([-\d.,]*)/g, function (_, c, rest) {
+      var corner = "ABCDEFGH".indexOf(c), n = (corner < 0 ? rest : corners[corner]).split(",").map(Number);
+      function t(i) { return n[i] / 10; }
+      if (corner >= 0) return "q" + t(0) + " " + t(1) + " " + t(2) + " " + t(3);
+      if (c === "P" || c === "N") {
+        var k = c === "P" ? 1 : -1, wide = (n[1] || 0) / 10;
+        if (!data.kinds.some(function (l, i) { return n[0] >> i & 1 && !gone(l); })) return "h" + k * (10 + wide);
+        var turn = "a5 5 0 0 " + (k > 0 ? 1 : 0) + " " + 5 * k;
+        return turn + " -5h" + k * wide + turn + " 5";
+      }
+      if (c === "a") return "a" + t(0) + " " + t(1) + " " + n[2] + " " + n[3] + " " + n[4] + " " + t(5) + " " + t(6);
+      return c + n.map(function (x) { return x / 10; }).join(" ");
+    });
+  }
+  function clean(s) { return String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;"); }
+  // Undoes `numbers` in pieces.rs. Each is a step from the one `row` before it.
+  function numbers(s, row) {
+    var out = [], v = 0, k = 1;
+    for (var i = 0; i < s.length; i++) {
+      var c = s.charCodeAt(i), d = c - 35 - (c > 92) - (c > 60);
+      v += d % 45 * k; k *= 45;
+      if (d < 45) { out.push((v % 2 ? -(v + 1) / 2 : v / 2) + (out[out.length - row] || 0)); v = 0; k = 1; }
+    }
+    return out;
+  }
+  var pieces = data.parts.split(" ");
+  function part(i) { return numbers(pieces[i], 0).map(function (s) { return data.strings[s]; }).join(""); }
+  function put(html, more, x, y) { return "<g" + more + ' transform="translate(' + x / 10 + " " + y / 10 + ')"' + html.slice(2); }
+  function each(s, n, f) { var list = numbers(s || "", n); for (var i = 0; i < list.length; i += n) f(list[i], list[i + 1], list[i + 2], list[i + 3], i / n); }
+  function build(v) {
+    var r = v.raw, html = ['<svg width="' + v.w + '" height="' + v.h + '" viewBox="0 0 ' + v.w + " " + v.h + '">'], ends = [];
+    function element(e, p, x, y) { html.push(put(part(p), ' data-id="' + clean(all[e].id) + '"', x, y)); }
+    function back(e, p, x, y) { html.push(put(part(p), ' data-back="1" data-id="' + clean(all[e].id) + '"', x, y)); }
+    function onLine(l, p, x, y) { html.push(put(part(p), ends[l], x, y)); }
+    (r.g || []).forEach(function (p) { html.push(part(p)); });
+    each(r.y, 3, function (p, x, y) { html.push('<g transform="translate(' + x / 10 + " " + y / 10 + ')">' + part(p) + "</g>"); });
+    each(r.u, 4, back);
+    (r.c || []).forEach(function (p) { html.push(part(p)); });
+    var paths = (r.p || "").split(" ");
+    each(r.l, 3, function (a, b, style, _, i) {
+      ends.push(' data-from="' + clean(all[a].id) + '" data-to="' + clean(all[b].id) + '"');
+      var d = paths[i].split("~"), k = 0;
+      html.push("<g" + ends[i] + ' data-path="' + i + '"' + data.strings[style].slice(2).replace(/~/g, function () { return route(d[k++] || ""); }));
+    });
+    each(r.m, 4, onLine); each(r.o, 4, element); each(r.t, 4, onLine);
+    var n = make("div", null, "view");
+    n.dataset.kind = v.kind; n.dataset.like = v.like; n.dataset.depth = v.depth; n.dataset.root = v.root || "";
+    n.innerHTML = html.join("") + "</svg>";
+    n.querySelectorAll(".el").forEach(function (g) {
+      // Containers are drawn in two parts. Only the one with the title takes focus.
+      if (g.dataset.back) return;
+      g.setAttribute("tabindex", "0"); g.setAttribute("role", "button");
+      g.setAttribute("aria-label", byId.get(g.dataset.id).label);
+    });
+    n.querySelectorAll("[data-path]").forEach(function (g) {
+      var p = g.querySelector("path");
+      if (!p) return;
+      var h = document.createElementNS(p.namespaceURI, "path");
+      h.setAttribute("class", "hit"); h.setAttribute("d", p.getAttribute("d"));
+      g.append(h);
+    });
+    return n;
+  }
+  // A view is built when it's opened. The last few are kept, for going back.
+  var kept = [];
+  function open(v) {
+    if (!v.node) v.node = build(v);
+    kept = kept.filter(function (x) { return x !== v; }).concat(v);
+    while (kept.length > 8) kept.shift().node = null;
+    stage.querySelectorAll(".view").forEach(function (n) { if (n !== v.node) n.remove(); });
+    if (!v.node.isConnected) stage.prepend(v.node);
+  }
+
+  // Follow lines away from the picked element, one direction at a time.
+  function walk(start, next, end) {
+    var seen = new Set(start), used = new Set(), queue = Array.from(start);
+    while (queue.length) {
+      (next.get(queue.pop()) || []).forEach(function (l) {
+        if (gone(l.line)) return;
+        used.add(l.twin || l);
+        if (!seen.has(l[end])) { seen.add(l[end]); queue.push(l[end]); }
+      });
+    }
+    return { seen: seen, used: used };
+  }
+  function trace() {
+    if (!state.pick) return null;
+    var start = leaves.get(state.pick), seen = new Set(start), used = new Set();
+    [["up", into, "from"], ["down", out, "to"]].forEach(function (d) {
+      if (state.way !== "both" && state.way !== d[0]) return;
+      var r = walk(start, d[1], d[2]);
+      r.seen.forEach(function (x) { seen.add(x); });
+      r.used.forEach(function (x) { used.add(x); });
+    });
+    return { seen: seen, used: Array.from(used) };
+  }
+  function covers(id, set) {
+    var hit = false;
+    (leaves.get(id) || []).forEach(function (x) { hit = hit || set.has(x); });
+    return hit;
+  }
+  // Stepping through a named trace. A step lights up the line between its two
+  // ends, or between whatever this view shows in their place.
+  function ends(s) { return [s.from, s.to].map(function (n) { return main.all[n].id; }); }
+  function along(s, lines, track) {
+    var e = ends(s).map(function (id) { return leaves.get(id) || new Set(); });
+    function way(a, b) { return lines.filter(function (g) { return covers(g.dataset.from, a) && covers(g.dataset.to, b); }); }
+    var hit = way(e[0], e[1]);
+    if (!hit.length) hit = way(e[1], e[0]);
+    // On a transit map every trace has a line of its own.
+    var own = hit.filter(function (g) { return g.dataset.track === String(track); });
+    return own.length ? own : hit;
+  }
+  function standing(v, id) { // the element itself, or the nearest one around it
+    for (var e = byId.get(id); e; e = byId.get(e.parent)) {
+      var g = Array.from(v.querySelectorAll(".el")).filter(function (g) { return g.dataset.id === e.id; }).pop();
+      if (g) return g;
+    }
+    return null;
+  }
+  function walking() { return state.view === "focus" ? null : walks.find(function (w) { return w.name === state.walk; }); }
+  function paintWalk(v, walk) {
+    var lines = Array.from(v.querySelectorAll(".ln")), cards = Array.from(v.querySelectorAll(".el")), on = [], none = false;
+    v.classList.add("tracing");
+    lines.concat(cards).forEach(function (g) { g.classList.remove("on", "past", "now", "pick"); });
+    walk.steps.slice(0, state.step).forEach(function (s, i) {
+      var now = i === state.step - 1, set = new Set(), marks = ends(s).map(function (id) { return standing(v, id); }).filter(Boolean);
+      marks.forEach(function (g) { set.add(g.dataset.id); });
+      lines.filter(function (g) { return g.classList.contains("now"); }).forEach(function (g) { g.classList.remove("now"); });
+      var lit = along(s, lines, walk.track);
+      if (now) none = !lit.length;
+      lit.forEach(function (g) { g.classList.add(now ? "on" : "past", now ? "now" : "past"); });
+      // What holds a lit card stays clear, so the card isn't seen through it.
+      cards.forEach(function (g) {
+        set.forEach(function (x) { for (var e = byId.get(x); e; e = byId.get(e.parent)) if (e.id === g.dataset.id) g.classList.add(now ? "on" : "past"); });
+      });
+      if (now) { on = marks; marks.forEach(function (g) { g.classList.add("now"); }); }
+    });
+    var s = walk.steps[state.step - 1], said = $("said");
+    function name(i, column) { var id = ends(s)[i]; return (byId.get(id) || main.byId.get(id)).label + (column ? "." + column : ""); }
+    said.replaceChildren(make("small", walk.label + ", step " + state.step + " of " + walk.steps.length), name(0, s.out) + " \u2192 " + name(1, s.into));
+    if (s.says) { said.append(": "); write(said, s.says); }
+    if (on.length < 2) said.append(make("small", "This view doesn't show both ends"));
+    else if (none && on[0] !== on[1]) said.append(make("small", "No line in this view shows this step"));
+    $("prev").setAttribute("aria-disabled", state.step <= 1);
+    $("next").setAttribute("aria-disabled", state.step >= walk.steps.length);
+    return on;
+  }
+  // Slides the drawing when a step is out of sight.
+  function sight(marks) {
+    if (!marks.length) return;
+    var s = stage.getBoundingClientRect(), r = marks.map(function (g) { return g.getBoundingClientRect(); });
+    var a = Math.min.apply(null, r.map(function (b) { return b.left; })), b = Math.max.apply(null, r.map(function (b) { return b.right; }));
+    var c = Math.min.apply(null, r.map(function (b) { return b.top; })), d = Math.max.apply(null, r.map(function (b) { return b.bottom; }));
+    if (a >= s.left && b <= s.right && c >= s.top && d <= s.bottom - bar()) return;
+    var p = place.get(current());
+    p.x += (s.left + s.right - a - b) / 2; p.y += (s.top + s.bottom - bar() - c - d) / 2;
+    move();
+  }
+  function bar() { return $("steps").hidden ? 0 : $("steps").offsetHeight + 20; }
+  function step(by) {
+    var w = walking();
+    if (!w) return;
+    state.step = Math.max(1, Math.min(w.steps.length, state.step + by));
+    var marks = paintWalk(current().node, w);
+    paintNear(); save(); sight(marks);
+  }
+  function tour(name) {
+    state.walk = name; state.step = 1; state.pick = null;
+    if (state.view === "focus") state.view = data.start === "focus" || data.start === "named" ? "flow" : data.start;
+    details(); show(); keepInSight(); step(0);
+  }
+
+  function paintTrace() {
+    var w = walking();
+    $("steps").hidden = !w; $("walk").value = w ? w.name : "";
+    current().node.querySelectorAll(".now,.past").forEach(function (g) { g.classList.remove("now", "past"); });
+    if (w) { paintWalk(current().node, w); return; }
+    // A focus view already shows one trace, so nothing in it is dimmed.
+    var v = current().node, t = state.view === "focus" ? null : trace();
+    v.classList.toggle("tracing", !!t);
+    v.querySelectorAll(".el").forEach(function (g) {
+      g.classList.toggle("on", !!t && covers(g.dataset.id, t.seen));
+      g.classList.toggle("pick", g.dataset.id === state.pick);
+    });
+    v.querySelectorAll(".ln").forEach(function (g) {
+      var a = leaves.get(g.dataset.from), b = leaves.get(g.dataset.to);
+      g.classList.toggle("on", !!t && t.used.some(function (l) { return a.has(l.from) && b.has(l.to); }));
+    });
+  }
+
+  // Hide some line styles. Cards stay where they are, and fade when none of
+  // their lines are left.
+  function paintLines() {
+    var had = new Set(), has = new Set();
+    links.forEach(function (l) {
+      [l.from, l.to].forEach(function (x) { had.add(x); if (!gone(l.line)) has.add(x); });
+    });
+    var paths = (current().raw.p || "").split(" "), v = current().node;
+    v.querySelectorAll(".ln").forEach(function (g) {
+      g.classList.toggle("off", gone(g.dataset.line));
+      if (g.dataset.path == null) return;
+      var d = paths[g.dataset.path];
+      // A hop over a hidden line goes too.
+      if (/[PN]/.test(d)) g.querySelectorAll("path").forEach(function (p) { p.setAttribute("d", route(d.split("~")[0])); });
+    });
+    v.querySelectorAll(".el").forEach(function (g) { g.classList.toggle("idle", !here.apart && hidden.size > 0 && covers(g.dataset.id, had) && !covers(g.dataset.id, has)); });
+    document.querySelectorAll("[data-show]").forEach(function (b) { b.setAttribute("aria-pressed", !hidden.has(b.dataset.show)); });
+  }
+
+  // Colouring. A missing value gets its own colour, so gaps stand out.
+  var tints = %TINTS%, blank = "%BLANK%";
+  var shades = [["", "Nothing"], ["layer", "Layer"], ["domain", "Domain"], ["owner", "Owner"], ["status", "Status"]].filter(function (s) {
+    return !s[0] || worlds.some(function (w) { return w.all.some(function (e) { return e.leaf && e[s[0]]; }); });
+  });
+  var tags = new Set();
+  worlds.forEach(function (w) { w.all.forEach(function (e) { (e.tags || []).forEach(function (t) { tags.add(t); }); }); });
+  Array.from(tags).sort().forEach(function (t) { shades.push(["tag:" + t, "Tag: " + t]); });
+  shades.forEach(function (s) { var o = make("option", s[1]); o.value = s[0]; $("shade").append(o); });
+  function tagged(e, t) {
+    var hit = false;
+    leaves.get(e.id).forEach(function (x) { hit = hit || (byId.get(x).tags || []).includes(t); });
+    for (var p = e; p; p = byId.get(p.parent)) hit = hit || (p.tags || []).includes(t);
+    return hit;
+  }
+  function valueOf(e) {
+    if (state.shade.startsWith("tag:")) return tagged(e, state.shade.slice(4)) ? "Tagged" : "";
+    return e[state.shade] || "";
+  }
+  function paintShade() {
+    var names = [], missing = false;
+    if (state.shade) all.forEach(function (e) {
+      if (!e.leaf) return;
+      var v = valueOf(e);
+      if (!v) missing = true; else if (!names.includes(v)) names.push(v);
+    });
+    current().node.querySelectorAll(".el").forEach(function (g) {
+      var face = g.querySelector(".face"), halos = g.querySelectorAll(".halo"), e = byId.get(g.dataset.id);
+      if (face && !face.dataset.was) face.dataset.was = face.getAttribute("fill");
+      halos.forEach(function (h) { if (!h.dataset.was) h.dataset.was = h.getAttribute("stroke"); });
+      var v = state.shade ? valueOf(e) : null;
+      var c = v == null ? null : v ? tints[names.indexOf(v) % tints.length] : blank;
+      if (face) face.setAttribute("fill", c || face.dataset.was);
+      halos.forEach(function (h) { h.setAttribute("stroke", c || h.dataset.was); });
+    });
+    var key = $("shades");
+    key.replaceChildren();
+    if (!state.shade) return;
+    var tag = state.shade.startsWith("tag:");
+    names.concat(missing ? [""] : []).forEach(function (v) {
+      var s = make("span"), i = make("i");
+      i.style.background = v ? tints[names.indexOf(v) % tints.length] : blank;
+      s.append(i, v || (tag ? "Not tagged" : "Not set"));
+      key.append(s);
+    });
+  }
+
+  // Pointing at something lights up its lines, and beads run along them the way
+  // things move. A line's own dash and colour never change.
+  var set = data.interact, near = null, timer = 0, tip = $("tip");
+  document.documentElement.style.setProperty("--pace", { slow: "1.8s", normal: ".9s", fast: ".45s" }[set.speed]);
+  // Browsers repaint every moving line, so very large drawings only move on hover.
+  var most = 300;
+  function beads(g, on) {
+    g.querySelectorAll(".bead").forEach(function (b) { b.remove(); });
+    var p = g.querySelector("path"), way = g.dataset.way;
+    if (!on || here.apart || way === "none" || !g.querySelector(".hit") || p.getAttribute("fill") !== "none" || g.classList.contains("off")) return;
+    (way === "both" ? ["", " back"] : [""]).forEach(function (c) {
+      var b = document.createElementNS(p.namespaceURI, "path");
+      b.setAttribute("class", "bead" + c); b.setAttribute("d", p.getAttribute("d"));
+      var w = +p.getAttribute("stroke-width"), thick = w >= 3.5; // beads sit inside a thick line, and around a thin one
+      b.setAttribute("stroke", thick ? "%PAPER%" : p.getAttribute("stroke"));
+      b.setAttribute("stroke-width", thick ? w * .55 : w + 3.5);
+      g.insertBefore(b, g.querySelector(".hit"));
+    });
+  }
+  function under(g) { // the relations one drawn line stands for
+    var a = leaves.get(g.dataset.from), b = leaves.get(g.dataset.to);
+    return links.filter(function (l) { return l.line === g.dataset.line && a.has(l.from) && b.has(l.to); });
+  }
+  function reach(id) {
+    var start = leaves.get(id), seen = new Set(start), used = new Set();
+    [[into, "from"], [out, "to"]].forEach(function (d) {
+      var edge = Array.from(start), been = new Set(start);
+      for (var i = 0; edge.length && (!set.reach || i < set.reach); i++) {
+        var next = [];
+        edge.forEach(function (x) { (d[0].get(x) || []).forEach(function (l) {
+          if (gone(l.line)) return;
+          used.add(l.twin || l);
+          if (!been.has(l[d[1]])) { been.add(l[d[1]]); seen.add(l[d[1]]); next.push(l[d[1]]); }
+        }); });
+        edge = next;
+      }
+    });
+    return { seen: seen, used: used };
+  }
+  function paintNear() {
+    var v = current().node, g = near, lines = Array.from(v.querySelectorAll(".ln")), lit = null, seen = null;
+    if (g && g.classList.contains("ln")) {
+      lit = function (x) { return x.dataset.from === g.dataset.from && x.dataset.to === g.dataset.to && x.dataset.line === g.dataset.line; };
+      seen = new Set([].concat(Array.from(leaves.get(g.dataset.from)), Array.from(leaves.get(g.dataset.to))));
+    } else if (g) {
+      var r = reach(g.dataset.id);
+      seen = r.seen;
+      var used = Array.from(r.used);
+      lit = function (x) { var a = leaves.get(x.dataset.from), b = leaves.get(x.dataset.to); return used.some(function (l) { return l.line === x.dataset.line && a.has(l.from) && b.has(l.to); }); };
+    }
+    v.classList.toggle("near", !!g && set.highlight === "on" && lines.some(lit));
+    var always = set.flow === "always" && lines.length <= most;
+    lines.forEach(function (x) {
+      var on = !!lit && lit(x);
+      x.classList.toggle("by", on);
+      beads(x, set.flow !== "off" && (on || (always && !g) || x.classList.contains("now")));
+    });
+    v.querySelectorAll(".el").forEach(function (x) { x.classList.toggle("by", !!seen && covers(x.dataset.id, seen)); });
+  }
+  function describe(g) {
+    tip.replaceChildren();
+    var full = set.tooltips === "full";
+    function row(v, quiet) { if (v) tip.append(write(make("p", null, quiet ? "quiet" : ""), v)); }
+    if (g.classList.contains("ln")) {
+      var all = under(g), arrow = { both: " \u2194 ", none: " \u2013 " }[g.dataset.way] || " \u2192 ";
+      tip.append(make("strong", byId.get(g.dataset.from).label + arrow + byId.get(g.dataset.to).label));
+      var said = new Set();
+      all.forEach(function (l) {
+        var k = JSON.stringify([l.label, l.tip, l.volume]);
+        if (said.has(k) || said.size >= 5) return;
+        said.add(k);
+        row(l.label); row(l.volume, 1); row(l.tip, 1);
+      });
+      if (full && !here.apart) row(g.dataset.line + (all.length > 1 ? ", " + all.length + " connections" : ""), 1);
+      return;
+    }
+    var e = byId.get(g.dataset.id);
+    tip.append(make("strong", e.label));
+    row(e.tip || e.rich || e.detail);
+    if (!full) return;
+    if (e.tip) row(e.rich || e.detail, 1);
+    row([e.kind.replace(/_/g, " "), e.owner && "owned by " + e.owner, e.status].filter(Boolean).join(", "), 1);
+    if (e.formula) row(e.formula + (e.unit ? ", in " + e.unit : ""), 1);
+    if (e.fields) row(e.fields.length + (e.fields.length === 1 ? " column" : " columns") + (e.grain ? ", one row per " + e.grain : ""), 1);
+    if (e.metrics) row("Metrics: " + e.metrics.slice(0, 4).map(function (m) { return m.name; }).join(", ") + (e.metrics.length > 4 ? " and " + (e.metrics.length - 4) + " more" : ""), 1);
+  }
+  function putTip(x, y) {
+    var b = stage.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+    x -= b.left; y -= b.top;
+    tip.style.left = Math.max(4, Math.min(x + 14, b.width - w - 4)) + "px";
+    tip.style.top = (y + 18 + h > b.height ? Math.max(4, y - h - 12) : y + 18) + "px";
+  }
+  function target(ev) {
+    var g = ev.target.closest && ev.target.closest(".el,.ln");
+    // Only a group's title counts, or the pointer would always be inside one.
+    return g && g.classList.contains("el") && g.dataset.back ? null : g;
+  }
+  function point(g, x, y, wait) {
+    clearTimeout(timer);
+    timer = setTimeout(function () {
+      if (near !== g) { near = g; paintNear(); }
+      tip.hidden = !g || set.tooltips === "off";
+      if (!tip.hidden) { describe(g); putTip(x, y); }
+    }, wait);
+  }
+  stage.addEventListener("pointerover", function (ev) {
+    if (ev.pointerType === "touch" || fingers.size) return;
+    var g = target(ev);
+    if (g === near) { clearTimeout(timer); return; }
+    point(g, ev.clientX, ev.clientY, g ? 90 : 60);
+  });
+  stage.addEventListener("pointermove", function (ev) { if (!tip.hidden) putTip(ev.clientX, ev.clientY); });
+  stage.addEventListener("pointerleave", function () { point(null, 0, 0, 0); });
+  stage.addEventListener("pointerdown", function () { tip.hidden = true; });
+  stage.addEventListener("focusin", function (ev) {
+    var g = target(ev);
+    if (!g || !ev.target.matches(":focus-visible")) return;
+    var b = g.getBoundingClientRect();
+    point(g, b.left, b.bottom - 10, 0);
+  });
+  stage.addEventListener("focusout", function () { point(null, 0, 0, 0); });
+  document.addEventListener("keydown", function (ev) { if (ev.key === "Escape") tip.hidden = true; });
+  $("flow").onchange = function () { set.flow = this.value; paintNear(); save(); };
+
+  // Pan and zoom.
+    function fit() {
+    var v = current(), W = stage.clientWidth, H = stage.clientHeight - bar();
+    var k = Math.min(1.6, (W - 32) / v.w, (H - 32) / v.h);
+    place.set(v, { k: k, x: (W - v.w * k) / 2, y: (H - v.h * k) / 2 });
+    move();
+  }
+  function move() {
+    var v = current(), p = place.get(v);
+    v.node.style.transform = "translate(" + p.x + "px," + p.y + "px) scale(" + p.k + ")";
+  }
+  function zoom(f, x, y) {
+    var p = place.get(current()), k = Math.max(.1, Math.min(6, p.k * f));
+    if (x == null) { x = stage.clientWidth / 2; y = stage.clientHeight / 2; }
+    p.x = x - (x - p.x) * k / p.k; p.y = y - (y - p.y) * k / p.k; p.k = k;
+    move();
+  }
+  // A page that embeds this one still scrolls. Hold Ctrl or Cmd to zoom there.
+  var embedded = window.self !== window.top;
+  stage.addEventListener("wheel", function (ev) {
+    if (embedded && !ev.ctrlKey && !ev.metaKey) return;
+    ev.preventDefault();
+    var b = stage.getBoundingClientRect();
+    zoom(Math.exp(-ev.deltaY * (ev.ctrlKey ? .01 : .0015)), ev.clientX - b.left, ev.clientY - b.top);
+  }, { passive: false });
+  var fingers = new Map(), moved = 0;
+  function tools(ev) { return ev.target.closest("#zoom,#steps"); }
+  stage.addEventListener("pointerdown", function (ev) {
+    if (tools(ev)) return;
+    if (!fingers.size) moved = 0;
+    fingers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+  });
+  window.addEventListener("pointermove", function (ev) {
+    var f = fingers.get(ev.pointerId);
+    if (!f) return;
+    var others = Array.from(fingers.entries()).filter(function (x) { return x[0] !== ev.pointerId; });
+    var dx = ev.clientX - f.x, dy = ev.clientY - f.y, p = place.get(current());
+    moved += Math.abs(dx) + Math.abs(dy);
+    if (others.length) {
+      var o = others[0][1], b = stage.getBoundingClientRect();
+      var was = Math.hypot(f.x - o.x, f.y - o.y), now = Math.hypot(ev.clientX - o.x, ev.clientY - o.y);
+      if (was > 0) zoom(now / was, o.x - b.left, o.y - b.top);
+    } else if (moved > 4) { stage.classList.add("drag"); p.x += dx; p.y += dy; move(); }
+    f.x = ev.clientX; f.y = ev.clientY;
+  });
+  ["pointerup", "pointercancel"].forEach(function (t) {
+    window.addEventListener(t, function (ev) { fingers.delete(ev.pointerId); if (!fingers.size) stage.classList.remove("drag"); });
+  });
+  stage.addEventListener("click", function (ev) {
+    if (moved > 4 || tools(ev)) return;
+    // The first click can slide the drawing, so a double click means the
+    // element under the first one.
+    if (ev.detail > 1) return;
+    var g = ev.target.closest(".el");
+    first = g && g.dataset.id;
+    if (state.view === "focus") { if (g) focus(g.dataset.id); return; }
+    pick(g && g.dataset.id !== state.pick ? g.dataset.id : null);
+  });
+
+  var first = null;
+  stage.addEventListener("dblclick", function (ev) { if (!tools(ev) && first && state.view !== "focus") focus(first); });
+
+  // Redraw the system from one element's point of view.
+  var canFocus = views.some(function (v) { return v.kind === "focus"; });
+  function focus(id, back) {
+    if (!canFocus || !main.byId.has(id)) return;
+    if (!back && state.view === "focus" && state.root !== id) trail.push(state.root);
+    leave("focus"); state.root = id; state.pick = id; state.walk = "";
+    details(); show();
+  }
+
+  // Details of the picked element.
+  function list(title, items, end) {
+    if (!items.length) return;
+    panel.append(make("h3", title));
+    var ul = make("ul"), seen = new Set();
+    items.forEach(function (l) {
+      var k = l[end] + l.line;
+      if (seen.has(k)) return;
+      seen.add(k);
+      var li = make("li"), b = make("button", byId.get(l[end]).label);
+      b.append(make("small", here.apart ? l.label : l.label ? l.line + ", " + l.label : l.line));
+      b.onclick = function () { if (state.view === "focus") focus(l[end]); else pick(l[end]); };
+      li.append(b); ul.append(li);
+    });
+    panel.append(ul);
+  }
+  function details() {
+    panel.replaceChildren();
+    var e = byId.get(state.pick);
+    panel.hidden = !e;
+    if (!e) return;
+    var close = make("button", "\u00d7");
+    close.id = "close"; close.setAttribute("aria-label", "Close details");
+    close.onclick = function () { if (state.view === "focus") { panel.hidden = true; keepInSight(); } else pick(null); };
+    panel.append(close, make("h2", e.label));
+    if (e.detail) panel.append(write(make("p"), e.rich || e.detail));
+    if (e.tip) panel.append(write(make("p"), e.tip));
+    if (canFocus && main.byId.has(e.id) && !(state.view === "focus" && state.root === e.id)) {
+      var go = make("button", "Focus on this");
+      go.onclick = function () { focus(e.id); };
+      panel.append(go);
+    }
+    var dl = make("dl");
+    [["Kind", e.kind.replace(/_/g, " ")], ["Name", e.meta, 1], ["Layer", e.leaf ? e.layer : ""], ["Domain", e.domain], ["Owner", e.owner || (e.leaf ? "Not set" : "")],
+     ["Status", e.status], ["Tags", (e.tags || []).join(", ")], ["Id", e.id, 1]].forEach(function (r) {
+      if (!r[1]) return;
+      var dd = make("dd");
+      dd.append(r[2] ? make("code", r[1]) : r[1]);
+      dl.append(make("dt", r[0]), dd);
+    });
+    (e.refs || []).forEach(function (r, i) {
+      var dd = make("dd"), a = r.url ? make("a", r.text) : make("span", r.text);
+      if (r.url) { a.href = r.url; a.target = "_blank"; a.rel = "noopener"; }
+      dd.append(make("sup", r.mark), " ", a);
+      dl.append(make("dt", i ? "" : "References"), dd);
+    });
+    panel.append(dl);
+    if (e.formula) table("Formula", [e], function () { return [[e.formula, ""], [e.term ? "Term: " + e.term : "", e.unit || ""]]; });
+    if (e.grain) panel.append(make("p", "One row per " + e.grain));
+    table("Columns", e.fields, function (f) { return [[f.name, [f.type, f.key && "key"].filter(Boolean).join(", ")], [f.means || "", f.unit || ""]]; });
+    table("Metrics", e.metrics, function (m) { return [[m.name, m.term ? "Term: " + m.term : "No term"], [m.formula, m.unit || ""]]; });
+    var mine = leaves.get(e.id), a = [], b = [];
+    links.forEach(function (l) {
+      if (mine.has(l.to) && !mine.has(l.from)) a.push(l);
+      if (mine.has(l.from) && !mine.has(l.to)) b.push(l);
+      if (l.both && mine.has(l.from) && !mine.has(l.to)) a.push({ from: l.to, line: l.line, label: l.label });
+      if (l.both && mine.has(l.to) && !mine.has(l.from)) b.push({ to: l.from, line: l.line, label: l.label });
+    });
+    list("Comes from", a, "from");
+    list("Goes to", b, "to");
+    panel.scrollTop = 0;
+  }
+  function pick(id) {
+    var was = panel.hidden;
+    state.pick = id;
+    details(); paintTrace(); save();
+    if (was !== panel.hidden) keepInSight();
+  }
+  // Opening the panel narrows the stage, so refit unless the reader has zoomed.
+  function keepInSight() { if (!current().touched) fit(); }
+
+  function show() {
+    var v = current();
+    if (enter(v.world)) {
+      if (!byId.has(state.pick)) state.pick = null;
+      details();
+    }
+    open(v);
+    $("named").value = state.view === "named" ? state.name : "";
+    document.querySelectorAll("[data-view]").forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.view === state.view); });
+    $("back").hidden = state.view !== "focus" || !trail.length;
+    $("way-row").hidden = state.view === "focus";
+    document.querySelector("[data-view=focus]").hidden = !canFocus;
+    $("detail-row").hidden = state.view !== "flow" || $("detail").options.length < 2;
+    $("steps").hidden = !walking();
+    if (place.has(v)) move(); else fit();
+    document.querySelectorAll("[data-view]").forEach(function (b) { b.hidden = !views.some(function (x) { return x.kind === b.dataset.view; }); });
+    near = null; tip.hidden = true;
+    paintLines(); paintShade(); paintTrace(); paintNear(); save();
+  }
+  function shown() { return Array.from(document.querySelectorAll("[data-show]")).map(function (b) { return b.dataset.show; }).filter(function (l) { return !hidden.has(l); }); }
+  // The address remembers the view, so a link opens where you left it.
+  function save() {
+    var w = walking(), h = "#view=" + state.view + (state.view === "named" ? "&name=" + encodeURIComponent(state.name) : "") + (state.view === "flow" ? "&depth=" + state.depth : "") + (state.view === "focus" ? "&root=" + encodeURIComponent(state.root) : "") + (document.querySelector("[data-show]") ? "&lines=" + shown().map(encodeURIComponent).join(",") : "") + (set.flow !== flowed ? "&flow=" + set.flow : "") + (state.shade ? "&colour=" + encodeURIComponent(state.shade) : "") +
+      (w ? "&walk=" + encodeURIComponent(w.name) + "&step=" + state.step : "") + (state.pick ? "&pick=" + encodeURIComponent(state.pick) + "&way=" + state.way : "");
+    try { history.replaceState(null, "", h); } catch (err) { /* not allowed inside some frames */ }
+  }
+
+  var flows = views.filter(function (v) { return v.kind === "flow"; });
+  flows.forEach(function (v, i) {
+    var o = make("option", v.depth === "0" ? "Everything" : i === 0 ? "Overview" : "Level " + (i + 1));
+    o.value = v.depth; $("detail").append(o);
+  });
+  [["named", named], ["walk", walks]].forEach(function (x) {
+    $(x[0] + "-row").hidden = !x[1].length;
+    x[1].forEach(function (n) { var o = make("option", n.label || n.name); o.value = n.name; $(x[0]).append(o); });
+  });
+
+  var q = new URLSearchParams(location.hash.slice(1));
+  if (["board", "flow", "layers", "map", "entities", "matrix", "transit", "meaning", "focus"].includes(q.get("view"))) state.view = q.get("view");
+  if (named.some(function (n) { return q.get("view") === "named" && n.name === q.get("name"); })) { state.view = "named"; state.name = q.get("name"); }
+  hidden = new Set(state.view === "named" ? [] : asked);
+  state.walk = q.has("view") ? q.get("walk") || "" : data.walk || "";
+  if (walking()) state.step = Math.max(1, Math.min(walking().steps.length, parseInt(q.get("step"), 10) || 1));
+  if (byId.has(q.get("root"))) state.root = q.get("root");
+  if (state.view === "focus" && (!canFocus || !state.root)) state.view = "flow";
+  if (!views.some(function (v) { return v.kind === state.view; })) state.view = "flow";
+  if (q.has("lines")) { hidden.clear(); document.querySelectorAll("[data-show]").forEach(function (b) { if (!q.get("lines").toLowerCase().split(",").includes(b.dataset.show.toLowerCase())) hidden.add(b.dataset.show); }); }
+  if (["hover", "always", "off"].includes(q.get("flow"))) set.flow = q.get("flow");
+  $("flow").value = set.flow;
+  if (q.has("depth")) state.depth = q.get("depth");
+  if (shades.some(function (s) { return s[0] === q.get("colour"); })) state.shade = q.get("colour");
+  if (current().world.byId.has(q.get("pick"))) state.pick = q.get("pick");
+  if (["both", "up", "down"].includes(q.get("way"))) state.way = q.get("way");
+  if (!flows.some(function (v) { return v.depth === state.depth; })) state.depth = "0";
+  $("detail").value = state.depth; $("shade").value = state.shade; $("way").value = state.way;
+
+  stage.addEventListener("keydown", function (ev) {
+    var g = ev.target.closest(".el");
+    if (!g || (ev.key !== "Enter" && ev.key !== " ")) return;
+    ev.preventDefault();
+    if (state.view === "focus") focus(g.dataset.id); else pick(g.dataset.id);
+  });
+  document.querySelectorAll("[data-view]").forEach(function (b) { b.onclick = function () {
+    // Focus starts from the picked element, or the best connected one.
+    if (b.dataset.view === "focus") return focus(state.pick || state.root || busiest());
+    leave(b.dataset.view); details(); show();
+  }; });
+  // A named view has left out the lines it doesn't want, and the others go by
+  // the drawing's own choice.
+  function leave(view) {
+    if (state.view === "named" && view !== "named") hidden = new Set(asked);
+    if (state.view !== "named" && view === "named") hidden.clear();
+    state.view = view;
+  }
+  // A view can ask to follow a trace.
+  function follow() {
+    var n = named.find(function (n) { return n.name === state.name; });
+    if (n.walk) { state.walk = n.walk; state.step = 1; }
+  }
+  $("named").onchange = function () {
+    if (this.value) { leave("named"); state.name = this.value; follow(); } else leave(data.start === "named" || data.start === "focus" ? "flow" : data.start);
+    details(); show();
+  };
+  $("walk").onchange = function () { tour(this.value); };
+  $("prev").onclick = function () { step(-1); };
+  $("next").onclick = function () { step(1); };
+  $("stop").onclick = function () { tour(""); $("walk").focus(); };
+  document.addEventListener("keydown", function (ev) {
+    if (!walking() || ev.altKey || ev.ctrlKey || ev.metaKey || ev.target.closest("input,select")) return;
+    if (ev.key === "ArrowRight") step(1); else if (ev.key === "ArrowLeft") step(-1); else return;
+    ev.preventDefault();
+  });
+  document.querySelectorAll("[data-show]").forEach(function (b) { b.onclick = function () {
+    var l = b.dataset.show;
+    if (hidden.has(l)) hidden.delete(l); else hidden.add(l);
+    paintLines(); paintTrace(); paintNear(); save();
+  }; });
+  function busiest() {
+    var best = null, top = -1;
+    all.forEach(function (e) {
+      var c = (out.get(e.id) || []).length + (into.get(e.id) || []).length;
+      if (e.leaf && c > top) { top = c; best = e.id; }
+    });
+    return best;
+  }
+  $("back").onclick = function () { focus(trail.pop(), true); };
+  $("detail").onchange = function () { state.depth = this.value; show(); };
+  $("shade").onchange = function () { state.shade = this.value; paintShade(); save(); };
+  $("way").onchange = function () { state.way = this.value; paintTrace(); save(); };
+  $("find").addEventListener("input", function () {
+    var t = this.value.trim().toLowerCase();
+    if (!t) return;
+    var hit = all.find(function (e) { return e.label.toLowerCase() === t || e.id.toLowerCase() === t; });
+    if (hit) found(hit.id);
+  });
+  function found(id) { if (state.view === "focus") focus(id); else pick(id); }
+  $("find").addEventListener("keydown", function (ev) {
+    if (ev.key !== "Enter") return;
+    var t = this.value.trim().toLowerCase();
+    var hit = t && all.find(function (e) { return (e.label + " " + e.id).toLowerCase().includes(t); });
+    if (hit) found(hit.id);
+  });
+  $("in").onclick = function () { current().touched = true; zoom(1.25); };
+  $("out").onclick = function () { current().touched = true; zoom(.8); };
+  $("fit").onclick = function () { current().touched = false; fit(); };
+  stage.addEventListener("wheel", function (ev) { if (!embedded || ev.ctrlKey || ev.metaKey) current().touched = true; }, { passive: true });
+  window.addEventListener("pointermove", function () { if (stage.classList.contains("drag")) current().touched = true; });
+  document.addEventListener("keydown", function (ev) { if (ev.key === "Escape" && state.view !== "focus") { if (walking()) tour(""); else pick(null); } });
+  window.addEventListener("beforeprint", function () { document.querySelectorAll("details").forEach(function (d) { d.open = true; }); });
+  window.addEventListener("resize", function () {
+    var v = current();
+    place.forEach(function (_, k) { if (k !== v && !k.touched) place.delete(k); });
+    keepInSight();
+  });
+  details(); show();
+})();
+</script>
+</body>
+</html>

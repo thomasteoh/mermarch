@@ -1,0 +1,66 @@
+<style>
+#mm-bar{flex:none;font:13px/1.45 system-ui,sans-serif;background:#18242f;color:#eef2f5;padding:7px 16px;display:grid;gap:4px;max-height:35vh;overflow:auto}
+#mm-bar p{margin:0;overflow-wrap:anywhere}
+#mm-bar a{color:#9fd0ff}
+#mm-bar b{font-weight:600}
+#mm-bar .error b{color:#ffb4ab}
+#mm-bar .warning b{color:#ffd58a}
+@media print{#mm-bar{display:none}}
+</style>
+<div id="mm-bar" role="status"></div>
+<script>
+(function () {
+  "use strict";
+  var bar = document.getElementById("mm-bar"), drawn = %DRAWN%, seen = 0, state = null, gone = false, said = "";
+  function add(to, tag, text) { var e = document.createElement(tag); e.textContent = text; to.append(e); return e; }
+  // Paths go in as text and as an address, never as markup.
+  function link(to, shown, full, line) {
+    var text = shown + ":" + line;
+    if (!full) return to.append(text);
+    var path = encodeURI(full.replace(/\\/g, "/").replace(/^\/+/, "")).replace(/[?#]/g, encodeURIComponent);
+    add(to, "a", text).href = "vscode://file/" + path + ":" + line;
+  }
+  function chosen() {
+    var q = new URLSearchParams(location.hash.slice(1));
+    return q.get("view") === "focus" ? q.get("root") : q.get("pick");
+  }
+  function paint() {
+    var id = chosen(), at = state && state.places && Object.prototype.hasOwnProperty.call(state.places.at, id) && state.places.at[id];
+    var now = JSON.stringify([gone, seen, at ? id : ""]);
+    if (now === said || !state) return;
+    said = now;
+    bar.replaceChildren();
+    var n = state.problems.length;
+    var p = add(bar, "p", gone ? "The preview has stopped. Run it again and open the address it prints. " : n ? "" : "No problems. ");
+    if (!gone && state.problems.some(function (x) { return x.severity === "error"; }) && drawn) p.append("The drawing is from the last time this file could be drawn. ");
+    if (at) {
+      add(p, "b", id);
+      p.append(" is at ");
+      link(p, state.places.files[at[0]][0], state.places.files[at[0]][1], at[1]);
+    } else if (drawn) p.append("Click an element to see its line.");
+    state.problems.forEach(function (x) {
+      var p = add(bar, "p", "");
+      p.className = x.severity;
+      add(p, "b", x.severity);
+      p.append(" ");
+      if (x.at) { link(p, x.at[0], x.at[1], x.at[2]); p.append(" "); }
+      p.append(x.text + (x.code ? " [" + x.code + "]" : ""));
+    });
+  }
+  function soon() { setTimeout(paint, 0); }
+  ["click", "keyup", "change"].forEach(function (t) { document.addEventListener(t, soon); });
+  function ask() {
+    fetch("/state?seen=" + seen).then(function (r) { return r.json(); }).then(function (s) {
+      gone = false;
+      if (s.version) {
+        // The address keeps the view, so a reload comes back to it.
+        if (s.drawn !== drawn) return location.reload();
+        state = s; seen = s.version;
+      }
+      paint();
+      setTimeout(ask, 300);
+    }).catch(function () { gone = true; paint(); setTimeout(ask, 1000); });
+  }
+  ask();
+})();
+</script>

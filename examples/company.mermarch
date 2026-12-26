@@ -1,0 +1,53 @@
+# One model with layers, domains, owners and tags. Try it as html.
+title "Harbour Freight"
+
+bookings = group "Bookings" {
+  owner "Digital"
+  take = capability "Take bookings"
+  portal = app "Customer portal" "Linux, 2 instances" { tag "personal data" }
+  api = service "Booking API" "REST, 2 instances" { tag "personal data" }
+  orders = dataset "Bookings" "One row per booking" { tag "personal data" }
+  customers = dataset "Customers" "Names, addresses" { tag "personal data" }
+  host = compute "App Service" "Hosts portal and API" { owner "Platform" }
+  sql = storage "MySQL Flexible" "Zone redundant" { owner "Platform"; tag "personal data" }
+  take -> portal -> api "Submits the booking"
+  api -[writes]-> orders
+  api -[writes]-> customers
+  orders -[data]-> sql
+  customers -[data]-> sql
+  portal -[operations]-> host
+}
+
+fleet = group "Fleet" {
+  owner "Fleet operations"
+  track = capability "Track deliveries"
+  tms = system "Transport system" "Vendor hosted"
+  trips = dataset "Trips" "GPS and scan events"
+  lake = storage "Data lake" "Bronze, silver, gold" { owner "Platform"; tag "personal data" }
+  track -> tms
+  tms -[writes]-> trips
+  trips -[data]-> lake
+}
+
+finance = group "Finance" {
+  owner "Finance"
+  bill = capability "Bill customers"
+  erp = system "Finance ERP" "SaaS" { tag "personal data" }
+  bi = report "Power BI" "Refreshes at 6am"
+  invoices = dataset "Invoices" "One row per invoice" { tag "personal data" }
+  revenue = dataset "Revenue" "Gold, by month"
+  dbx = compute "Databricks" "Runs transformations" { owner "Platform" }
+  vault = secret "Key Vault"
+  masking = policy "Mask personal data" "Gold layer onwards"
+  bill -> erp
+  bill -> bi
+  erp -[writes]-> invoices
+  invoices -[derives]-> revenue
+  revenue -[serves]-> bi
+  revenue -[operations]-> dbx
+  dbx -[access]-> vault
+  masking -[access]-> revenue
+}
+
+bookings.orders -[derives]-> finance.revenue
+finance.invoices -[data]-> fleet.lake

@@ -1,0 +1,20 @@
+title "Booking request"
+
+customer = person "Customer"
+staff = person "Depot staff"
+entra = azure.entra_id "Entra ID"
+net = azure.vnet "Spoke network" {
+  gw = azure.app_gateway "App Gateway"
+  web = azure.app_service "Customer portal"
+  api = azure.app_service "Booking API"
+  db = azure.mysql "Bookings"
+}
+logs = azure.log_analytics "Log Analytics"
+
+customer -> net.gw "Browses to the portal over TLS 1.2 or later"
+staff -> net.gw
+net.gw -> net.web "The gateway applies WAF rules and forwards the request"
+net.web -[access]-> entra "Signs the user in with OpenID Connect"
+net.web -> net.api "Calls the booking API with the user's token"
+net.api -[writes]-> net.db "Stores the booking in one transaction"
+net.api -[logs_to]-> logs "Sends traces and audit events"

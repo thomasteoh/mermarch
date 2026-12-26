@@ -1,0 +1,28 @@
+[graph]
+all-features = false
+
+[advisories]
+version = 2
+yanked = "deny"
+ignore = [
+    # No fault, only no more updates. It comes with resvg, so it goes when resvg moves on.
+    { id = "RUSTSEC-2026-0192", reason = "unmaintained, waiting on resvg" },
+]
+
+[licenses]
+version = 2
+allow = [
+    "MIT", "Apache-2.0", "Apache-2.0 WITH LLVM-exception", "BSD-2-Clause", "BSD-3-Clause",
+    "ISC", "0BSD", "Zlib", "Unicode-3.0", "Unlicense", "BSL-1.0",
+    "EPL-2.0", # ELK, the flow layout engine
+]
+confidence-threshold = 0.9
+private = { ignore = true }
+
+[bans]
+multiple-versions = "allow"
+wildcards = "allow" # only the workspace's own packages, which are path dependencies
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

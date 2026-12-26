@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mermarch - architecture diagrams as code</title>
+<meta name="description" content="Write one model of a system as text. Mermarch draws it nine ways, follows its data and checks the design.">
+<link rel="icon" href="icon.svg">
+<link rel="stylesheet" href="style.css">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="canonical" href="@SITE@/">
+<meta name="theme-color" content="#0b2e59">
+<meta property="og:title" content="Mermarch, architecture diagrams as code">
+<meta property="og:description" content="Write the system once. Draw it nine ways.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="@SITE@/">
+<meta property="og:image" content="@SITE@/social.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; frame-src 'self'">
+<script type="module" src="demo.js"></script>
+</head>
+<body class="home">
+<a class="skip" href="#main">Skip to the page</a>
+<header class="top">
+<a class="brand" href="index.html"><img src="logo-dark.svg" alt="Mermarch" height="30"></a>
+<nav aria-label="Site"><a href="docs/start.html">Docs</a><a href="play/index.html">Playground</a><a href="@REPO@">GitHub</a></nav>
+</header>
+<main id="main">
+<section class="hero">
+<div class="words">
+<h1>Write the system once.<br>Draw it nine ways.</h1>
+<div>
+<p>Mermarch turns a text file into architecture diagrams. The same file follows your data from source to report and checks the design against your own rules.</p>
+<p class="go"><a class="button" href="docs/start.html">Install it</a><a href="docs/views.html">See the views</a></p>
+</div>
+</div>
+<div class="demo" id="demo">
+<div class="bar">
+<div role="group" aria-label="Example">@TABS@</div>
+<a id="demo-open" href="play/index.html">Open in the playground</a>
+</div>
+<div class="source"><pre aria-hidden="true"><code id="demo-colour">@FIRST@</code></pre><textarea id="demo-source" aria-label="Source of the demo" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off">@FIRST@</textarea></div>
+<div class="result">
+<div class="views" role="group" aria-label="View"><button type="button" data-view="" aria-pressed="true">Flow</button><button type="button" data-view="layers" aria-pressed="false">Layers</button><button type="button" data-view="map" aria-pressed="false">Map</button><button type="button" data-view="matrix" aria-pressed="false">Matrix</button><button type="button" data-view="transit" aria-pressed="false">Transit</button><button type="button" id="demo-back" hidden>Leave focus</button></div>
+<div id="demo-drawing"><img src="figures/demo.svg" alt="The drawing that this source makes: a shop's orders become daily sales, which feed a report."></div>
+<p id="demo-says" role="status">Click a box to see the system from there.</p>
+</div>
+</div>
+<script type="application/json" id="demo-examples">@EXAMPLES@</script>
+</section>
+
+<section class="ways">
+<h2>Each reader gets the view they need</h2>
+<p>These four come from one file of about 50 lines. Nothing is placed by hand, and the same source always makes the same drawing.</p>
+<div class="grid">
+<figure><a href="figures/home-layers.svg"><img src="figures/home-layers.svg" alt="The company in layers, from business down to governance, with a column for each domain." loading="lazy"></a><figcaption><b>Layers</b> shows what each capability rests on.</figcaption></figure>
+<figure><a href="figures/home-map.svg"><img src="figures/home-map.svg" alt="The company as a map, with each domain as a territory." loading="lazy"></a><figcaption><b>Map</b> gives each domain a territory.</figcaption></figure>
+<figure><a href="figures/home-focus.svg"><img src="figures/home-focus.svg" alt="The company from the point of view of the revenue table." loading="lazy"></a><figcaption><b>Focus</b> redraws everything around one element.</figcaption></figure>
+<figure><a href="figures/home-matrix.svg"><img src="figures/home-matrix.svg" alt="The company as a grid of what connects to what." loading="lazy"></a><figcaption><b>Matrix</b> lists what connects to what.</figcaption></figure>
+</div>
+<p><a href="docs/views.html">See all nine</a></p>
+</section>
+
+<section class="cases">
+<h2>Start from a system like yours</h2>
+<p>Each of these is worked through from the brief to a checked design, with the full source to copy.</p>
+<ul>
+<li><a href="docs/web-shop.html"><b>Web shop</b></a> Three tiers, a queue and a payments provider</li>
+<li><a href="docs/lakehouse.html"><b>Lakehouse</b></a> Columns and metrics from source to report</li>
+<li><a href="docs/events.html"><b>Events</b></a> Topics, retries and dead letters</li>
+<li><a href="docs/microservices.html"><b>Microservices</b></a> Owners, and what a change would touch</li>
+<li><a href="docs/network.html"><b>Network</b></a> A hub, its spokes and private access</li>
+<li><a href="docs/two-regions.html"><b>Two regions</b></a> A recovery target that decides the design</li>
+<li><a href="docs/machine-learning.html"><b>Machine learning</b></a> Features, training and serving</li>
+<li><a href="docs/migration.html"><b>Migration</b></a> Today, halfway and done, from one file</li>
+<li><a href="docs/integration.html"><b>Integration</b></a> Systems joined by APIs and files</li>
+<li><a href="docs/privacy.html"><b>Privacy</b></a> Personal data from collection to deletion</li>
+<li><a href="docs/multi-tenant.html"><b>Multi-tenant</b></a> One module, many tenants</li>
+<li><a href="docs/sensors.html"><b>Sensors</b></a> Volumes drawn as line widths</li>
+</ul>
+<p>Or follow the <a href="docs/tutorial.html">tutorial</a>, which builds one system step by step.</p>
+</section>
+
+<section class="explore">
+<h2>Hand over something people can explore</h2>
+<p>One command writes this page. It's a single file that works offline. Point at a box to see what flows through it, double-click one to redraw the system around it, or colour everything by owner.</p>
+<iframe class="page" src="figures/home.html#view=layers" title="Interactive page of an example company" loading="lazy"></iframe>
+<p><a href="figures/home.html">Open it on its own</a></p>
+</section>
+
+<section class="checks">
+<div>
+<h2>It finds problems a drawing can't</h2>
+<p>A box in Mermarch knows it's a dataset with an email column. So the checker can tell you where personal data ends up, which metrics disagree, and which decision nobody has made.</p>
+<p>Run <code>mermarch check</code> in CI and a design that breaks its own rules fails the build.</p>
+<p><a href="docs/data.html">Follow data by column</a><br><a href="docs/governance.html">Write rules and record decisions</a></p>
+</div>
+@CHECK@
+</section>
+
+<section class="docs-in">
+<h2>It lives in your documents</h2>
+<p>Write diagrams as blocks in Markdown. They come out as vector drawings in PDF and HTML, sharp images in Word, and Mermaid for places that only take Mermaid.</p>
+<pre class="start"><code>curl -fsSL https://thomasteoh.github.io/mermarch/install.sh | sh
+mermarch render orders.mermarch -o orders.svg</code></pre>
+<p><a href="docs/start.html">Get started</a></p>
+</section>
+</main>
+<footer><p>Mermarch @VERSION@. <a href="docs/changes.html">What changed</a>. <a href="third-party.html">Third-party software</a>. <a href="docs/brand.html">Logo and colours</a>.</p></footer>
+</body>
+</html>

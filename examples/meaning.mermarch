@@ -1,0 +1,57 @@
+# What the data means, with columns and formulas on the cards.
+title "Sales data"
+show columns, formulas
+
+# Shared by every column that holds dollars.
+type money: decimal(18, 2) { unit AUD }
+
+term net_revenue "Net revenue" {
+  means "Invoiced sales less credits, excluding GST"
+  owner "Finance"
+  also "net sales"
+}
+term invoice_count "Invoice count" {
+  means "Invoices issued, whether paid or not"
+  owner "Finance"
+  also "invoices"
+}
+term average_invoice "Average invoice" { means "Net revenue for each invoice issued"; owner "Finance" }
+entity customer "Customer" { means "Anyone we have invoiced"; key customer_id; owner "Sales" }
+
+erp = source "Finance ERP" "Invoices and credits" { tip "Vendor hosted. Extracts stop during **month end**, usually two days." }
+shop = source "Web shop" "Orders API"
+gold = group "Gold" {
+  sales = dataset "Sales" "One row per invoice" {
+    meta "main.gold.fct_sales"
+    grain invoice_id
+    invoice_id: string key
+    customer_id: string -> customer
+    invoice_date: date
+    net_amount: money { means net_revenue }
+    credit_amount: money { null "no credit" }
+  }
+  customers = dataset "Customers" "One row per customer" {
+    meta "main.gold.dim_customer"
+    grain customer
+    customer_id: string key -> customer
+    segment: string { values "Retail", "Trade" }
+  }
+}
+measures = group "Metrics" {
+  revenue = metric "Net revenue" { formula "sum(net_amount) - sum(credit_amount)"; means net_revenue; unit AUD }
+  invoices = metric "Invoices" { formula "count(distinct invoice_id)"; means invoice_count }
+  average = metric "Average invoice" { formula "revenue / invoices"; means average_invoice; unit AUD }
+  revenue -[data]-> average
+  invoices -[data]-> average
+}
+bi = report "Sales report" "Refreshes at 6am" { style draft }
+erp -[data]-> gold.sales "Nightly" { volume "40 GB/day"; tip "Full reload on Sundays" }
+shop -[data]-> gold.sales { volume "3 GB/day" }
+shop -[data]-> gold.customers { volume "200 MB/day" }
+gold.customers -[serves]-> bi { volume "150 MB/day" }
+gold.sales -[data]-> measures.revenue
+gold.sales -[data]-> measures.invoices
+measures -[serves]-> bi { volume "12 GB/day" }
+
+style draft { fill "#DCE8F2"; opacity 0.6; texture hatch; key "Being redesigned" }
+interact { flow hover; tooltips full; reach 1; speed normal }

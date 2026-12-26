@@ -1,0 +1,21 @@
+# Every look and shape, and the ways to choose them.
+title "Looks and shapes"
+layout grid
+looks = group "Looks" {
+  for l in ["card", "bar", "solid", "outline", "plain", "tile"] {
+    look[l] = app "look {l}" "Orders service" { look l }
+  }
+}
+shapes = group "Shapes" {
+  for s in ["box", "round", "cylinder", "cut", "fold"] {
+    shape[s] = dataset "shape {s}" "Sales table" { shape s }
+  }
+}
+mixed = group "Styles" {
+  a = app "Payments" "Tagged critical" { tag "critical" }
+  b = app "Archive" "A style of its own" { style quiet }
+  c = dataset "Customers" "Holds personal data" { style personal }
+}
+style tag "critical" { look solid; accent "#B3261E"; key "Critical" }
+style quiet { look plain; accent "#566472"; hide icon }
+style personal { fill "#FFF1CC"; border "#C08A00"; shape cylinder; key "Personal data" }

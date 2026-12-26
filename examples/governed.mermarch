@@ -1,0 +1,80 @@
+# A small design with lineage, personal data, a requirement, a decision and a rule.
+title "Order reporting"
+
+class pii "Personal data" { owner "Privacy officer" }
+
+kind shop.table : dataset {
+  steward: text
+  refresh: one_of(hourly, daily) { default daily }
+}
+
+team_data = team "Data team"
+analysts = role "Analysts"
+team_data -[member_of]-> analysts
+
+shop = source "Web shop" {
+  orders = dataset "Orders API" {
+    order_id: string key
+    email: string { class pii }
+    total: decimal(18, 2) { unit AUD }
+  }
+}
+bronze = shop.table "Raw orders" {
+  tone bronze; owner "Data team"; refresh hourly
+  order_id: string key { from shop.orders.order_id }
+  email: string { from shop.orders.email }
+  total: decimal(18, 2) { unit AUD; from shop.orders.total }
+}
+gold = shop.table "Daily sales" {
+  tone gold; owner "Data team"; steward "Sales lead"
+  customer: string { from bronze.email; how "sha256"; masks pii }
+  total: decimal(18, 2) { unit AUD; from bronze.total }
+}
+report = report "Sales report" { owner "Sales"; status unconfirmed }
+
+shop.orders -[data]-> bronze "Hourly"
+bronze -[data]-> gold "Nightly"
+gold -[data]-> report
+analysts -[grants]-> gold "read only"
+
+recover = requirement "Lose at most one hour of orders" { rpo 1h }
+recover -[applies_to]-> gold
+
+pattern copy "Second copy in another region" {
+  for r in every requirement where r.rpo <= 1h
+  for d in r.applies_to where d is dataset
+  cost medium
+  downside "Storage costs double"
+  make {
+    spare[d] = dataset "Copy of {d.label}" { owner d.owner }
+    d -[data]-> spare[d]
+    spare[d] -[satisfies]-> r
+  }
+}
+adr1 = decision "Keep a second copy" {
+  addresses recover
+  choose copy
+  because "A rebuild from raw takes six hours"
+}
+
+rule owned "Every table has an owner" {
+  for d in every shop.table
+  needs d.owner
+  says "{d} has no owner"
+}
+rule pii_in_gold "No personal data in gold" {
+  for c in every column where c has pii and c.dataset.tone == gold
+  says "{c} holds personal data in gold"
+}
+control a811 "Data masking" { framework "ISO 27001"; clause "A.8.11"; evidence pii_in_gold }
+
+trace daily "Daily orders" {
+  shop.orders -> bronze "Pulled hourly" -> gold "Email hashed" -> report "Read at 6am"
+}
+
+environment nprod "Non-production" { without report }
+
+view lineage "Where daily sales comes from" { trace gold up; show columns }
+view path "Daily orders, step by step" { only shop, bronze, gold, report; follow daily }
+view why "Why there are two copies" { why spare[gold] }
+view test "Non-production" { use nprod }

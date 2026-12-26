@@ -1,0 +1,30 @@
+[package]
+name = "mermarch-render"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[features]
+default = ["pixels"]
+# PNG and PDF. Off for the browser.
+pixels = ["dep:resvg", "dep:krilla", "dep:krilla-svg"]
+
+[dependencies]
+mermarch-core.workspace = true
+mermarch-layout.workspace = true
+base64 = "0.22"
+serde.workspace = true
+serde_json.workspace = true
+# These read a picture right through, to find damage before it's drawn.
+image-webp = "0.2"
+png = "0.18"
+zune-jpeg = "0.5"
+roxmltree = "0.21"
+ttf-parser = { version = "0.25", default-features = false, features = ["std"] }
+# krilla-svg 0.8 needs this exact line of resvg.
+resvg = { version = "0.47", optional = true, default-features = false, features = ["raster-images", "text"] }
+krilla = { version = "0.8.2", optional = true }
+krilla-svg = { version = "0.8.1", optional = true }
+
+[lints]
+workspace = true

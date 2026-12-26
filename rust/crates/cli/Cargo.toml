@@ -1,0 +1,16 @@
+[package]
+name = "mermarch"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+mermarch-core.workspace = true
+mermarch-layout.workspace = true
+mermarch-markdown.workspace = true
+mermarch-render = { workspace = true, features = ["pixels"] }
+getrandom = "0.4"
+serde_json.workspace = true
+
+[lints]
+workspace = true

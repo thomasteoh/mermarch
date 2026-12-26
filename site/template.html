@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>$pagetitle$ - Mermarch</title>
+<meta name="description" content="$description$">
+<link rel="icon" href="../icon.svg">
+<link rel="stylesheet" href="../style.css">
+<link rel="apple-touch-icon" href="../icon-180.png">
+<meta name="theme-color" content="#0b2e59">
+<meta property="og:title" content="$pagetitle$ - Mermarch">
+<meta property="og:image" content="$site$/social.png">
+<meta name="twitter:card" content="summary_large_image">
+</head>
+<body class="docs">
+<a class="skip" href="#main">Skip to the page</a>
+<header class="top">
+<a class="brand" href="../index.html"><img src="../logo-dark.svg" alt="Mermarch" height="30"></a>
+<div class="find" role="search"><input id="find" type="search" placeholder="Search the docs" aria-label="Search the docs" autocomplete="off"><ul id="found" hidden></ul></div>
+<nav aria-label="Site"><a href="start.html">Docs</a><a href="../play/index.html">Playground</a><a href="$repo$">GitHub</a></nav>
+</header>
+<div class="columns">
+<nav class="pages" aria-label="Documentation">
+<details class="all" open><summary>Pages</summary>
+$nav$
+</details>
+<script>if (innerWidth <= 760) document.currentScript.previousElementSibling.open = false</script>
+</nav>
+<main id="main">
+$body$
+<nav class="next" aria-label="Next page">
+$next$
+</nav>
+</main>
+$if(toc)$
+<nav class="here" aria-label="On this page">
+<p>On this page</p>
+$table-of-contents$
+</nav>
+$endif$
+</div>
+<footer><p>Mermarch $version$. <a href="changes.html">What changed</a>. <a href="../third-party.html">Third-party software</a>. <a href="brand.html">Logo and colours</a>.</p></footer>
+<script src="../search.js" defer></script>
+</body>
+</html>

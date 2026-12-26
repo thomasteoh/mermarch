@@ -1,0 +1,192 @@
+name: CI
+
+# Pull requests run this directly. main.yml and release.yml call it, and only
+# publish if it passes.
+on:
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  # github.workflow is the caller's name when another workflow calls this, so
+  # they never cancel each other.
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: ci/tools.sh "$RUNNER_TEMP/bin" actionlint cargo-deny
+      - run: '"$RUNNER_TEMP/bin/actionlint"'
+      - run: shellcheck ci/*.sh site/*.sh rust/bench/*.sh rust/crates/wasm/*.sh
+      - run: ci/version.sh
+      - run: rustup toolchain install # the version in rust-toolchain.toml
+        working-directory: rust
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: rust
+      - run: cargo fmt --all --check
+        working-directory: rust
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+        working-directory: rust
+      - name: Licences, advisories and sources
+        run: '"$RUNNER_TEMP/bin/cargo-deny" --color never check'
+        working-directory: rust
+
+  test:
+    name: test (${{ matrix.system }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    # Windows has never passed. Drop `experimental` from it once it does.
+    continue-on-error: ${{ matrix.experimental == true }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: linux, runner: ubuntu-24.04 }
+          - { system: linux-arm, runner: ubuntu-24.04-arm }
+          - { system: macos, runner: macos-15 }
+          - { system: windows, runner: windows-2025, experimental: true }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install
+        working-directory: rust
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: rust
+      - run: cargo test --workspace --locked --no-fail-fast
+        working-directory: rust
+      - name: The examples are formatted and pass their own checks
+        run: |
+          bin=rust/target/debug/mermarch
+          "$bin" fmt --check examples/*.mermarch examples/themes/*.mermarch
+          # What this leaves out prints too small for A4 on purpose.
+          for f in board governed meaning network request rich styles; do "$bin" check "examples/$f.mermarch"; done
+      - run: ci/drawings.sh rust/target/debug/mermarch > "drawings-${{ matrix.system }}.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: drawings-${{ matrix.system }}
+          path: drawings-*.txt
+          retention-days: 7
+
+  same:
+    name: same drawings everywhere
+    needs: test
+    if: always() && needs.test.result != 'cancelled'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: drawings-*
+          merge-multiple: true
+      - name: Compare with Linux
+        run: |
+          failed=0
+          for s in linux-arm macos windows; do
+            if [ ! -f "drawings-$s.txt" ]; then echo "::warning::no drawings from $s"; continue; fi
+            if ! diff drawings-linux.txt "drawings-$s.txt" > "$s.diff"; then
+              echo "::error::$(grep -c '^>' "$s.diff") drawings differ on $s"; head -20 "$s.diff"
+              [ "$s" = windows ] || failed=1
+            fi
+          done
+          exit $failed
+
+  browser:
+    name: browser package and website
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install
+        working-directory: rust
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: rust
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: cargo build --locked -p mermarch
+        working-directory: rust
+      - run: rust/crates/wasm/build.sh
+      - name: Node draws what the command line draws
+        run: node rust/crates/wasm/test/node.mjs
+      - name: Install a browser
+        run: |
+          mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw"
+          npm init -y >/dev/null && npm install --no-audit --no-fund playwright@1.66.1
+          npx playwright install --with-deps chromium
+          echo "PLAYWRIGHT=$RUNNER_TEMP/pw/node_modules/playwright" >> "$GITHUB_ENV"
+      - name: So does a browser
+        run: node rust/crates/wasm/test/browser.mjs "$PLAYWRIGHT"
+      - run: |
+          ci/tools.sh "$RUNNER_TEMP/bin" pandoc cargo-about
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: Third-party notices
+        run: cargo-about generate --locked -m crates/cli/Cargo.toml about.hbs -o "$RUNNER_TEMP/THIRD-PARTY.html"
+        working-directory: rust
+      - name: Website
+        run: site/build.sh "$RUNNER_TEMP/THIRD-PARTY.html"
+      - name: Website works in a browser
+        run: node site/test.mjs "$PLAYWRIGHT"
+      - name: Pack for npm
+        run: npm pack --pack-destination "$RUNNER_TEMP"
+        working-directory: rust/crates/wasm/js
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-browser
+          path: |
+            ${{ runner.temp }}/*.tgz
+            ${{ runner.temp }}/THIRD-PARTY.html
+          retention-days: 7
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: site/out
+          retention-days: 7
+
+  speed:
+    # Both builds run on one machine, since times only compare that way. A
+    # shared runner is too noisy to fail on, so this warns.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - run: rustup toolchain install
+        working-directory: rust
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: rust
+      - name: Compare with the branch this merges into
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          git worktree add -q "$RUNNER_TEMP/base" "$BASE"
+          (cd "$RUNNER_TEMP/base/rust" && CARGO_TARGET_DIR="$GITHUB_WORKSPACE/rust/target" cargo build --release --locked -p mermarch)
+          rust/bench/guard.sh --save
+          (cd rust && cargo build --release --locked -p mermarch)
+          rust/bench/guard.sh 2>&1 | tee speed.txt || echo "::warning::$(grep 'over 10% slower' speed.txt)"
+
+  passed:
+    # The one check to require in a branch rule.
+    if: always()
+    needs: [check, test, same, browser]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - run: echo '${{ toJSON(needs.*.result) }}' && [ '${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}' = false ]

@@ -1,0 +1,10 @@
+# Rounded cards with a stripe that shows the layer.
+radius 10
+card "#FFFFFF"
+border "#D5DCE3"
+style all { shape round; look bar }
+style layer business { accent "#B27A12" }
+style layer application { accent "#2F8A61" }
+style layer data { accent "#0A6FB5" }
+style layer platform { accent "#667487" }
+style layer governance { accent "#8045A8" }

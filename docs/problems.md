@@ -1,0 +1,1038 @@
+# Problems
+
+Every error and warning code Mermarch can print, with what it means, an example that causes it and how to fix it.
+
+Search this page for the code in square brackets at the end of a message.
+
+```{.mermarch .fails file="hire.mermarch"}
+docks = dataset "Docking stations"
+trips = databse "Trips"
+docks -[feeds]-> trips
+```
+
+## Reading a message
+
+Each line has the file, the line number, the problem in words and a code. When a name is close to one that exists, the message suggests it.
+
+| Part | What it tells you |
+|---|---|
+| `hire.mermarch:2` | The file and line. A problem with the whole drawing has no line |
+| `warning:` | It isn't an error. Errors have no word in front |
+| `note:` | Something was left out because you asked for that. It never fails a check |
+| `[E209]` | The code. It stays the same when the wording changes, so scripts can rely on it |
+
+Codes that start with E are errors, and W is for warnings. Three things change how they count:
+
+- `--strict` makes every warning an error, apart from the note `W405`. It also adds `E604` and `W602`.
+- `E8` errors are about the design, not the source. They fail `check`, but `render` still draws the file.
+- `render` treats text that's too small as the warning `W406`. `check` treats it as the error `E405`.
+
+The commands below use `check`, which reports the most. `mermarch check FILE --problems json` gives the same list with the code, line, column and length as separate values, which [checking designs in CI](ci.md) uses. In an editor, [the language server](editors.md) underlines them as you type.
+
+One mistake can cause others further down. Fix the first message, then check again.
+
+## Reading the text
+
+These codes are about punctuation and structure. Mermarch reports what it can and keeps reading, so one run can list several.
+
+### E101: a string has no closing quote
+
+Text has to start and end with `"` on one line. Use `\n` for a line break inside it.
+
+```{.mermarch .fails}
+shop = app "Web shop
+till = app "Till"
+```
+
+### E102: an unexpected character
+
+The character isn't part of the language here. Names use letters, numbers, `_` and `-`. Anything else goes in quotes.
+
+```{.mermarch .fails}
+web -> api%
+```
+
+### E103: something else was expected
+
+The message says what should have come next and what was there. Often it's a missing quote, brace or name.
+
+```{.mermarch .fails}
+include shop.mermarch
+```
+
+### E104: a brace is never closed
+
+The message points at the `{` that has no partner, not at the end of the file.
+
+```{.mermarch .fails}
+core = group "Core" {
+  api = service "Orders API"
+web = app "Web shop"
+```
+
+`mermarch fmt` can't lay out a file with this fault. Indent by hand until you see the block that runs on.
+
+### E105: a loop without `in`
+
+```{.mermarch .fails}
+for city of ["Perth", "Hobart"] {
+  shop[city] = app "Shop in {city}"
+}
+```
+
+Write `for city in [...]`.
+
+### E106: too few names, or a block that never ends
+
+`row` and `column` place elements beside each other, so they need at least two names.
+
+```{.mermarch .fails}
+web = app
+api = service
+web -> api
+row web
+```
+
+`mermarch md` uses the same code when a ```` ```mermarch ```` block in a Markdown file has no closing fence.
+
+### E107: a name can't be written that way
+
+Declare one name at a time. Put an element inside another with braces, not dots. A name also needs some text, all on one line.
+
+```{.mermarch .fails}
+core = group "Core"
+core.api = service "Orders API"
+```
+
+### E108: a name on its own
+
+A line that starts with a name has to declare it with `=`, connect it with an arrow, or set something.
+
+```{.mermarch .fails}
+web = app "Web shop"
+payments
+```
+
+### E109: a setting has no value
+
+Usually a colour without quotes, because `#` starts a comment.
+
+```{.mermarch .fails}
+theme { paper #FFFFFF }
+web -> api
+```
+
+### E110: nested too deeply
+
+Blocks, tests, lists and modules can go 64 deep. A file can be included through 32 others. Nobody reaches that by hand, so look for a script that writes the source, or files that include each other in a long chain.
+
+### E111: a control character
+
+The line holds a character that can't be drawn, such as an escape code or a null. The message gives its number. Delete it, or retype the line. It often comes from pasting out of a PDF or a terminal.
+
+### E112: a character code that doesn't exist
+
+`\u{...}` writes a character by its number in hexadecimal.
+
+```{.mermarch .fails}
+web = app "Orders \u{zz} stock"
+```
+
+## Names and values
+
+### E201: nothing to draw
+
+The file has settings but no elements, connections or definitions.
+
+```{.mermarch .fails}
+title "Bike hire"
+```
+
+### E202: a name in text or a test isn't defined
+
+`{city}` in text reads a value from `let`, `for` or a module. Write `\{` when you want a brace.
+
+```{.mermarch .fails}
+shop = app "Shop in {city}"
+```
+
+It also covers a field a value doesn't have, and functions that don't exist.
+
+### E203: a list where text should be
+
+```{.mermarch .fails}
+let cities = ["Perth", "Hobart"]
+shop = app "Shops in {cities}"
+```
+
+Join the list first, as in `let all = join(cities, ", ")`, or loop over it.
+
+### E204: a number out of range
+
+```{.mermarch .fails}
+depth 0
+web -> api { weight 9 }
+```
+
+### E205: a word that isn't one of the choices
+
+The message lists them all. [Settings](settings.md) has the same lists.
+
+```{.mermarch .fails}
+direction sideways
+web = app "Web shop" { status retired }
+```
+
+### E206: a value is set twice
+
+Values don't change once they're set. The same code appears when `extend` changes a setting that's already there, because only an environment can do that.
+
+```{.mermarch .part file="copies.mermarch"}
+let copies = 2
+let copies = 3
+web = app "Web shop" { owner "Shop team" }
+extend web { owner "Data team" }
+```
+
+```{.run status=1}
+mermarch check copies.mermarch
+```
+
+### E207: too much of something
+
+A model can have 20,000 elements and 60,000 connections. One piece of text can be 100,000 characters and a range can hold 10,000 numbers. There's also a limit on the total work a file can ask for, so a mistake in a loop stops quickly.
+
+```{.mermarch .fails}
+for n in range(1, 20000) {
+  dock[n] = app "Dock {n}"
+}
+```
+
+### E208: a name is used twice
+
+```{.mermarch .part file="orders.mermarch"}
+orders = database "Orders"
+orders = dataset "Orders"
+```
+
+```{.run status=1}
+mermarch check orders.mermarch
+```
+
+Two elements can share a name when they're in different containers. The same code covers terms, classes, kinds, modules, references and the columns of one dataset. In a loop, give each turn its own key, as in `shop[city]`.
+
+### E209: there's no such kind
+
+```{.mermarch .fails}
+db = databse "Orders"
+```
+
+[Kinds and relations](kinds.md) lists the ones that come with Mermarch. If the name is right, the file that declares it isn't included.
+
+### E210: a loop over something that isn't a list
+
+```{.mermarch .fails}
+for city in "Perth" {
+  shop[city] = app "Shop in {city}"
+}
+```
+
+### E211: a path that leaves the project folder
+
+`include`, theme files and fonts can only name files inside the drawing's folder. Use `--dir` to start from a folder further up. [The project file](project-file.md) explains what can be read.
+
+```{.mermarch .fails}
+include "../shared/network.mermarch"
+```
+
+### E212: an included file isn't there
+
+```{.mermarch .fails}
+include "payments.mermarch"
+```
+
+The path starts from the file that has the `include`. Capital letters count on most systems, so a file that works on a Mac can be missing on Linux.
+
+### E213: a line is in the wrong place
+
+Some settings belong at the top of the file, some inside an element, and some inside a rule or an environment.
+
+```{.mermarch .fails}
+tone gold
+web = app "Web shop" { direction down }
+```
+
+### E214: a setting is written the wrong way
+
+The message shows the form to use. It covers settings with too many values, a value where a block belongs, and blocks that lack something they need.
+
+```{.mermarch .fails}
+view board
+web = app "Web shop" { owner "Shop team", "Data team" }
+```
+
+### E215: columns and keys together
+
+`show columns` already includes the keys.
+
+```{.mermarch .fails}
+show columns, keys
+orders = dataset "Orders" { order_id: string key }
+```
+
+### E216: the setting doesn't exist here
+
+An element takes the settings every element has, and the properties of its kind.
+
+```{.mermarch .fails}
+orders = dataset "Orders" { colour "#0A6FB5" }
+```
+
+For your own properties, [declare a kind](own-kinds.md). To change colours, [write a style](styles.md). An element with no kind, such as one that an arrow made, takes any property.
+
+### E217: nothing has that name
+
+`only`, `focus`, `row`, `extend`, `use`, `follow`, `waive`, `ref`, `--env` and `--view` all name something that has to exist.
+
+```{.mermarch .fails}
+warehouse = database "Warehouse"
+only warehose
+```
+
+A name starts from where it's written and looks outwards. To reach inside another container, write the whole path, such as `core.api`. A module sees only what it makes and what it's given.
+
+### E218: volumes that can't be compared
+
+`volume` sets how thick lines are, so all of them have to use one unit. Sizes in GB and TB mix, because both are bytes.
+
+```{.mermarch .part file="volumes.mermarch"}
+till -> orders { volume "40 GB/day" }
+web -> orders { volume "2000 orders/day" }
+```
+
+```{.run status=1}
+mermarch check volumes.mermarch
+```
+
+### E219: there's no such relation
+
+```{.mermarch .fails}
+api -[write]-> db
+```
+
+[Kinds and relations](kinds.md) lists them. If none fits, use a plain arrow and a label.
+
+### E220: a container connected to its own contents
+
+```{.mermarch .fails}
+core = group "Core" {
+  api = service "Orders API"
+}
+core -> core.api
+```
+
+Connect to the element that does the work, or move it out of the container.
+
+### E221: listed twice, or in two places
+
+```{.mermarch .part file="rows.mermarch"}
+web -> api -> db
+row web, api
+row api, db
+```
+
+```{.run status=1}
+mermarch check rows.mermarch
+```
+
+It also covers a board column named twice, a `row` across two containers, and a loop whose list repeats an item.
+
+### E222: a term, class, entity or grain that isn't defined
+
+```{.mermarch .fails}
+orders = dataset "Orders" {
+  grain order_no
+  order_id: string key
+  email: string { class pii }
+}
+```
+
+Define the word once at the top level, such as `class pii "Personal data"`.
+
+### E223: a label that can't be read
+
+Labels take a little Markdown and maths. This is maths that isn't finished, or uses something that isn't supported.
+
+```{.mermarch .fails}
+model = pipeline "Forecast" "Error is $\frac{a}$"
+```
+
+Write `\$` for a plain dollar sign when a label has two of them.
+
+### E224: a module that uses itself
+
+```{.mermarch .fails}
+module branch {
+  next = branch "Next branch"
+}
+first = branch "First branch"
+```
+
+### E225: a module wasn't given what it needs
+
+```{.mermarch .fails}
+module store {
+  given city: text
+  till = app "Till in {city}"
+}
+perth = store "Perth"
+```
+
+Set it in the braces, `perth = store "Perth" { city "Perth" }`, or give it a `default` in the module. The code also covers a value of the wrong sort, and elements written inside the braces of a call.
+
+### E227: a test that doesn't work out
+
+`if`, `where` and `needs` want yes or no, and both sides of a comparison have to be the same sort of value.
+
+```{.mermarch .fails}
+let size = "large"
+if size { web = app "Web shop" }
+if 4h > "GRS" { db = database "Orders" }
+```
+
+### E228: a query in the wrong place
+
+`every` and the relations look at the finished model, so they only work in rules and patterns.
+
+```{.mermarch .fails}
+orders = dataset "Orders"
+for d in every dataset {
+  copy[d] = dataset "Copy"
+}
+```
+
+### W201: a new name that's close to an old one
+
+An arrow makes any element that isn't there yet. When the new name is close to one you have, it's probably a typing mistake.
+
+```{.mermarch .fails}
+orders = service "Orders"
+stock = service "Stock"
+orders -> stock
+web -> ordes
+```
+
+Declaring your elements and using `--strict` catches the rest.
+
+### W202: an element with no band on a board
+
+```{.mermarch .fails}
+view board
+columns "Sources", "Storage"
+bands "Shops", "Online"
+till = app "Till" { at "Sources", "Shops" }
+lake = storage "Lake" { at "Storage" }
+till -> lake
+```
+
+Add the band to `at`, such as `at "Storage", "Online"`.
+
+### W203: a picture outside the project folder
+
+```{.mermarch .fails}
+web = app "Web shop" { icon "../logos/shop.svg" }
+```
+
+Move the file into the folder, or make its folder an [icon pack](icons.md).
+
+### W204: a picture with no words
+
+People who can't see a picture need `alt`.
+
+```{.mermarch .fails}
+logo "shop.svg"
+web -> api
+```
+
+## What the data means
+
+[Terms and metrics](terms.md) explains these. Only `check`, `serve` and the language server look for them.
+
+### E301: a formula mixes units
+
+```{.mermarch .fails}
+sales = dataset "Sales" {
+  local: decimal(18, 2) { unit AUD }
+  export: decimal(18, 2) { unit USD }
+}
+total = metric "Total sales" { formula "sum(local) + sum(export)" }
+sales -[data]-> total
+```
+
+Convert one of them first, in a column that says so.
+
+### E302: a balance is added up
+
+A level at a point in time, such as stock on hand, is wrong when it's summed over dates.
+
+```{.mermarch .fails}
+stock = dataset "Stock" {
+  on_hand: int { balance yes }
+}
+total = metric "Stock held" { formula "sum(on_hand)" }
+stock -[data]-> total
+```
+
+Use an average, or the last value of the period.
+
+### E303: a metric's unit isn't what its formula gives
+
+```{.mermarch .fails}
+sales = dataset "Sales" { amount: decimal(18, 2) { unit AUD } }
+total = metric "Total sales" { formula "sum(amount)"; unit USD }
+sales -[data]-> total
+```
+
+### E304: one term, two formulas
+
+```{.mermarch .fails}
+term net_sales "Net sales" { means "Sales less refunds"; owner "Finance" }
+sales = dataset "Sales" { amount: decimal(18, 2); refund: decimal(18, 2) }
+online = metric "Online net sales" { formula "sum(amount)"; means net_sales }
+shops = metric "Shop net sales" { formula "sum(amount) - sum(refund)"; means net_sales }
+sales -[data]-> online
+sales -[data]-> shops
+```
+
+Agree on one formula, or define a second term.
+
+### W301 and W302: a term with no owner or no definition
+
+```{.mermarch .fails}
+term net_sales "Net sales"
+```
+
+### W303: a formula uses a column that isn't there
+
+```{.mermarch .fails}
+sales = dataset "Sales" { amount: decimal(18, 2) }
+total = metric "Total sales" { formula "sum(ammount)" }
+sales -[data]-> total
+```
+
+### W304: a metric with no term
+
+This only appears once the file defines at least one term.
+
+```{.mermarch .fails}
+term net_sales "Net sales" { means "Sales less refunds"; owner "Finance" }
+sales = dataset "Sales" { amount: decimal(18, 2) }
+total = metric "Net sales" { formula "sum(amount)" }
+sales -[data]-> total
+```
+
+## Drawing
+
+### E400: the layout failed
+
+No way of placing the elements worked. That's a fault in Mermarch. Try another view, or `only` with fewer elements, and [report it](https://github.com/thomasteoh/mermarch/issues) with a small example.
+
+### E401: nothing to draw
+
+The file only defines things, such as terms and rules. `check` accepts that. `render` can't.
+
+```{.mermarch .part file="words.mermarch"}
+term net_sales "Net sales" { means "Sales less refunds"; owner "Finance" }
+```
+
+```{.run status=1}
+mermarch check words.mermarch
+mermarch render words.mermarch -o words.svg
+```
+
+### E402: an icon pack lacks an icon
+
+`mermarch icons FOLDER FILE` reports each icon a file uses and the pack doesn't have. When drawing, the same thing is the warning `W402`. [Commands](commands.md#icons) has an example.
+
+### E403: a page or request couldn't be written
+
+A fault inside Mermarch while it was writing an HTML page or answering the browser package. Report it with the source.
+
+### E404: a PNG or PDF couldn't be made
+
+Mermarch drew the SVG and couldn't turn it into the other format. The message gives the reason. Write an SVG, and convert that with another tool if you need to.
+
+### E405: text too small to print
+
+`check` works out how big the titles would be if the drawing were shrunk to fit on A4. Below 6 points most people can't read them.
+
+```{.mermarch .fails}
+direction right
+form -> check -> price -> book -> pay -> receipt -> load -> sail -> unload -> sign
+```
+
+Show less with `only`, `depth` or `lines`, or set `min_text` if the drawing is for a screen. [Showing less](showing-less.md) has the ways to do it.
+
+### E499: Mermarch stopped
+
+Only the [browser package](browser.md) gives this one. The drawing hit a fault, and the package has already started again. Carry on, and report it if you can.
+
+### W401: the drawing isn't quite what you asked for
+
+The view left something out or moved it, and says what.
+
+```{.mermarch .fails}
+view entities
+orders = dataset "Orders" { order_id: string key }
+refunds = dataset "Refunds"
+refunds -[data]-> orders
+```
+
+### W402: a picture, icon or character is missing
+
+The drawing is still made, with a neutral icon or none. For a character, it means the bundled font doesn't have it, so each reader's machine picks its own.
+
+```{.mermarch .fails}
+web = app "Web shop" { icon "shop/basket" }
+post = app "Post 📮"
+```
+
+[Icons and pictures](icons.md) covers packs. For characters, use [a font that has them](themes.md).
+
+### W403: a theme's font can't be read
+
+The file is a font by its first bytes, but broken inside. Mermarch uses its own font instead. Export the font again as TTF or OTF.
+
+### W405: a note about lines left out
+
+You asked for only some line styles, so this says what isn't there. It never fails a check, even with `--strict`.
+
+```{.mermarch .fails}
+lines data
+web = app "Web shop"
+api = service "Orders API"
+orders = dataset "Orders"
+web -> api
+api -[writes]-> orders
+```
+
+### W406: text will be small on paper
+
+What `render`, `md` and `serve` say where `check` says `E405`.
+
+### W407: a page without Focus views
+
+An interactive page leaves out the view of each element when there are more than 1,000 of them.
+
+### W408: words inside a picture
+
+An SVG icon or logo spells words out in a font it doesn't carry. PNG and PDF leave those words out. Convert the text to outlines in the program that made the picture.
+
+## Themes and styles
+
+[Themes](themes.md) and [styles](styles.md) explain the settings.
+
+### E500: a theme or font can't be opened
+
+```{.mermarch .fails}
+theme drak
+web -> api
+```
+
+A name with a dot in it is a file, and any other is one of the themes that come with Mermarch. A theme file can be 1 MB and a font 8 MB.
+
+### E501: not a colour
+
+Colours are `#` and six digits, in quotes.
+
+```{.mermarch .fails}
+style dataset { fill "gold" }
+orders = dataset "Orders"
+```
+
+### E502: a theme can't hold that
+
+```{.mermarch .fails}
+theme clean { background "#FFFFFF" }
+web -> api
+```
+
+It also covers elements in a theme file, `extends` that isn't the first line, and more than 1,000 style rules.
+
+### E503: too hard to read
+
+Mermarch measures the contrast between each colour and what's behind it. Text needs 4.5 and lines need 3. The four line styles also have to differ without colour.
+
+```{.mermarch .fails}
+theme clean { muted "#C8D0D8" }
+web -> api
+```
+
+Darken the colour, or lighten what's behind it, until the number in the message is reached.
+
+### E504: a theme extends itself
+
+```{.mermarch .part file="day.mermarch"}
+extends "night.mermarch"
+```
+
+```{.mermarch .part file="night.mermarch"}
+extends "day.mermarch"
+```
+
+```{.mermarch .fails}
+theme "day.mermarch"
+web -> api
+```
+
+### E505: a style that isn't defined
+
+```{.mermarch .fails}
+style external { border "#B3541E" }
+bank = system "Card payments" { style externl }
+```
+
+### W501: a style nothing uses, or a font without files
+
+You get this for a style whose name is close to a kind, because it's likely you meant the kind.
+
+```{.mermarch .fails}
+style datset { fill "#FFF3D6" }
+orders = dataset "Orders"
+```
+
+It also warns when a theme names a font without its files. Mermarch can't measure such a font, so words may not fit their cards.
+
+## Kinds and connections
+
+[Your own kinds](own-kinds.md) explains properties.
+
+### E601: a kind or type that can't work
+
+```{.mermarch .fails}
+kind bakery.oven : compute {
+  trays: integer
+  owner: text
+}
+main = bakery.oven "Main oven"
+```
+
+Properties can be `text`, `number`, `yes_no`, `duration`, `size`, `date` or `one_of(...)`. They can't share a name with a setting every element has.
+
+### E602: the wrong sort of value
+
+```{.mermarch .fails}
+recover = requirement "Back within a day" { rto soon }
+```
+
+It also covers a waiver whose `until` isn't a date.
+
+### E603: something a kind needs is missing
+
+```{.mermarch .fails}
+kind bakery.oven : compute {
+  site: text { needed yes }
+}
+main = bakery.oven "Main oven"
+```
+
+### E604: an element with no kind
+
+Only with `--strict`. Every box has to be declared.
+
+```{.mermarch .part file="sketch.mermarch"}
+web = app "Web shop"
+web -> api
+```
+
+```{.run status=1}
+mermarch check sketch.mermarch
+mermarch check sketch.mermarch --strict
+```
+
+### W601: a relation between the wrong kinds
+
+```{.mermarch .fails}
+orders = dataset "Orders"
+customers = dataset "Customers"
+orders -[member_of]-> customers
+```
+
+The line is drawn anyway, but lineage and access may not follow it.
+
+### W602: an arrow that could mean two things
+
+Only with `--strict`, where it's an error. A plain arrow between two kinds takes the one relation that fits them. When there are several, name one.
+
+```{.mermarch .part file="hosting.mermarch"}
+orders = dataset "Orders"
+lake = storage "Lake"
+orders -> lake
+```
+
+```{.run status=1}
+mermarch check hosting.mermarch --strict
+```
+
+## Data
+
+[Lineage](lineage.md) and [data](data.md) cover the settings behind these.
+
+### E701: a column that isn't there
+
+```{.mermarch .fails}
+raw = dataset "Raw orders" { order_id: string key }
+clean = dataset "Clean orders" {
+  order_id: string key { from raw.orderid }
+}
+```
+
+### E702: classes reach too many places
+
+A class follows columns downstream, and here there were too many paths to follow in reasonable time. Say where columns come from with `from`, so Mermarch doesn't have to assume every column feeds every other.
+
+### E704: a promised time can't be met
+
+Mermarch adds up `starts` and `takes` along the data lines and compares them with `ready_by`.
+
+```{.mermarch .fails}
+load = pipeline "Nightly load" { starts "05:00"; takes 3h }
+sales = report "Morning sales" { ready_by "07:00" }
+load -[serves]-> sales
+```
+
+### E705: a contract promises what the data doesn't have
+
+```{.mermarch .fails}
+orders = dataset "Orders" { order_id: string }
+feed = contract "Orders feed" { order_id: string; email: string }
+crm = system "Customer system"
+orders -[data]-> feed
+feed -[data]-> crm
+```
+
+### W703: an incremental load with nothing to go by
+
+```{.mermarch .fails}
+orders = dataset "Orders" { order_id: string key }
+load = pipeline "Load orders" { mode incremental }
+orders -[data]-> load
+```
+
+Mark a column with `watermark yes`, or say how changes arrive with `capture` on the source.
+
+### W704: too many schedules to check
+
+Some `ready_by` times weren't looked at. Check a smaller file, or one part of the design at a time.
+
+### W706: no network path
+
+Both ends run somewhere, and no `connects_to` line joins the two places.
+
+```{.mermarch .fails}
+orders = source "Orders"
+load = pipeline "Load orders"
+shop_server = compute "Shop server"
+cloud = compute "Cloud cluster"
+hub = network "Hub"
+orders -[data]-> load
+orders -[runs_on]-> shop_server
+load -[runs_on]-> cloud
+cloud -[connects_to]-> hub
+```
+
+It only appears once at least one of the two places has a `connects_to` line, so a file that doesn't describe networks stays quiet.
+
+### W707: some column lines aren't drawn
+
+Columns come from so many datasets that the lines between them were cut short. The lineage itself is complete, so `mermarch trace` still answers. Draw part of it with `only` or `trace`.
+
+## Governance
+
+[Requirements and decisions](requirements.md), [rules](rules.md) and [access](access.md) explain these. Commands other than `check` print a one-line count instead of the full list.
+
+### E801: a decision nobody has made
+
+A requirement calls for a pattern, and no decision has chosen it. Mermarch never chooses for you.
+
+```{.mermarch .fails}
+orders = database "Orders"
+recover = requirement "Lose at most an hour" { rpo 1h }
+recover -[applies_to]-> orders
+pattern copy "Second copy" {
+  for r in every requirement where r.rpo <= 1h
+  for d in r.applies_to where d is database
+  cost medium
+  make {
+    spare[d] = database "Copy of {d.label}"
+    d -[data]-> spare[d]
+  }
+}
+```
+
+### E802: a decision that's out of date
+
+The requirement or the design changed, so the chosen pattern doesn't apply any more. Here the target was relaxed to a day.
+
+```{.mermarch .fails}
+orders = database "Orders"
+recover = requirement "Lose at most a day" { rpo 24h }
+recover -[applies_to]-> orders
+pattern copy "Second copy" {
+  for r in every requirement where r.rpo <= 1h
+  for d in r.applies_to where d is database
+  make { spare[d] = database "Copy of {d.label}" }
+}
+adr1 = decision "Keep a second copy" { addresses recover; choose copy; because "Restores take six hours" }
+```
+
+### E803: a decision chooses a pattern that doesn't exist
+
+```{.mermarch .fails}
+recover = requirement "Lose at most an hour" { rpo 1h }
+adr1 = decision "Keep a second copy" { addresses recover; choose copy }
+```
+
+An option that isn't a pattern goes in quotes, in a few words, such as `choose "Buy the hosted service"`.
+
+### E804: a decision that doesn't say what it's for
+
+```{.mermarch .fails}
+orders = database "Orders"
+recover = requirement "Lose at most an hour" { rpo 1h }
+recover -[applies_to]-> orders
+pattern copy "Second copy" {
+  for r in every requirement where r.rpo <= 1h
+  for d in r.applies_to where d is database
+  make { spare[d] = database "Copy of {d.label}" }
+}
+adr1 = decision "Keep a second copy" { choose copy }
+```
+
+### E805: decisions that disagree
+
+```{.mermarch .fails}
+orders = database "Orders"
+recover = requirement "Lose at most an hour" { rpo 1h }
+recover -[applies_to]-> orders
+pattern copy "Second copy" {
+  for r in every requirement where r.rpo <= 1h
+  for d in r.applies_to where d is database
+  make { spare[d] = database "Copy of {d.label}" }
+}
+adr1 = decision "Keep a second copy" { addresses recover; choose copy }
+adr2 = decision "Rely on backups" { addresses recover; choose "Restore from backup"; over copy }
+```
+
+### E806: a pattern makes one name twice
+
+Each match needs its own key.
+
+```{.mermarch .fails}
+orders = database "Orders"
+stock = database "Stock"
+recover = requirement "Lose at most an hour" { rpo 1h }
+recover -[applies_to]-> orders
+recover -[applies_to]-> stock
+pattern copy "Second copy" {
+  for r in every requirement where r.rpo <= 1h
+  for d in r.applies_to where d is database
+  make { spare = database "Copy of {d.label}" }
+}
+adr1 = decision "Keep a second copy" { addresses recover; choose copy }
+```
+
+Write `spare[d]`.
+
+### E810 and W810: a broken rule
+
+`E810`, or `W810` when the rule has `severity warning`.
+
+```{.mermarch .fails}
+rule owned "Every dataset has an owner" {
+  for d in every dataset
+  needs d.owner
+  says "{d} has no owner"
+}
+rule described "Datasets say what they hold" {
+  for d in every dataset
+  needs d.detail
+  severity warning
+}
+orders = dataset "Orders"
+```
+
+### E811: a waiver that isn't complete
+
+```{.mermarch .fails}
+rule owned "Every dataset has an owner" {
+  for d in every dataset
+  needs d.owner
+}
+orders = dataset "Orders"
+waive owned on orders { because "Moving teams" }
+```
+
+### E812: a waiver that has ended
+
+`check` compares `until` with today, or with the date you give as `--today`.
+
+```{.mermarch .fails today=2026-12-26}
+rule owned "Every dataset has an owner" {
+  for d in every dataset
+  needs d.owner
+}
+orders = dataset "Orders"
+waive owned on orders { because "Moving teams"; by "Head of data"; until "2026-06-30" }
+```
+
+### W813: a waiver that isn't needed
+
+```{.mermarch .fails today=2026-12-26}
+rule owned "Every dataset has an owner" {
+  for d in every dataset
+  needs d.owner
+}
+orders = dataset "Orders" { owner "Data team" }
+waive owned on orders { because "Moving teams"; by "Head of data"; until "2027-06-30" }
+```
+
+### W820: a control with no evidence
+
+```{.mermarch .fails}
+control masking "Data masking" { framework "ISO 27001"; clause "A.8.11" }
+orders = dataset "Orders"
+```
+
+### W830: access given straight to a person
+
+```{.mermarch .fails}
+sam = person "Sales analyst"
+sales = dataset "Daily sales" { tone gold }
+sam -[grants]-> sales "read only"
+```
+
+### W831: access to raw data
+
+```{.mermarch .fails}
+analysts = role "Analysts"
+raw = dataset "Raw orders" { tone bronze }
+analysts -[grants]-> raw "read only"
+```
+
+## Problems with a command
+
+A wrong option or a missing file isn't about your source, so it has no code. The command stops with exit code 2.
+
+```{.run status=2}
+mermarch render shop.mermarch -o shop.svg
+mermarch render hire.mermarch --them dark
+mermarch rendr hire.mermarch
+```
+
+## See also
+
+- [Checking designs in CI](ci.md)
+- [Troubleshooting](troubleshooting.md), for drawings that work and look wrong
+- [Settings](settings.md)
+- [Commands](commands.md)

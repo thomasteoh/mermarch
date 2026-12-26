@@ -1,0 +1,15 @@
+{
+  "name": "@mermarch/wasm",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Architecture diagrams as code, in a browser or Node",
+  "type": "module",
+  "main": "./mermarch.js",
+  "types": "./mermarch.d.ts",
+  "exports": {
+    ".": { "types": "./mermarch.d.ts", "default": "./mermarch.js" },
+    "./mermarch.wasm": "./mermarch.wasm"
+  },
+  "files": ["mermarch.js", "mermarch.d.ts", "mermarch.wasm"],
+  "sideEffects": false
+}

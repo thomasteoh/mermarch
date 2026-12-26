@@ -1,0 +1,18 @@
+# Proposes updates to the pinned actions and crates. The tools in ci/tools.sh
+# and the compiler in rust/rust-toolchain.toml are updated by hand.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+    groups:
+      actions: { patterns: ["*"] }
+  - package-ecosystem: cargo
+    directory: /rust
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 5
+    groups:
+      minor: { update-types: [minor, patch] }
+    ignore:
+      # Pinned, because a new layout engine moves every drawing.
+      - dependency-name: elk-layout

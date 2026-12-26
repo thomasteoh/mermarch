@@ -1,0 +1,34 @@
+# An invented company, used across the examples.
+title "Harbour Freight data platform"
+
+let envs = [
+  { id: "dev", name: "Development", cidr: "10.50.0.0/20" },
+  { id: "prod", name: "Production", cidr: "10.40.0.0/20" },
+]
+
+sources = group "Sources" {
+  erp = source "Finance ERP" "REST API, hourly"
+  tms = source "Transport system" "Change capture"
+  portal = source "Customer portal" "Event stream"
+}
+
+for e in envs {
+  platform[e.id] = azure.resource_group "{e.name}" {
+    meta "rg-harbour-{e.id}"
+    ingest = pipeline "Ingestion" "Incremental, idempotent"
+    lake = azure.storage_account "Data lake" {
+      meta "{e.cidr}"
+      bronze = dataset "Bronze" "As landed" { tone bronze }
+      silver = dataset "Silver" "Cleaned, joined" { tone silver }
+      gold = dataset "Gold" "Facts, dimensions" { tone gold }
+      bronze -[derives]-> silver -[derives]-> gold
+    }
+    vault = azure.key_vault "Key Vault" "Source credentials"
+    ingest -[writes]-> lake.bronze
+    ingest -[access]-> vault
+  }
+  sources -[data]-> platform[e.id].ingest
+}
+
+reports = report "Power BI" "Import, 6am daily"
+platform[prod].lake.gold -[serves]-> reports

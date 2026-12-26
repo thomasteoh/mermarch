@@ -1,0 +1,13 @@
+# Markdown and LaTeX inside labels.
+title "Demand forecast"
+direction LR
+sales = dataset "Daily sales" "**7 years** [^policy], one row per `store_id` and *trading day*"
+model = pipeline "Forecast" "Smoothed, $y_t = \alpha x_t + (1 - \alpha) y_{t-1}$"
+check = app "Accuracy" "Alert when $\text{MAPE} = \frac{1}{n} \sum_{t=1}^{n} |e_t| \ge 15\%$" { ref runbook }
+store = dataset "Results in $\text{m}^3$" "First line<br>Second line, costs $5 to $10"
+sales -> model "Lag $k \le 28$ days"
+model -> check -> store
+
+# Sources get a letter on the drawing and a line below it.
+ref policy "Records policy, section 4" "https://example.com/policies/records"
+ref runbook "Forecast runbook" "https://example.com/runbook"

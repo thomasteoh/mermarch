@@ -1,0 +1,20 @@
+# Change anything here. The drawing follows.
+title "Order platform"
+
+shop = group "Shop" {
+  buy = capability "Take orders"
+  web = app "Web shop" "Linux, 2 instances"
+  host = compute "App hosting"
+  orders = dataset "Orders" { tone bronze }
+  buy -> web
+  web -[writes]-> orders
+  web -[runs_on]-> host
+}
+insight = group "Insight" {
+  sales = dataset "Daily sales" { tone gold }
+  report = report "Sales report" "Ready at 6am"
+  lake = storage "Data lake"
+  sales -[data]-> report
+  sales -[stored_in]-> lake
+}
+shop.orders -[data]-> insight.sales "Nightly"

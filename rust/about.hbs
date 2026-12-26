@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Third-party software in Mermarch</title>
+<style>body{font:16px/1.5 system-ui,sans-serif;max-width:46rem;margin:2rem auto;padding:0 1rem;color:#1c2733}pre{white-space:pre-wrap;font-size:13px;overflow-wrap:anywhere;background:#f3f5f7;padding:1rem}h2{margin-top:2.5rem}li{overflow-wrap:anywhere}</style>
+</head>
+<body>
+<h1>Third-party software in Mermarch</h1>
+<p>Mermarch is built with the packages below. Each package's source is at its link, unmodified. The ELK packages are under the Eclipse Public License 2.0, and their source is on crates.io.</p>
+<p>The program also holds two fonts, Source Sans 3 and JetBrains Mono, under the SIL Open Font License 1.1. Their licence is in <code>OFL-1.1.txt</code>.</p>
+{{#each licenses}}
+<h2>{{name}}</h2>
+<ul>
+{{#each used_by}}
+<li><a href="{{#if crate.repository}}{{crate.repository}}{{else}}https://crates.io/crates/{{crate.name}}{{/if}}">{{crate.name}} {{crate.version}}</a></li>
+{{/each}}
+</ul>
+<pre>{{text}}</pre>
+{{/each}}
+</body>
+</html>

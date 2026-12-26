@@ -1,0 +1,38 @@
+# Releasing
+
+Every release is a tag on `main`. GitHub builds and publishes it.
+
+| Tag | Publishes |
+|---|---|
+| `v0.2.0-rc.1` | A pre-release, to try before the real one. The program reports 0.2.0 |
+| `v0.2.0` | The release, which the install script and the "latest" link then use |
+
+The website isn't tied to releases. It's published from `main` after every merge that passes its tests.
+
+## Version numbers
+
+- **Patch** for fixes that don't change the language.
+- **Minor** for new features. Until 1.0 it's also for anything that breaks a file or moves existing drawings, and the changelog has to say so.
+- **1.0** when the language is stable enough that breaking a file needs a major version.
+
+## Steps
+
+1. Add changes to `CHANGELOG.md` under "Unreleased" as you merge them.
+2. On a branch, run `ci/bump.sh 0.2.0`. It sets the version everywhere and dates the changelog. For 0.1.0 the files are already set, so skip this.
+3. Merge that branch.
+4. Tag the merge and push the tag:
+
+   ```sh
+   git switch main && git pull
+   git tag v0.2.0-rc.1 && git push origin v0.2.0-rc.1
+   ```
+
+5. Try the pre-release, then tag the same commit `v0.2.0`.
+
+The release stops before building if the tag, `rust/Cargo.toml` and the changelog disagree, if the commit isn't on `main`, or if any test fails.
+
+A published version is never replaced. If one is broken, fix it and release the next patch.
+
+## What's in a release
+
+Programs for Linux (x86-64 and ARM), macOS (Apple silicon and Intel) and Windows, each with the pandoc filter and third-party notices, the browser package, and `SHA256SUMS`. On a public repository each file also has a signed record of the build that made it, which `gh attestation verify FILE --repo thomasteoh/mermarch` checks.

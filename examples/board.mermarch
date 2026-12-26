@@ -1,0 +1,42 @@
+# A board: you name the columns and bands, and say where things belong.
+title "Order reporting"
+view board
+columns "Sources", "Landing", "Transform", "Serve"
+bands "Data platform", "Foundation"
+
+src = group "Sources" {
+  at "Data platform", "Sources"
+  shop = source "Web shop" "Orders API"
+  erp = source "Finance ERP" "Nightly extract"
+  crm = source "CRM" "Customer changes"
+}
+raw = storage "Raw files" "As received" { at "Data platform", "Landing" }
+work = group "Transform" {
+  at "Data platform", "Transform"
+  jobs = pipeline "Scheduled jobs" "Hourly"
+  model = dataset "Order model" "Cleaned, joined" { tone silver }
+}
+out = group "Serve" {
+  at "Data platform", "Serve"
+  gold = dataset "Daily sales" "One row per store" { tone gold }
+  bi = report "Sales dashboard"
+}
+found = group "Foundation" {
+  at "Foundation"
+  vault = secret "Key vault"
+  ids = identity "Directory"
+  net = network "Private network"
+  logs = monitor "Monitoring"
+}
+
+src.shop -[data]-> raw "Pulled hourly"
+src.erp -[data]-> raw "Dropped at 02:00"
+src.crm -[data]-> raw
+raw -[data]-> work.model
+work.jobs -> work.model "Builds"
+work.model -[derives]-> out.gold
+out.gold -[serves]-> out.bi
+found.vault -[access]-> work.jobs "Secrets"
+found.ids -[access]-> out.bi "Sign-in"
+found.net -[access]-> raw
+work.jobs -[logs_to]-> found.logs

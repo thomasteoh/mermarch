@@ -1,0 +1,17 @@
+# Add "test" to the list, or another feed.
+title "Lakehouse"
+let names = ["orders", "stock", "staff"]
+
+module medallion {
+  given feeds: list
+  for f in feeds {
+    raw[f] = dataset "Raw {f}" { tone bronze }
+    clean[f] = dataset "Clean {f}" { tone silver }
+    raw[f] -[data]-> clean[f]
+  }
+}
+
+for e in ["dev", "prod"] {
+  lake[e] = medallion "Lakehouse, {e}" { feeds names }
+}
+style dataset { shape cylinder }

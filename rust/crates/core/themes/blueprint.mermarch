@@ -1,0 +1,20 @@
+# White lines on blue.
+let sky = "#A8D4FF"
+paper "#0B2E59"
+ink "#FFFFFF"
+muted "#C3DBF2"
+border "#5E8BB8"
+card "#0F3868"
+surfaces "#0E3563", "#133F72"
+glyph sky
+badge "#FFFFFF"
+radius 0
+line requests { colour "#FFFFFF" }
+line data { colour "#8CC8FF"; width 2.2 }
+line access { colour "#FFD37A" }
+line operations { colour "#B4CBE2" }
+for l in ["intent", "business", "application", "data", "platform", "governance"] {
+  layer l sky
+}
+regions "#A8D4FF", "#FFD37A", "#9BE0C4", "#F2B2C6"
+style all { look outline; accent "#7FAEDB" }

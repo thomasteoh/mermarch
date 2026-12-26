@@ -1,0 +1,19 @@
+# Light text on a dark page, for screens and slides.
+paper "#12181F"
+ink "#EEF3F7"
+muted "#A9B6C2"
+border "#3D4A57"
+card "#1D2630"
+surfaces "#171F27", "#202A34"
+glyph "#6CB8EC"
+badge "#EEF3F7"
+line requests { colour "#B4C0CB" }
+line data { colour "#58B0EE" }
+line access { colour "#C99AEA" }
+line operations { colour "#94A3B1" }
+layer business "#E5B25A"
+layer application "#74CDA0"
+layer data "#6CB8EC"
+layer platform "#B4C0CB"
+layer governance "#CFA3E6"
+regions "#74B587", "#D9AE5B", "#7EA2DB", "#D98CA8", "#6CBAC2", "#A995DB"

@@ -1,0 +1,74 @@
+# The documentation, in reading order. A line starting with = begins a section.
+= Start here
+start
+tutorial
+ideas
+from-mermaid
+= The language
+language
+elements
+connections
+labels
+values
+modules
+own-kinds
+environments
+positions
+= Views
+views
+flow
+board
+layers
+map
+focus
+entities
+matrix
+transit
+meaning
+traces
+showing-less
+interactive
+= Look
+themes
+styles
+icons
+= Data
+data
+lineage
+personal-data
+terms
+tables
+= Governance
+governance
+requirements
+rules
+access
+= Using it
+documents
+ci
+editors
+agents
+browser
+= Worked examples
+examples
+web-shop
+lakehouse
+events
+microservices
+network
+two-regions
+machine-learning
+migration
+integration
+privacy
+multi-tenant
+sensors
+= Reference
+commands
+settings
+kinds
+problems
+project-file
+troubleshooting
+brand
+changes

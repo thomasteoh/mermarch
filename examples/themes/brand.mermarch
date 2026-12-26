@@ -1,0 +1,17 @@
+# A house theme. Use it with `theme "themes/brand.mermarch"` or `--theme`.
+let navy = "#002068"
+let blue = "#0078C8"
+ink "#202828"
+muted "#55616C"
+surfaces "#F1F3F6", "#E4E8EE"
+glyph navy
+badge navy
+radius 3
+density compact
+line data { colour "#0070BC"; width 2.2 }
+line access { colour "#B80C6C" }
+layer data "#005A98"
+style all { look bar; accent navy }
+style dataset { shape cylinder; accent blue }
+style external { look outline; accent "#6A7682"; dash dashed; key "Outside our control" }
+style tag "critical" { look solid; accent "#C8102E"; key "Critical service" }

@@ -1,0 +1,1290 @@
+//! Runs statements into a model. A fault is noted and the rest still runs.
+
+use crate::board::{Seats, seat};
+use crate::define::{Call, Extending, Held, Module, Shared};
+use crate::diag::{Diagnostic, Result, Span, fail};
+use crate::expr::{Cx, Env, Links, Steps, Val, bind, flat, lets, seg_name, text, truth};
+use crate::kinds::*;
+use crate::model::*;
+use crate::refs::Refs;
+use crate::rich::{self, Rich};
+use crate::syntax::{self, Arrow, Body, Expr, Link, Node, Ref, Stmt};
+use crate::theme::{self, Change, Interact, folder};
+use crate::types::KindDef;
+use crate::{CompileOptions, Compiled, Loader};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::sync::Arc;
+
+/// Loops always end, but nested ones multiply. These stop a small file from
+/// asking for the impossible.
+const MOST_ELEMENTS: usize = 20_000;
+const MOST_EDGES: usize = 60_000;
+
+/// Settings of the whole drawing.
+pub(crate) const TOP: &[&str] = &[
+    "title",
+    "direction",
+    "depth",
+    "labels",
+    "show",
+    "term",
+    "entity",
+    "view",
+    "hops",
+    "columns",
+    "bands",
+    "lines",
+    "min_text",
+    "theme",
+    "interact",
+    "use",
+    "follow",
+    "logo",
+    "control",
+];
+
+struct Pending {
+    at: Span,
+    link: Arc<Link>,
+    scope: Id,
+    env: Env,
+    maker: Origin,
+}
+
+struct Placing {
+    at: Span,
+    row: bool,
+    refs: Arc<Vec<Ref>>,
+    scope: Id,
+    env: Env,
+    maker: Origin,
+}
+
+/// An `only` or `focus`, looked up once every element is known.
+struct Picking {
+    focus: bool,
+    refs: Vec<Ref>,
+    env: Env,
+}
+
+pub(crate) struct Eval<'a> {
+    pub m: Model,
+    pub bad: Vec<Diagnostic>,
+    /// Children by name, by position of the parent.
+    names: Vec<BTreeMap<String, Id>>,
+    /// Columns and tags already on an element.
+    once: BTreeSet<(Id, &'static str, String)>,
+    /// Where each setting was given, so `extend` can't change one quietly.
+    said: BTreeMap<(Id, String), Span>,
+    edges: Vec<Pending>,
+    hops: usize,
+    rules: Vec<Placing>,
+    /// The rule each element is in, and where that was set.
+    ruled: BTreeMap<Id, (usize, Span)>,
+    picks: Vec<Picking>,
+    loaded: BTreeSet<String>,
+    pub loader: &'a dyn Loader,
+    pub steps: Steps,
+    pub hunts: usize,
+    refs: Refs,
+    seats: Seats,
+    /// Where `view focus` was, which needs a `focus` as well.
+    pub wants: Option<Span>,
+
+    /// Who gets the credit for what's made now.
+    pub maker: Origin,
+    pub modules: BTreeMap<String, Arc<Module>>,
+    pub calls: VecDeque<Call>,
+    /// How many modules deep the current one is.
+    pub deep: usize,
+    /// Groups that modules made. Names inside can't reach out of them.
+    pub walls: BTreeSet<Id>,
+    pub extends: Vec<Extending>,
+    /// Set while an `extend` runs, and true when it may change a setting.
+    pub adding: Option<bool>,
+    pub shared: BTreeMap<String, Shared>,
+    pub within: bool,
+    pub wanted: Option<(String, Span)>,
+    pub without: Vec<(Ref, Env)>,
+    pub gone: Vec<bool>,
+    pub held: Vec<Held>,
+    pub hoisted: BTreeMap<String, Body>,
+    /// How many includes the current statement is inside.
+    pub including: usize,
+    pub fresh: Vec<KindDef>,
+    /// Column types, by name, with where they are.
+    pub types: BTreeMap<String, (syntax::Column, Span)>,
+    pub defined: BTreeSet<Span>,
+    pub defs: BTreeMap<(&'static str, String), Span>,
+    pub viewing: bool,
+    /// Set once everything is declared.
+    pub links: Option<Links>,
+    /// Elements before this one have their properties settled.
+    pub settled: usize,
+    pairs: BTreeMap<(String, String), Vec<&'static Relation>>,
+    pub options: &'a CompileOptions,
+}
+
+/// The first stage: everything a person wrote, and what their modules make.
+pub(crate) fn begin<'a>(name: &str, source: &str, loader: &'a dyn Loader, options: &'a CompileOptions) -> Eval<'a> {
+    let (stmts, bad) = syntax::parse(name, source);
+    let mut ev = Eval {
+        m: Model::default(),
+        bad,
+        names: vec![BTreeMap::new()],
+        once: BTreeSet::new(),
+        said: BTreeMap::new(),
+        edges: vec![],
+        hops: 0,
+        rules: vec![],
+        ruled: BTreeMap::new(),
+        picks: vec![],
+        loaded: BTreeSet::new(),
+        loader,
+        steps: Steps::default(),
+        hunts: 0,
+        refs: Refs::default(),
+        seats: Seats::default(),
+        wants: None,
+        maker: Origin::Declared,
+        modules: BTreeMap::new(),
+        calls: VecDeque::new(),
+        deep: 0,
+        walls: BTreeSet::new(),
+        extends: vec![],
+        adding: None,
+        shared: BTreeMap::new(),
+        within: false,
+        wanted: None,
+        without: vec![],
+        gone: vec![],
+        held: vec![],
+        hoisted: BTreeMap::new(),
+        including: 0,
+        fresh: vec![],
+        types: BTreeMap::new(),
+        defined: BTreeSet::new(),
+        defs: BTreeMap::new(),
+        viewing: false,
+        links: None,
+        settled: 1,
+        pairs: BTreeMap::new(),
+        options,
+    };
+    ev.hoist(&stmts, folder(name), 0);
+    ev.settle_kinds();
+    ev.run(&stmts, ROOT, &Env::default(), folder(name));
+    ev.environment(name);
+    ev.settle();
+    ev
+}
+
+/// How a name is written in a path. A quoted name keeps its quotes, so a dot
+/// in it can't be mistaken for a step inwards.
+pub(crate) fn path_part(name: &str) -> String {
+    let word = |c: char| c == '_' || c.is_alphanumeric();
+    let plain = match name.split_once('[') {
+        Some((n, rest)) if rest.ends_with(']') => n,
+        _ => name,
+    };
+    let ok = !plain.is_empty() && !plain.starts_with('-') && !plain.ends_with('-') && !plain.contains("--") && plain.chars().all(|c| word(c) || c == '-');
+    if ok { name.into() } else { format!("\"{}\"", name.replace('\\', "\\\\").replace('"', "\\\"")) }
+}
+
+/// Whether this could name a source, and isn't the source itself.
+fn ref_name(k: &str) -> bool {
+    !k.is_empty() && !k.contains([' ', '/'])
+}
+
+fn unique(name: &str, v: Vec<String>, at: &Span) -> Result<Vec<String>> {
+    let mut seen = BTreeSet::new();
+    match v.iter().find(|x| !seen.insert(x.as_str())) {
+        Some(x) => fail("E221", at, format!("`{x}` is listed twice in `{name}`")),
+        None => Ok(v),
+    }
+}
+
+fn whole(v: &str, at: &Span, name: &str) -> Result<usize> {
+    match v.parse() {
+        Ok(n) if n >= 1 => Ok(n),
+        _ => fail("E204", at, format!("`{name}` needs a whole number, 1 or more")),
+    }
+}
+
+pub(crate) fn one_of<T>(name: &str, v: &str, at: &Span, got: Option<T>, words: &[&str]) -> Result<T> {
+    got.ok_or_else(|| Box::new(Diagnostic::error("E205", at, format!("`{name}` can be {}, not `{v}`", words.join(", "))).suggest(closest(v, words.iter().copied()))))
+}
+
+/// Resolves `..` inside the project. None when a path would leave it.
+pub(crate) fn join(dir: &str, path: &str) -> Option<String> {
+    if path.starts_with('/') || path.contains('\\') || path.contains(':') {
+        return None;
+    }
+    let mut out: Vec<&str> = dir.split('/').filter(|s| !s.is_empty()).collect();
+    for s in path.split('/') {
+        match s {
+            "" | "." => {}
+            ".." => {
+                out.pop()?;
+            }
+            s => out.push(s),
+        }
+    }
+    Some(out.join("/"))
+}
+
+impl Eval<'_> {
+    pub fn note(&mut self, r: Result<()>) {
+        if let Err(e) = r
+            && self.steps.news(&e)
+        {
+            self.bad.push(*e);
+        }
+    }
+
+    pub fn spend(&mut self, n: usize, at: &Span) -> bool {
+        let r = self.steps.spend(n, at);
+        let ok = r.is_ok();
+        self.note(r);
+        ok
+    }
+
+    /// What expressions can see right now.
+    pub fn cx<'b>(&'b self, env: &'b Env) -> Cx<'b> {
+        Cx { env, steps: &self.steps, m: Some(&self.m), links: self.links.as_ref() }
+    }
+
+    /// Joins, places and settles whatever is new. It can run again after a
+    /// later stage has made more.
+    pub fn settle(&mut self) {
+        self.links = None;
+        self.grow();
+        for p in std::mem::take(&mut self.edges) {
+            if self.steps.over() {
+                break;
+            }
+            self.maker = p.maker.clone();
+            let r = self.connect(&p);
+            self.note(r);
+        }
+        self.maker = Origin::Declared;
+        self.place();
+        self.remove();
+        self.early();
+        self.inherit(ROOT);
+        self.properties();
+        self.links = Some(Links::new(&self.m));
+        self.steps.renew();
+    }
+
+    /// Looks up names that can be anywhere in the finished model.
+    pub fn resolve_names(&mut self) {
+        for p in std::mem::take(&mut self.picks) {
+            let r = self.pick(&p);
+            self.note(r);
+        }
+        self.late();
+    }
+
+    pub fn finish(mut self, name: &str) -> Compiled {
+        if let (Some(at), None) = (&self.wants, self.m.ask.focus) {
+            self.bad.push(Diagnostic::error("E214", at, "`view focus` needs `focus` and the name of an element"));
+        }
+        let more = std::mem::take(&mut self.refs).settle(&mut self.m, &mut self.hunts);
+        self.bad.extend(more);
+        let more = seat(&mut self.m, &self.seats, &mut self.hunts);
+        self.bad.extend(more);
+        self.names();
+        self.volumes();
+        self.pictures();
+        let at = Span { file: name.into(), line: 1, col: 1, len: 0 };
+        if self.m[ROOT].is_leaf() && self.m.terms.is_empty() && self.defs.is_empty() && self.bad.is_empty() {
+            self.bad.push(Diagnostic::error("E201", &at, "nothing to draw"));
+        }
+        self.show_view(&at);
+        if self.options.strict {
+            self.strict();
+        }
+        Compiled { model: self.m, problems: self.bad }
+    }
+
+    pub fn run(&mut self, stmts: &[Stmt], scope: Id, env: &Env, dir: &str) {
+        let mut bad = Vec::new();
+        let vars = lets(stmts, self.cx(env), &mut bad);
+        self.bad.extend(bad);
+        for s in stmts {
+            if !self.spend(1, &s.at) {
+                return;
+            }
+            let r = self.stmt(s, scope, &vars, dir);
+            self.note(r);
+        }
+    }
+
+    pub fn stmt(&mut self, s: &Stmt, scope: Id, env: &Env, dir: &str) -> Result<()> {
+        match &s.node {
+            Node::Let { .. } => {}
+            Node::Decl { name, kind, label, detail, body } => {
+                let name = seg_name(name, self.cx(env))?;
+                if let Some(&old) = self.names[scope.0 as usize].get(&name) {
+                    let made = |o: &Origin| if let Origin::Generated { from, .. } = o { Some(from.clone()) } else { None };
+                    if self.m[old].at == s.at
+                        && let (Some(a), Some(b)) = (made(&self.maker), made(&self.m[old].origin))
+                        && a == b
+                    {
+                        return fail(
+                            "E806",
+                            &s.at,
+                            format!("`{a}` makes `{name}` more than once, so give it a key for each match, such as `{}[x]`", name.split('[').next().unwrap_or(&name)),
+                        );
+                    }
+                    return fail("E208", &s.at, format!("`{name}` is already declared at {}", self.m[old].at));
+                }
+                let module = self.modules.get(kind).cloned();
+                let known = kind != "any" && self.m.kinds.get(kind).is_some();
+                let id = self.add(
+                    scope,
+                    &name,
+                    if module.is_some() {
+                        "group"
+                    } else if known {
+                        kind
+                    } else {
+                        "box"
+                    },
+                    &s.at,
+                )?;
+                if module.is_none() && !known {
+                    let near = closest(kind, self.m.kinds.names().filter(|k| *k != "any").chain(self.modules.keys().map(String::as_str)));
+                    self.bad.push(Diagnostic::error("E209", &s.at, format!("there's no kind called `{kind}`")).suggest(near));
+                }
+                for (e, word) in [(label, "label"), (detail, "detail")] {
+                    if let Some(e) = e {
+                        self.said.insert((id, word.into()), e.at.clone());
+                    }
+                }
+                if let Some(e) = label {
+                    self.m[id].label = self.label(e, env)?;
+                }
+                if let Some(e) = detail {
+                    // Marks on the title come before the detail's.
+                    for b in body.iter() {
+                        if let Node::Set { name, args, body: None } = &b.node
+                            && name == "ref"
+                        {
+                            let keys: Vec<String> = args.iter().filter_map(|a| flat(a, self.cx(env)).ok()).filter(|k| ref_name(k)).collect();
+                            keys.iter().for_each(|k| self.refs.cite(k, &b.at));
+                        }
+                    }
+                    self.m[id].detail = self.label(e, env)?;
+                }
+                match module {
+                    Some(m) => self.call(m, id, body, scope, env, dir, &s.at)?,
+                    None => self.run(body, id, env, dir),
+                }
+            }
+            Node::Edge(link) => {
+                self.hops += link.hops.len();
+                if self.hops > MOST_EDGES {
+                    self.steps.stop();
+                    return fail("E207", &s.at, format!("this model has more than {MOST_EDGES} connections"));
+                }
+                self.edges.push(Pending { at: s.at.clone(), link: link.clone(), scope, env: env.clone(), maker: self.maker.clone() });
+            }
+            Node::Rule { row, refs } => {
+                self.spend(refs.len(), &s.at);
+                self.rules.push(Placing { at: s.at.clone(), row: *row, refs: refs.clone(), scope, env: env.clone(), maker: self.maker.clone() });
+            }
+            Node::Pick { focus, refs } => {
+                let word = if *focus { "focus" } else { "only" };
+                if scope != ROOT {
+                    return fail("E213", &s.at, format!("`{word}` belongs at the top level"));
+                }
+                if *focus && refs.len() != 1 {
+                    return fail("E214", &s.at, "`focus` takes the name of one element");
+                }
+                self.spend(refs.len(), &s.at);
+                self.picks.push(Picking { focus: *focus, refs: refs.clone(), env: env.clone() });
+            }
+            Node::Field(f) => self.field(s, f, scope, env)?,
+            Node::For { var, list, cond, body } => {
+                let turns = bind(var, list, self.cx(env), &s.at)?;
+                for inner in turns {
+                    if !self.spend(1 + env.len() / 32, &s.at) {
+                        break;
+                    }
+                    if let Some(c) = cond
+                        && !truth(c, self.cx(&inner))?
+                    {
+                        continue;
+                    }
+                    self.run(body, scope, &inner, dir);
+                }
+            }
+            Node::If { arms, other } => {
+                let mut body = other;
+                for (test, then) in arms {
+                    if truth(test, self.cx(env))? {
+                        body = then;
+                        break;
+                    }
+                }
+                self.run(body, scope, env, dir);
+            }
+            Node::Include { path } => {
+                let Some(full) = join(dir, path) else {
+                    return fail("E211", &s.at, format!("`{path}` is outside the project folder"));
+                };
+                if !self.loaded.insert(full.clone()) {
+                    return Ok(());
+                }
+                if !self.maker.is_declared() || self.within {
+                    return fail("E213", &s.at, "`include` belongs outside modules, patterns and environments");
+                }
+                if !self.hoisted.contains_key(&full) {
+                    self.fetch(&full, scope == ROOT, self.including);
+                    self.settle_kinds();
+                }
+                let Some(stmts) = self.hoisted.get(&full).cloned() else {
+                    return fail("E212", &s.at, format!("can't find `{path}`"));
+                };
+                self.including += 1;
+                self.run(&stmts, scope, &Env::default(), folder(&full));
+                self.including -= 1;
+            }
+            Node::Set { name, args, body } => self.set(s, name, args, body.as_deref(), scope, env, dir)?,
+            _ => self.definition(s, scope, env, dir)?,
+        }
+        Ok(())
+    }
+
+    /// Reads a label, with its Markdown and maths.
+    pub fn label(&mut self, e: &Expr, env: &Env) -> Result<Rich> {
+        let s = text(e, self.cx(env))?;
+        if !self.spend(s.len() / 100, &e.at) {
+            return Ok(Rich::default());
+        }
+        let raw = self.maker.is_generated().then(|| s.clone());
+        let r = rich::read(s, true).or_else(|w| fail("E223", &e.at, w))?;
+        if let (Some(raw), false) = (raw, r.runs.is_empty()) {
+            self.m.wrote.insert(r.clone(), raw);
+        }
+        self.spend(r.runs.len(), &e.at);
+        r.runs.iter().filter_map(|r| r.cite.as_ref()).for_each(|k| self.refs.cite(k, &e.at));
+        Ok(r)
+    }
+
+    /// Whether something at the top level has this name.
+    pub fn taken(&self, name: &str) -> bool {
+        self.names[0].contains_key(name)
+    }
+
+    pub fn add(&mut self, scope: Id, name: &str, kind: &str, at: &Span) -> Result<Id> {
+        if self.m.elements.len() > MOST_ELEMENTS {
+            self.steps.stop();
+            return fail("E207", at, format!("this model has more than {MOST_ELEMENTS} elements"));
+        }
+        let id = Id(self.m.elements.len() as u32);
+        let part = path_part(name);
+        let path = if scope == ROOT { part } else { format!("{}.{part}", self.m[scope].path) };
+        self.spend(path.len() / 100, at);
+        self.m.elements.push(Element {
+            path,
+            name: name.into(),
+            kind: kind.into(),
+            base: self.m.kinds.base(kind),
+            label: name.into(),
+            parent: Some(scope),
+            at: at.clone(),
+            origin: self.maker.clone(),
+            ..Element::default()
+        });
+        self.m[scope].children.push(id);
+        self.names[scope.0 as usize].insert(name.into(), id);
+        self.names.push(BTreeMap::new());
+        Ok(id)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn set(&mut self, s: &Stmt, name: &str, args: &[Expr], body: Option<&[Stmt]>, n: Id, env: &Env, dir: &str) -> Result<()> {
+        let (at, top) = (&s.at, n == ROOT);
+        if !top && self.property(at, name, args, body.is_some(), n, env)? {
+            return Ok(());
+        }
+        let v: Vec<String> = args.iter().map(|a| flat(a, self.cx(env))).collect::<Result<_>>()?;
+        self.spend(v.iter().map(String::len).sum::<usize>() / 100, at);
+        const INSIDE: &[&str] =
+            &["label", "detail", "tip", "meta", "icon", "tone", "status", "domain", "owner", "layer", "tag", "grain", "formula", "means", "unit", "at", "look", "shape", "picture"];
+        const SHARED: &[&str] = &["columns", "bands", "term", "entity", "class", "control", "ref", "view"];
+        if self.viewing && SHARED.contains(&name) {
+            let say = if name == "view" { "write `as layers` inside a named view".into() } else { format!("`{name}` is shared by every view, so it belongs outside them") };
+            return fail("E213", at, say);
+        }
+        if self.adding == Some(false) && !matches!(name, "tag" | "ref" | "class" | "style") {
+            self.unsaid(name, at, n)?;
+        }
+        if TOP.contains(&name) && !top {
+            return fail("E213", at, format!("`{name}` belongs at the top level"));
+        }
+        if INSIDE.contains(&name) && top {
+            return fail("E213", at, format!("`{name}` belongs inside an element"));
+        }
+        if name == "head" || name == "tail" {
+            return fail("E213", at, format!("`{name}` goes in braces after a connection"));
+        }
+        if name == "class" && !top {
+            return self.mark(at, v, body.is_some(), n);
+        }
+        if name == "control" {
+            return self.control(at, v, body.unwrap_or(&[]), env);
+        }
+        if matches!(name, "term" | "entity" | "class") {
+            return self.word(at, name, &v, body.unwrap_or(&[]), env);
+        }
+        match name {
+            "ref" if top => return self.refs.define(&v, body.is_some(), at),
+            "ref" => return self.cite(at, v, body.is_some(), n),
+            "style" if !top && body.is_some() => return fail("E213", at, "`style` with a block belongs at the top level"),
+            "style" if !top => {
+                self.m[n].style.names.extend(v);
+                return Ok(());
+            }
+            "style" if body.is_none() => return fail("E214", at, "`style` needs a block here, such as `style dataset { look bar }`"),
+            "theme" => return self.theme(at, v, body, env, dir),
+            "style" | "interact" => return self.looks(s, env, dir),
+            "as" if self.viewing && v.len() == 1 && body.is_none() => return self.set(s, "view as", args, body, n, env, dir),
+            _ => {}
+        }
+        if !top {
+            self.said.insert((n, name.into()), at.clone());
+        }
+        if (TOP.contains(&name) || INSIDE.contains(&name) || matches!(name, "layout" | "alt")) && (body.is_some() || v.is_empty()) {
+            return fail("E214", at, format!("`{name}` takes a value, not a block"));
+        }
+        let many = matches!(name, "tag" | "grain" | "show" | "columns" | "bands" | "lines" | "at");
+        if (TOP.contains(&name) || INSIDE.contains(&name) || name == "alt") && !many && v.len() > 1 {
+            return fail("E214", at, format!("`{name}` takes one value"));
+        }
+        let one = v.first().cloned().unwrap_or_default();
+        let name = if name == "view as" { "view" } else { name };
+        match name {
+            "use" => self.wanted = Some((one, at.clone())),
+            "follow" => self.hold(at, env, crate::define::What::Follow(one)),
+            "title" => self.m.ask.title = one,
+            "direction" => {
+                // Mermaid's own names work too.
+                let w = match one.as_str() {
+                    "LR" => "right",
+                    "TB" | "TD" => "down",
+                    w => w,
+                };
+                self.m.ask.direction = Some(one_of(name, &one, at, Direction::read(w), Direction::WORDS)?);
+            }
+            "depth" => self.m.ask.depth = whole(&one, at, name)?,
+            "labels" => self.m.ask.labels = Some(one_of(name, &one, at, Labels::read(&one), Labels::WORDS)?),
+            "show" => {
+                let mut list = Vec::new();
+                for x in &v {
+                    let s = one_of(name, x, at, Show::read(x), Show::WORDS)?;
+                    if !list.contains(&s) {
+                        list.push(s);
+                    }
+                }
+                if list.contains(&Show::Columns) && list.contains(&Show::Keys) {
+                    return fail("E215", at, "`show columns` already includes the keys, so use one or the other");
+                }
+                self.m.ask.show = list;
+            }
+            "view" if one == "focus" => (self.m.ask.view, self.wants) = (None, Some(at.clone())),
+            "view" => {
+                let near = [View::WORDS, &["focus"]].concat();
+                self.m.ask.view = Some(one_of(name, &one, at, View::read(&one), &near)?);
+                (self.wants, self.seats.view) = (None, at.clone());
+            }
+            "hops" => self.m.ask.hops = whole(&one, at, name)?,
+            "columns" => self.m.ask.columns = unique(name, v, at)?,
+            "bands" => (self.m.ask.bands, self.seats.bands) = (unique(name, v, at)?, at.clone()),
+            "at" => drop(self.seats.at.insert(n, (unique(name, v, at)?, at.clone()))),
+            // A view can show every line when its file doesn't.
+            "lines" if v.len() == 1 && one == "all" => self.m.ask.lines.clear(),
+            "lines" => {
+                self.m.ask.lines = v.iter().map(|l| one_of(name, l, at, line(l), LINE_WORDS)).collect::<Result<_>>()?;
+                self.m.ask.lines.sort_unstable();
+                self.m.ask.lines.dedup();
+            }
+            "min_text" => match one.parse::<f64>() {
+                Ok(p) if p > 0.0 && p.is_finite() => self.m.ask.min_text = Some(p),
+                _ => return fail("E204", at, "`min_text` needs a size in points, such as `min_text 5`"),
+            },
+            "look" => self.m[n].style.look = Some(one_of(name, &one, at, Look::read(&one), Look::WORDS)?),
+            "shape" => self.m[n].style.shape = Some(one_of(name, &one, at, Shape::read(&one), Shape::WORDS)?),
+            "label" => self.m[n].label = self.label(&args[0], env)?,
+            "detail" => self.m[n].detail = self.label(&args[0], env)?,
+            "tip" => self.m[n].tip = self.label(&args[0], env)?,
+            "meta" => self.m[n].meta = one,
+            "icon" if one.starts_with("./") || one.starts_with("../") => self.m[n].icon = self.beside(dir, one, at).unwrap_or_default(),
+            "icon" => self.m[n].icon = one,
+            "picture" => self.m[n].picture = self.beside(dir, one, at).map(|p| (p, at.clone())),
+            "logo" => self.m.ask.logo = self.beside(dir, one, at).map(|p| (p, at.clone())),
+            "alt" if top => self.m.ask.alt = Some((one, at.clone())),
+            "alt" => self.m[n].alt = Some((one, at.clone())),
+            "domain" => self.m[n].domain = one,
+            "owner" => self.m[n].owner = one,
+            "layer" => {
+                one_of(name, &one, at, LAYERS.contains(&one.as_str()).then_some(()), LAYERS)?;
+                self.m[n].layer = one;
+            }
+            "tone" => self.m[n].tone = Some(one_of(name, &one, at, Tone::read(&one), Tone::WORDS)?),
+            "status" => self.m[n].status = Some(one_of(name, &one, at, Status::read(&one), Status::WORDS)?),
+            "layout" => {
+                self.m[n].arrange = Some(one_of(name, &one, at, Arrange::read(&one), Arrange::WORDS)?);
+                match v.len() {
+                    1 => {}
+                    2 if one == "grid" => self.m[n].cols = whole(&v[1], at, "layout grid")?,
+                    _ => return fail("E214", at, "write the number of columns after grid, such as `layout grid 3`"),
+                }
+            }
+            "tag" => {
+                for t in v {
+                    if self.once.insert((n, "tag", t.clone())) {
+                        self.m[n].tags.push(t);
+                    }
+                }
+            }
+            "grain" => (self.m[n].grain, self.m[n].grain_at) = (v, at.clone()),
+            "formula" => self.m[n].formula = one.split_whitespace().collect::<Vec<_>>().join(" "),
+            "means" => (self.m[n].term, self.m[n].term_at) = (one, at.clone()),
+            "unit" => self.m[n].unit = one,
+            _ => {
+                const REST: &[&str] = &["layout", "style", "ref", "class", "alt"];
+                if !top {
+                    let kind = self.m[n].kind.clone();
+                    let own = self.m.kinds.props(&kind).into_iter().map(|p| p.name.as_str());
+                    let near = closest(name, INSIDE.iter().chain(REST).copied().chain(own));
+                    return Err(Box::new(Diagnostic::error("E216", at, format!("`{name}` isn't a property of `{kind}`")).suggest(near)));
+                }
+                let near = closest(name, TOP.iter().chain(INSIDE).chain(REST).copied());
+                if near.is_none() {
+                    return fail("E108", at, format!("`{name}` needs `= kind` to declare it, or an arrow to connect it"));
+                }
+                return Err(Box::new(Diagnostic::error("E216", at, format!("`{name}` isn't something a drawing can set")).suggest(near)));
+            }
+        }
+        Ok(())
+    }
+
+    /// The name of a picture. A name with an ending is a file beside the
+    /// source, `./` and its path in the project. Any other is in a pack.
+    fn beside(&mut self, dir: &str, name: String, at: &Span) -> Option<String> {
+        if !name.rsplit('/').next().is_some_and(|f| f.contains('.')) {
+            return Some(name);
+        }
+        let full = join(dir, &name).map(|p| format!("./{p}"));
+        if full.is_none() {
+            self.bad.push(Diagnostic::warning("W203", at, format!("`{name}` is outside the project folder, so it isn't used")));
+        }
+        full
+    }
+
+    /// Pictures say nothing to someone who can't see them.
+    fn pictures(&mut self) {
+        let ask = &self.m.ask;
+        let logo = ("the logo".to_string(), &ask.logo, &ask.alt);
+        let all = self.m.elements[1..].iter().map(|e| (format!("the picture on `{}`", e.path), &e.picture, &e.alt));
+        let bad: Vec<_> = std::iter::once(logo)
+            .chain(all)
+            .filter_map(|(what, picture, alt)| match (picture, alt) {
+                (Some((_, at)), alt) if alt.as_ref().is_none_or(|a| a.0.trim().is_empty()) => {
+                    Some(Diagnostic::warning("W204", at, format!("{what} needs words for people who can't see it, such as `alt \"What it shows\"`")))
+                }
+                (None, Some((_, at))) => Some(Diagnostic::warning("W204", at, "`alt` describes a `picture` or a `logo`, and there isn't one here")),
+                _ => None,
+            })
+            .collect();
+        self.bad.extend(bad);
+    }
+
+    /// `ref` in an element cites sources that are defined once for the file.
+    fn cite(&mut self, at: &Span, v: Vec<String>, block: bool, n: Id) -> Result<()> {
+        if block {
+            return fail("E214", at, "`ref` in an element takes names, such as `ref runbook, policy`");
+        }
+        if v.iter().any(|k| !ref_name(k)) {
+            return fail("E214", at, "define the source once at the top level with `ref name \"...\"`, then use its name here");
+        }
+        for k in v {
+            self.refs.cite(&k, at);
+            if self.once.insert((n, "ref", k.clone())) {
+                self.m[n].refs.push(k);
+            }
+        }
+        Ok(())
+    }
+
+    /// `theme dark`, `theme "brand.mermarch"`, and a block that changes parts of it.
+    fn theme(&mut self, at: &Span, v: Vec<String>, body: Option<&[Stmt]>, env: &Env, dir: &str) -> Result<()> {
+        if v.len() > 1 {
+            return fail("E214", at, "`theme` takes one name");
+        }
+        if let Some(name) = v.into_iter().next() {
+            self.m.ask.theme = Some((name, at.clone()));
+        }
+        for s in body.unwrap_or(&[]) {
+            if !matches!(s.node, Node::Set { .. }) {
+                return fail("E214", &s.at, "put `let`, `for` and `if` outside the theme block, or in a theme file");
+            }
+            let r = self.looks(s, env, dir);
+            self.note(r);
+        }
+        Ok(())
+    }
+
+    /// `extend` adds to what's there. Only an environment changes it.
+    pub fn unsaid(&self, name: &str, at: &Span, n: Id) -> Result<()> {
+        match self.said.get(&(n, name.to_string())) {
+            Some(old) => fail("E206", at, format!("`{name}` is already set on `{}` at {old}, and only an environment can change it", self.m[n].path)),
+            None => Ok(()),
+        }
+    }
+    pub fn say(&mut self, name: &str, at: &Span, n: Id) {
+        self.said.insert((n, name.into()), at.clone());
+    }
+
+    /// `class pii` on an element or column.
+    fn mark(&mut self, at: &Span, v: Vec<String>, block: bool, n: Id) -> Result<()> {
+        if block || v.is_empty() {
+            return fail("E214", at, "`class` in an element takes names, such as `class pii`. Define the class once at the top level");
+        }
+        for class in v {
+            if self.once.insert((n, "class", class.clone())) {
+                let origin = self.maker.clone();
+                self.m[n].classes.push(Mark { class, origin, at: at.clone() });
+            }
+        }
+        Ok(())
+    }
+
+    /// One theme setting or style rule in the drawing itself.
+    fn looks(&mut self, s: &Stmt, env: &Env, dir: &str) -> Result<()> {
+        // A view that sets its own gets a copy of everything the file set.
+        let shared = Arc::strong_count(&self.m.ask.styles) + Arc::strong_count(&self.m.ask.changes) > 2;
+        if shared && !self.spend(4 * (self.m.ask.styles.len() + self.m.ask.changes.len()), &s.at) {
+            return Ok(());
+        }
+        let ask = &mut self.m.ask;
+        let mut read = theme::Read { changes: vec![], styles: std::mem::take(Arc::make_mut(&mut ask.styles)) };
+        let r = theme::setting(s, Cx { env, steps: &self.steps, m: None, links: None }, dir, &mut read);
+        ask.styles = read.styles.into();
+        for c in &read.changes {
+            if let Change::Interact(k, v) = c {
+                ask.interact.get_or_insert_with(Interact::default).set(k, v);
+            }
+        }
+        Arc::make_mut(&mut ask.changes).extend(read.changes);
+        r
+    }
+
+    /// Reads the settings inside a block such as a term's.
+    pub fn settings(&mut self, body: &[Stmt], env: &Env, what: &str, allowed: &[&str], many: &[&str]) -> Result<BTreeMap<String, (Span, Vec<String>)>> {
+        let mut out = BTreeMap::new();
+        for s in body {
+            let Node::Set { name, args, body: None } = &s.node else {
+                return fail("E216", &s.at, format!("{what} can set {}", allowed.join(", ")));
+            };
+            if !allowed.contains(&name.as_str()) {
+                let near = closest(name, allowed.iter().copied());
+                return Err(Box::new(Diagnostic::error("E216", &s.at, format!("{what} can set {}, not `{name}`", allowed.join(", "))).suggest(near)));
+            }
+            let v: Vec<String> = args.iter().map(|a| flat(a, self.cx(env))).collect::<Result<_>>()?;
+            if v.len() != 1 && !many.contains(&name.as_str()) {
+                return fail("E214", &s.at, format!("`{name}` takes one value, put it in quotes"));
+            }
+            out.insert(name.clone(), (s.at.clone(), v));
+        }
+        Ok(out)
+    }
+
+    fn word(&mut self, at: &Span, kind: &str, v: &[String], body: &[Stmt], env: &Env) -> Result<()> {
+        if v.is_empty() || v.len() > 2 {
+            return fail("E214", at, format!("write `{kind} name \"Label\" {{ ... }}`"));
+        }
+        let allowed: &[&str] = match kind {
+            "term" => &["means", "owner", "also"],
+            "entity" => &["means", "owner", "key"],
+            _ => &["means", "owner"],
+        };
+        let mut got = self.settings(body, env, &format!("`{kind}`"), allowed, &["also", "key"])?;
+        let mut take = |k: &str| got.remove(k).map(|x| x.1).unwrap_or_default();
+        let (name, label, at) = (v[0].clone(), v.last().cloned().unwrap_or_default(), at.clone());
+        let (means, owner, also, key) = (take("means").join(" "), take("owner").join(" "), take("also"), take("key"));
+        let word = ["term", "entity", "class"].into_iter().find(|w| *w == kind).unwrap_or_default();
+        self.define(word, &name, &at)?;
+        match kind {
+            "term" => self.m.terms.push(Term { name, label, means, owner, also, at }),
+            "entity" => self.m.entities.push(Entity { name, label, means, owner, key, at }),
+            _ => self.m.classes.push(Class { name, label, means, owner, at }),
+        }
+        Ok(())
+    }
+
+    /// Takes a name for something that isn't drawn.
+    pub fn define(&mut self, word: &'static str, name: &str, at: &Span) -> Result<()> {
+        if let Some(old) = self.defs.get(&(word, name.to_string())) {
+            return fail("E208", at, format!("the {word} `{name}` is already defined at {old}"));
+        }
+        self.defs.insert((word, name.into()), at.clone());
+        Ok(())
+    }
+
+    fn field(&mut self, s: &Stmt, f: &syntax::Column, n: Id, env: &Env) -> Result<()> {
+        let f = &self.typed(f, &s.at)?;
+        let name = flat(&f.name, self.cx(env))?;
+        let entity = f.entity.as_ref().map(|e| flat(e, self.cx(env))).transpose()?.unwrap_or_default();
+        if n == ROOT {
+            return fail("E213", &s.at, format!("the column `{name}` needs to be inside a dataset"));
+        }
+        if !self.once.insert((n, "column", name.to_ascii_lowercase())) {
+            return fail("E208", &s.at, format!("`{}` already has a column called `{name}`", self.m[n].path));
+        }
+        // These name other columns, which may come later.
+        let (from, body): (Vec<&Stmt>, Vec<&Stmt>) = f.body.iter().partition(|s| matches!(&s.node, Node::Set { name, .. } if name == "from"));
+        // `from none` says the pipeline makes it, so nothing upstream reaches it.
+        let none = |s: &Stmt| matches!(&s.node, Node::Set { args, .. } if matches!(&args[..], [Expr { value: syntax::Value::Path(p), .. }] if p.len() == 1 && p[0] == "none"));
+        let (made, from): (Vec<&Stmt>, Vec<&Stmt>) = from.into_iter().partition(|s| none(s));
+        if let (Some(s), false) = (made.first(), from.is_empty()) {
+            return fail("E214", &s.at, format!("`{name}` can't come from nothing and from something"));
+        }
+        let made = !made.is_empty();
+        let body: Vec<Stmt> = body.into_iter().cloned().collect();
+        const WORDS: &[&str] = &["unit", "means", "null", "values", "balance", "class", "from", "how", "masks", "watermark"];
+        let mut got = self.settings(&body, env, "a column", WORDS, &["values", "class", "masks"])?;
+        let class_at = got.get("class").map(|x| x.0.clone());
+        let mut take = |k: &str| got.remove(k).map(|x| x.1).unwrap_or_default();
+        let mut yes = [false; 2];
+        for (y, word) in yes.iter_mut().zip(["balance", "watermark"]) {
+            let v = take(word).join("");
+            if !matches!(v.as_str(), "" | "yes" | "no") {
+                return fail("E205", &s.at, format!("`{word}` can be yes or no"));
+            }
+            *y = v == "yes";
+        }
+        let class_at = class_at.unwrap_or_default();
+        let origin = &self.maker;
+        let classes = take("class").into_iter().map(|class| Mark { class, origin: origin.clone(), at: class_at.clone() }).collect();
+        let field = Field {
+            name,
+            kind: f.kind.clone(),
+            key: f.key,
+            entity,
+            unit: take("unit").join(""),
+            term: take("means").join(""),
+            null: take("null").join(""),
+            values: take("values"),
+            balance: yes[0],
+            watermark: yes[1],
+            classes,
+            how: take("how").join(""),
+            masks: take("masks"),
+            from: vec![],
+            made,
+            lost: vec![],
+            at: s.at.clone(),
+        };
+        self.m[n].fields.push(field);
+        for f in from {
+            let Node::Set { args, body: None, .. } = &f.node else { return fail("E214", &f.at, "`from` takes the names of columns, such as `from erp.invoices.id`") };
+            self.hold_in(&f.at, n, env, crate::define::What::From { field: self.m[n].fields.len() - 1, of: args.clone() });
+        }
+        Ok(())
+    }
+
+    /// Where a name starts: a variable that holds an element, or the first
+    /// match in this scope and then outwards.
+    fn first(&self, name: &str, plain: bool, scope: Id, env: &Env) -> Option<Id> {
+        if plain && let Some(Val::E(i)) = env.get(name) {
+            return Some(*i);
+        }
+        let mut at = Some(scope);
+        while let Some(s) = at {
+            if let Some(&n) = self.names[s.0 as usize].get(name) {
+                return Some(n);
+            }
+            // A module sees only what it makes and what it's given.
+            at = self.m[s].parent.filter(|_| self.maker.is_declared() || !self.walls.contains(&s));
+        }
+        None
+    }
+
+    /// Follows a name as far as it goes, and gives what's left of it.
+    #[allow(clippy::type_complexity)]
+    pub fn follow(&self, r: &Ref, scope: Id, env: &Env) -> Result<(Vec<String>, Option<(Id, usize)>)> {
+        let names: Vec<String> = r.segs.iter().map(|s| seg_name(s, self.cx(env))).collect::<Result<_>>()?;
+        let Some(mut n) = self.first(&names[0], r.segs[0].index.is_empty(), scope, env) else { return Ok((names, None)) };
+        for (i, name) in names.iter().enumerate().skip(1) {
+            match self.names[n.0 as usize].get(name) {
+                Some(&c) => n = c,
+                None => return Ok((names, Some((n, i)))),
+            }
+        }
+        let all = names.len();
+        Ok((names, Some((n, all))))
+    }
+
+    pub fn resolve(&mut self, r: &Ref, scope: Id, env: &Env, create: bool) -> Result<Id> {
+        let (names, found) = self.follow(r, scope, env)?;
+        if let Some((n, used)) = found {
+            if used == names.len() {
+                return Ok(n);
+            }
+            let (e, name) = (&self.m[n], &names[used]);
+            let near = near(&mut self.hunts, name, e.children.len(), e.children.iter().map(|&c| self.m[c].name.as_str()));
+            return Err(Box::new(Diagnostic::error("E217", &r.at, format!("`{}` has nothing inside it called `{name}`", e.path)).suggest(near)));
+        }
+        let near = near(&mut self.hunts, &names[0], self.m.elements.len(), self.m.elements[1..].iter().map(|e| e.name.as_str()));
+        // The name exists, but inside something that has to be named too.
+        let near = near.map(|n| self.m.elements[1..].iter().find(|e| n == names[0] && e.name == n).map_or(n, |e| e.path.clone()));
+        if create && names.len() == 1 && r.segs[0].index.is_empty() {
+            if near.is_some() && names[0].chars().count() > 3 {
+                self.bad.push(Diagnostic::warning("W201", &r.at, format!("`{}` is new here", names[0])).suggest(near));
+            }
+            return self.add(scope, &names[0], "box", &r.at);
+        }
+        let inside = !self.maker.is_declared() && scope != ROOT;
+        let why = if inside { ". A module sees only what it makes and what it's given" } else { "" };
+        Err(Box::new(Diagnostic::error("E217", &r.at, format!("nothing here is called `{}`{why}", names.join("."))).suggest(near)))
+    }
+
+    fn connect(&mut self, p: &Pending) -> Result<()> {
+        let link = &*p.link;
+        let mut labels = Vec::new();
+        for h in &link.hops {
+            labels.push(match &h.label {
+                Some(e) => self.label(e, &p.env)?,
+                None => Rich::default(),
+            });
+        }
+        let (mut head, mut tail, mut status) = (None, None, None);
+        let (mut tip, mut weight, mut volume) = (Rich::default(), 0, (0.0, String::new()));
+        const ONLY: &str = "a connection can only set `head`, `tail`, `tip`, `status`, `weight` and `volume`";
+        for s in &link.props {
+            let Node::Set { name, args, body: None } = &s.node else {
+                return fail("E216", &s.at, ONLY);
+            };
+            if args.len() != 1 {
+                return fail("E214", &s.at, format!("`{name}` takes one value"));
+            }
+            if name == "tip" {
+                tip = self.label(&args[0], &p.env)?;
+                continue;
+            }
+            let v = flat(&args[0], self.cx(&p.env))?;
+            match name.as_str() {
+                "head" => head = Some(one_of(name, &v, &s.at, End::read(&v), End::WORDS)?),
+                "tail" => tail = Some(one_of(name, &v, &s.at, End::read(&v), End::WORDS)?),
+                "status" => status = Some(one_of(name, &v, &s.at, Status::read(&v), Status::WORDS)?),
+                "weight" => match v.parse() {
+                    Ok(w @ 1..=5) => weight = w,
+                    _ => return fail("E204", &s.at, "`weight` needs a whole number from 1 to 5"),
+                },
+                "volume" => {
+                    volume =
+                        amount(&v).ok_or_else(|| Box::new(Diagnostic::error("E218", &s.at, format!("`volume` needs an amount above zero, such as \"40 GB/day\", not `{v}`"))))?
+                }
+                _ => return fail("E216", &s.at, ONLY),
+            }
+        }
+        let mut from = self.resolve(&link.from, p.scope, &p.env, true)?;
+        for (i, h) in link.hops.iter().enumerate() {
+            let to = self.resolve(&h.to, p.scope, &p.env, true)?;
+            let Some(mut line) = relation(&h.relation) else {
+                let near = closest(&h.relation, RELATIONS.iter().map(|r| r.name).filter(|r| !r.is_empty()));
+                return Err(Box::new(Diagnostic::error("E219", &p.at, format!("there's no relation called `{}`", h.relation)).suggest(near)));
+            };
+            if h.relation == "addresses" {
+                return fail("E219", &p.at, "a decision says what it's for itself, such as `adr1 = decision { addresses nfr4 }`, so there's no need for a connection");
+            }
+            if self.is_gone(from) || self.is_gone(to) {
+                from = to;
+                continue;
+            }
+            if self.m.within(from, to) || self.m.within(to, from) {
+                let (a, b) = (&self.m[from].path, &self.m[to].path);
+                if from == to {
+                    return fail("E220", &p.at, format!("`{a}` can't connect to itself"));
+                }
+                return fail("E220", &p.at, format!("`{a}` can't connect to `{b}`, because one is inside the other"));
+            }
+            let mut relation = h.relation.clone();
+            let (start, end) = if h.arrow == Arrow::Left { (to, from) } else { (from, to) };
+            if !relation.is_empty() {
+                self.check_ends(&relation, start, end, &p.at);
+            } else if matches!(h.arrow, Arrow::Left | Arrow::Right)
+                && let Some(r) = self.meant(start, end, &p.at)
+            {
+                (relation, line) = (r.name.into(), r.line);
+            }
+            let usual = line.head();
+            let (a, b, mut hd, mut tl, both) = match h.arrow {
+                Arrow::Right => (from, to, usual, End::None, false),
+                Arrow::Left => (to, from, usual, End::None, false),
+                Arrow::Both => (from, to, usual, usual, true),
+                Arrow::Plain => (from, to, End::None, End::None, true),
+            };
+            hd = head.unwrap_or(hd);
+            tl = tail.unwrap_or(tl);
+            self.m.edges.push(Edge {
+                from: a,
+                to: b,
+                relation,
+                line,
+                label: std::mem::take(&mut labels[i]),
+                head: hd,
+                tail: tl,
+                both,
+                tip: tip.clone(),
+                weight,
+                volume: volume.0,
+                unit: volume.1.clone(),
+                count: 1,
+                status,
+                origin: self.maker.clone(),
+                at: p.at.clone(),
+            });
+            from = to;
+        }
+        Ok(())
+    }
+
+    /// The relation a plain arrow stands for, when its two kinds allow just one
+    /// and it isn't a request.
+    fn meant(&mut self, from: Id, to: Id, at: &Span) -> Option<&'static Relation> {
+        let (a, b) = (&self.m[from], &self.m[to]);
+        if [a, b].iter().any(|e| matches!(e.kind.as_str(), "box" | "group")) {
+            return None;
+        }
+        // Someone using a system is asking it for something.
+        let person = |e: &Element| ["person", "team"].iter().any(|k| self.m.kinds.is(&e.kind, k));
+        if person(a) && !self.m.kinds.is(&b.kind, "role") {
+            return None;
+        }
+        let key = (a.kind.clone(), b.kind.clone());
+        let all = self.pairs.entry(key).or_insert_with_key(|k| self.m.kinds.between(&k.0, &k.1));
+        if self.options.strict && all.len() > 1 {
+            let names: Vec<String> = all.iter().map(|r| format!("`-[{}]->`", r.name)).collect();
+            let say = format!("this arrow could mean {}, so name one", names.join(" or "));
+            self.bad.push(Diagnostic::warning("W602", at, say));
+        }
+        match all[..] {
+            [r] if r.line != Line::Request => Some(r),
+            _ => None,
+        }
+    }
+
+    fn check_ends(&mut self, name: &str, from: Id, to: Id, at: &Span) {
+        let Some(r) = relation_named(name).filter(|r| r.tight) else { return };
+        for (i, ends, word) in [(from, r.from, "start"), (to, r.to, "end")] {
+            let e = &self.m[i];
+            if !self.m.kinds.fits(&e.kind, ends) {
+                let say = format!("`{name}` should {word} at {}, and `{}` is `{}`", ends.join(" or "), e.path, e.kind);
+                self.bad.push(Diagnostic::warning("W601", at, say));
+            }
+        }
+    }
+
+    /// Settles every `row` and `column`. Members move next to each other,
+    /// because every view reads order from the order of declaration.
+    fn place(&mut self) {
+        let new = std::mem::take(&mut self.rules);
+        if new.is_empty() {
+            return;
+        }
+        let mut ruled = std::mem::take(&mut self.ruled);
+        for p in new {
+            self.maker = p.maker.clone();
+            let r = self.rule(&p, &mut ruled);
+            self.note(r);
+        }
+        self.maker = Origin::Declared;
+        let ups: BTreeSet<Id> = self.m.rules.iter().filter_map(|r| self.m[r.members[0]].parent).collect();
+        for up in ups {
+            let (mut kids, mut done) = (Vec::new(), BTreeSet::new());
+            for &c in &self.m[up].children {
+                match ruled.get(&c) {
+                    None => kids.push(c),
+                    Some(&(rule, _)) if done.insert(rule) => kids.extend(&self.m.rules[rule].members),
+                    _ => {}
+                }
+            }
+            self.m[up].children = kids;
+        }
+        self.ruled = ruled;
+    }
+
+    fn rule(&mut self, p: &Placing, ruled: &mut BTreeMap<Id, (usize, Span)>) -> Result<()> {
+        let word = if p.row { "row" } else { "column" };
+        let mut members: Vec<Id> = Vec::new();
+        let mut seen = BTreeSet::new();
+        for r in p.refs.iter() {
+            let n = self.resolve(r, p.scope, &p.env, false)?;
+            let path = &self.m[n].path;
+            if !seen.insert(n) {
+                return fail("E221", &r.at, format!("`{path}` is in this {word} twice"));
+            }
+            if let Some((_, old)) = ruled.get(&n) {
+                return fail("E221", &r.at, format!("`{path}` already has a place, set at {old}"));
+            }
+            if let Some(&first) = members.first()
+                && self.m[first].parent != self.m[n].parent
+            {
+                return fail("E221", &r.at, format!("`{}` and `{path}` are in different containers, so they can't share a {word}", self.m[first].path));
+            }
+            members.push(n);
+        }
+        ruled.extend(members.iter().map(|&n| (n, (self.m.rules.len(), p.at.clone()))));
+        self.m.rules.push(Rule { row: p.row, members, at: p.at.clone() });
+        Ok(())
+    }
+
+    pub fn pick_now(&mut self, focus: bool, refs: &[Ref], env: &Env) -> Result<()> {
+        self.pick(&Picking { focus, refs: refs.to_vec(), env: env.clone() })
+    }
+
+    fn pick(&mut self, p: &Picking) -> Result<()> {
+        for r in &p.refs {
+            let id = self.resolve(r, ROOT, &p.env, false)?;
+            if self.is_gone(id) {
+                if p.focus {
+                    return self.left_out(id, &r.at);
+                }
+                continue;
+            }
+            if p.focus {
+                self.m.ask.focus = Some(id);
+            } else {
+                self.m.ask.only.push(id);
+            }
+        }
+        Ok(())
+    }
+
+    fn inherit(&mut self, p: Id) {
+        let layers = self.m.kinds.clone();
+        let mut todo = vec![p];
+        while let Some(p) = todo.pop() {
+            let (domain, owner) = (self.m[p].domain.clone(), self.m[p].owner.clone());
+            for c in self.m[p].children.clone() {
+                let n = &mut self.m[c];
+                if n.domain.is_empty() {
+                    n.domain = domain.clone();
+                }
+                if n.domain.is_empty() && p == ROOT && !n.is_leaf() {
+                    n.domain = n.label.plain.replace('\n', " ");
+                }
+                if n.owner.is_empty() {
+                    n.owner = owner.clone();
+                }
+                if n.layer.is_empty() {
+                    n.layer = layers.layer(&n.kind).into();
+                }
+                todo.push(c);
+            }
+        }
+    }
+
+    /// Checks that columns, grains and metrics point at things that exist.
+    fn names(&mut self) {
+        let m = &self.m;
+        let terms: BTreeSet<&str> = m.terms.iter().map(|t| t.name.as_str()).collect();
+        let entities: BTreeSet<&str> = m.entities.iter().map(|t| t.name.as_str()).collect();
+        let wrong = |hunts: &mut usize, all: &BTreeSet<&str>, what: &str, name: &str, at: &Span| {
+            (!name.is_empty() && !all.contains(name))
+                .then(|| Diagnostic::error("E222", at, format!("there's no {what} called `{name}`")).suggest(near(hunts, name, all.len(), all.iter().copied())))
+        };
+        let mut bad = Vec::new();
+        let classes: BTreeSet<&str> = m.classes.iter().map(|t| t.name.as_str()).collect();
+        for n in m.walk(ROOT).into_iter().map(|i| &m[i]) {
+            for c in n.classes.iter().chain(n.fields.iter().flat_map(|f| &f.classes)) {
+                bad.extend(wrong(&mut self.hunts, &classes, "class", &c.class, &c.at));
+            }
+            for (c, f) in n.fields.iter().flat_map(|f| f.masks.iter().map(move |c| (c, f))) {
+                bad.extend(wrong(&mut self.hunts, &classes, "class", c, &f.at));
+            }
+            bad.extend(wrong(&mut self.hunts, &terms, "term", &n.term, &n.term_at));
+            for f in &n.fields {
+                bad.extend(wrong(&mut self.hunts, &terms, "term", &f.term, &f.at));
+                bad.extend(wrong(&mut self.hunts, &entities, "entity", &f.entity, &f.at));
+            }
+            if n.grain.is_empty() || n.fields.is_empty() {
+                continue;
+            }
+            let known: BTreeSet<String> = n.fields.iter().map(|f| f.name.to_ascii_lowercase()).collect();
+            let about: BTreeSet<&str> = n.fields.iter().map(|f| f.entity.as_str()).collect();
+            for g in &n.grain {
+                if !known.contains(&g.to_ascii_lowercase()) && !about.contains(g.as_str()) {
+                    let near = near(&mut self.hunts, g, n.fields.len(), n.fields.iter().map(|f| f.name.as_str()));
+                    bad.push(Diagnostic::error("E222", &n.grain_at, format!("`{}` has no column or entity called `{g}`", n.path)).suggest(near));
+                }
+            }
+        }
+        self.bad.extend(bad);
+    }
+
+    /// One drawing can only compare like with like.
+    fn volumes(&mut self) {
+        let mut all = self.m.edges.iter().filter(|e| e.volume > 0.0);
+        if let Some(first) = all.next()
+            && let Some(e) = all.find(|e| e.unit != first.unit)
+        {
+            let say = format!("a volume in `{}` can't be compared with one in `{}`, set at {}", e.unit, first.unit, first.at);
+            self.bad.push(Diagnostic::error("E218", &e.at, say));
+        }
+    }
+}
+
+/// Reads "40 GB/day" as 40e9 and "B/day".
+pub(crate) fn amount(s: &str) -> Option<(f64, String)> {
+    let s = s.trim();
+    let end = s.find(|c: char| !(c.is_ascii_digit() || c == '.' || c == ',')).unwrap_or(s.len());
+    let v: f64 = s[..end].replace(',', "").parse().ok()?;
+    if v <= 0.0 || !v.is_finite() {
+        return None;
+    }
+    let unit = s[end..].trim();
+    let (word, rest) = unit.split_at(unit.find(|c: char| !c.is_ascii_alphabetic()).unwrap_or(unit.len()));
+    let rest: String = rest.split_whitespace().collect();
+    let bytes = ["B", "kB", "MB", "GB", "TB", "PB"].iter().position(|w| *w == word || (*w == "kB" && word == "KB"));
+    if let Some(p) = bytes
+        && (rest.is_empty() || rest.starts_with('/'))
+    {
+        return Some((v * 1000f64.powi(p as i32), format!("B{rest}")));
+    }
+    let big = match word {
+        "k" | "K" => 1e3,
+        "M" => 1e6,
+        _ => return Some((v, unit.to_string())),
+    };
+    Some((v * big, unit[1..].trim().to_string()))
+}
+
+/// Writes a volume the way people say it, to three figures.
+pub fn say_amount(mut v: f64, unit: &str) -> String {
+    let bytes = unit == "B" || unit.starts_with("B/");
+    let steps: &[&str] = if bytes { &["", "k", "M", "G", "T", "P"] } else { &["", "k", "M", "B"] };
+    let mut i = 0;
+    while v >= 999.5 && i < steps.len() - 1 {
+        v /= 1000.0;
+        i += 1;
+    }
+    let places = if v >= 100.0 {
+        0
+    } else if v >= 10.0 {
+        1
+    } else {
+        2
+    };
+    let mut s = format!("{v:.places$}");
+    if s.contains('.') {
+        s = s.trim_end_matches('0').trim_end_matches('.').to_string();
+    }
+    if bytes { format!("{s} {}{unit}", steps[i]) } else { format!("{s}{} {unit}", steps[i]).trim().to_string() }
+}

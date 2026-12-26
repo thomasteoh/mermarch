@@ -1,0 +1,25 @@
+# The rule at the end fails. To fix it, give the email
+# in gold a mask: { from shop.orders.email; masks pii }
+title "Personal data"
+direction right
+show columns
+
+class pii "Personal data" { owner "Privacy officer" }
+
+shop = source "Web shop" {
+  orders = dataset "Orders" {
+    order_id: string key
+    email: string { class pii }
+  }
+}
+gold = dataset "Daily sales" {
+  tone gold
+  order_id: string key { from shop.orders.order_id }
+  email: string { from shop.orders.email }
+}
+shop.orders -[data]-> gold "Nightly"
+
+rule pii_in_gold "No personal data in gold" {
+  for c in every column where c has pii and c.dataset.tone == gold
+  says "{c} holds personal data in gold"
+}

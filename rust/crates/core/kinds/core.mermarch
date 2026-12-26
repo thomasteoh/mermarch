@@ -1,0 +1,178 @@
+# The kinds that come with the tool, and what each can say about itself.
+# None has a default, because a drawing shouldn't claim what nobody wrote.
+
+kind any {
+  cost: text
+  region: text
+  version: text
+  retention: duration
+  rto: duration      # the longest it can be down
+  rpo: duration      # the most data it can lose
+}
+
+kind app {
+  availability: text
+  language: text
+}
+kind azure.app_gateway : gateway
+kind azure.app_insights : monitor
+kind azure.app_service : compute
+kind azure.bastion : gateway
+kind azure.communication_services : service
+kind azure.databricks : compute
+kind azure.defender : service
+kind azure.devops : service
+kind azure.dns_resolver : network
+kind azure.dns_zone : network
+kind azure.entra_id : identity
+kind azure.expressroute : network
+kind azure.firewall : firewall
+kind azure.key_vault : secret
+kind azure.log_analytics : monitor
+kind azure.managed_identity : identity
+kind azure.monitor : monitor
+kind azure.mysql : database
+kind azure.private_endpoint : network
+kind azure.public_ip : network
+kind azure.recovery_vault : storage
+kind azure.resource_group : resource_group
+kind azure.sql_database : database
+kind azure.storage_account : storage {
+  replication: one_of(LRS, ZRS, GRS, GZRS, RA-GRS, RA-GZRS)
+}
+kind azure.subnet : subnet
+kind azure.subscription : subscription
+kind azure.vnet : network
+kind azure.waf_policy : policy
+kind capability
+kind compute {
+  sku: text
+  instances: number
+  availability: text
+}
+kind constraint : requirement
+kind contract {
+  compatible: one_of(backward, forward, full, none)
+  availability: text
+}
+kind control
+kind database {
+  replication: text
+  sku: text
+  holds: size
+  backup: text
+}
+kind dataset {
+  history: text
+  partition: text
+  format: text
+  rows: number
+  holds: size
+  ready_by: text { matching "^([01][0-9]|2[0-3]):[0-5][0-9]$"; says "a time of day such as \"07:00\"" }
+}
+kind decision {
+  decided: date
+}
+kind firewall {
+  sku: text
+}
+kind gateway {
+  sku: text
+  public: yes_no
+}
+kind goal {
+  measure: text
+  target: text
+}
+kind group
+kind identity
+kind interface {
+  protocol: text
+  auth: text
+  rate_limit: text
+}
+kind job : service {
+  starts: text { matching "^([01][0-9]|2[0-3]):[0-5][0-9]$"; says "a time of day such as \"05:00\"" }
+  takes: duration
+}
+kind metric {
+  target: text
+  ready_by: text { matching "^([01][0-9]|2[0-3]):[0-5][0-9]$"; says "a time of day such as \"07:00\"" }
+}
+kind monitor {
+  sku: text
+}
+kind network {
+  address: text
+  public: yes_no
+}
+kind person
+kind pipeline {
+  mode: one_of(full, incremental, streaming)
+  schedule: text
+  trigger: text
+  starts: text { matching "^([01][0-9]|2[0-3]):[0-5][0-9]$"; says "a time of day such as \"05:00\"" }
+  takes: duration
+  ready_by: text { matching "^([01][0-9]|2[0-3]):[0-5][0-9]$"; says "a time of day such as \"07:00\"" }
+  idempotent: yes_no
+  tool: text
+}
+kind policy
+kind process {
+  takes: duration
+}
+kind product
+kind queue {
+  holds: size
+  ordered: yes_no
+}
+kind report {
+  refresh: text
+  audience: text
+  ready_by: text { matching "^([01][0-9]|2[0-3]):[0-5][0-9]$"; says "a time of day such as \"07:00\"" }
+}
+kind requirement {
+  priority: one_of(must, should, could, wont)
+  availability: text
+  latency: duration
+  measure: text
+}
+kind resource_group
+kind risk {
+  likelihood: one_of(low, medium, high)
+  impact: one_of(low, medium, high)
+}
+kind role
+kind secret {
+  rotates: duration
+  sku: text
+}
+kind service {
+  availability: text
+  language: text
+}
+kind source {
+  protocol: text
+  auth: text
+  mode: one_of(full, incremental, streaming)
+  capture: text
+  rate_limit: text
+  schedule: text
+  starts: text { matching "^([01][0-9]|2[0-3]):[0-5][0-9]$"; says "a time of day such as \"05:00\"" }
+  takes: duration
+}
+kind storage {
+  replication: text
+  sku: text
+  holds: size
+  public: yes_no
+  backup: text
+}
+kind subnet : network
+kind subscription
+kind system {
+  availability: text
+  vendor: text
+}
+kind team
+kind tenant

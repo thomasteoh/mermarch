@@ -1,0 +1,34 @@
+title "Production network"
+layout grid 1
+
+sub = azure.subscription "Harbour production" {
+  meta "sub-harbour-prod"
+  detail "West Europe"
+  layout grid 1
+  vnet = azure.vnet "Spoke network" {
+    meta "10.40.0.0/20"
+    detail "Peered to hub"
+    layout grid 1
+    edge = azure.subnet "Gateway subnet" {
+      meta "10.40.0.0/24"
+      agw = azure.app_gateway "Application Gateway" "WAF v2, zone redundant" { meta "agw-harbour-01" }
+      waf = azure.waf_policy "WAF policy" "Prevention mode" { meta "waf-harbour-01" }
+      pip = azure.public_ip "Public IP" "Static, zone redundant" { meta "pip-harbour-01" }
+    }
+    app = azure.subnet "Application subnet" {
+      meta "10.40.4.0/22"
+      web = azure.app_service "Customer portal" "Linux, 2 instances" { meta "app-harbour-web" }
+      api = azure.app_service "Booking API" "Linux, 2 instances" { meta "app-harbour-api" }
+      track = azure.app_service "Tracking API" "Linux, 3 instances" { meta "app-harbour-track"; status planned }
+    }
+  }
+  services = group "Platform services" {
+    detail "No public access"
+    sql = azure.sql_database "SQL Database" "Zone redundant, 14 day restore" { meta "sql-harbour-01" }
+    st = azure.storage_account "Blob storage" "Versioned" { meta "stharbourprod01" }
+    kv = azure.key_vault "Key Vault" "Certificates and keys" { meta "kv-harbour-01" }
+    log = azure.log_analytics "Log Analytics" "90 day retention" { meta "log-harbour-01" }
+    id = azure.managed_identity "Managed identity" "Shared by the apps" { meta "id-harbour-01" }
+    rsv = azure.recovery_vault "Recovery vault" "Weekly copies kept a year" { meta "rsv-harbour-01" }
+  }
+}
