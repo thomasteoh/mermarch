@@ -12,7 +12,7 @@ pixels = ["dep:resvg", "dep:krilla", "dep:krilla-svg"]
 [dependencies]
 mermarch-core.workspace = true
 mermarch-layout.workspace = true
-base64 = "0.22"
+base64 = "0.23"
 serde.workspace = true
 serde_json.workspace = true
 # These read a picture right through, to find damage before it's drawn.
