@@ -3,7 +3,7 @@
 
 use crate::args::Options;
 use crate::draw::Piece;
-use crate::files::{Files, Folder, Packs, Unsaved, picture, say};
+use crate::files::{Files, Folder, Packs, Unsaved, picture, real, say, show};
 use mermarch_core::theme::{choose, load};
 use mermarch_core::{CompileOptions, Compiled, Date, Diagnostic, Loader, Model, Theme, compile_with as core_compile};
 use mermarch_render::{Icons, Picture};
@@ -60,7 +60,7 @@ impl Project {
             std::io::stdin().read_to_string(&mut text).map_err(|e| format!("standard input: {e}"))?;
             (text, o.name.clone().unwrap_or("input".into()), PathBuf::from("."))
         } else {
-            let unsaved = s.unsaved.get(&path.canonicalize().unwrap_or(path.to_path_buf())).cloned();
+            let unsaved = s.unsaved.get(&real(path)).cloned();
             let text = unsaved.map_or_else(|| std::fs::read_to_string(path).map_err(|e| say(path, &e)), Ok)?;
             let name = path.file_name().map_or(file.into(), |n| n.to_string_lossy().into_owned());
             (text, name, path.parent().map(PathBuf::from).unwrap_or_default())
@@ -118,7 +118,7 @@ impl Project {
     fn configure(&mut self, dir: &Path) -> Result<(), String> {
         let path = dir.join("mermarch.json");
         let text = std::fs::read_to_string(&path).map_err(|e| say(&path, &e))?;
-        let bad = |what: &str| format!("`{}`: {what}", path.display());
+        let bad = |what: &str| format!("`{}`: {what}", show(&path));
         let v: serde_json::Value = serde_json::from_str(&text).map_err(|e| bad(&e.to_string()))?;
         let all = v.as_object().ok_or_else(|| bad("this should be `{ \"theme\": \"...\", \"icons\": { } }`"))?;
         self.config = Some(path.clone());
@@ -190,8 +190,8 @@ impl Project {
         }
         let (word, rest) = file.split_once('/').unwrap_or(("", file));
         match self.files.folders.iter().find(|f| !f.0.is_empty() && f.0 == word) {
-            Some((_, f)) => f.path().join(rest).display().to_string(),
-            None if file.contains('.') => self.dir.join(file).display().to_string(),
+            Some((_, f)) => show(&f.path().join(rest)),
+            None if file.contains('.') => show(&self.dir.join(file)),
             None => file.to_string(), // a preset theme
         }
     }

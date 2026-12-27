@@ -67,7 +67,15 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: rust
-      - run: cargo test --workspace --locked --no-fail-fast
+      - name: cargo test
+        run: cargo test --workspace --locked --no-fail-fast 2>&1 | tee test.log
+        working-directory: rust
+      # The log needs a GitHub account to read. This shows on the run's page.
+      - name: Name the tests that failed
+        if: failure()
+        run: |
+          [ -f test.log ] || exit 0
+          grep -E -A3 'panicked at|^error' test.log | cut -c1-300 | head -60 | awk 'BEGIN { printf "::error title=Failed tests::" } { gsub(/%/, "%25"); printf "%s%%0A", $0 }'
         working-directory: rust
       - name: The examples are formatted and pass their own checks
         run: |

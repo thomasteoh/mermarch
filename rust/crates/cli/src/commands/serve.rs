@@ -138,7 +138,7 @@ fn problems(report: Report, p: &Project) -> Value {
 /// The way people write a place, the full path for an editor, and the line.
 fn place(shown: &str, line: u32) -> (String, String, u32) {
     let full = Path::new(shown).canonicalize().unwrap_or_default();
-    (shown.to_string(), full.to_string_lossy().into_owned(), line)
+    (shown.to_string(), crate::files::show(&full), line)
 }
 
 /// Where each element is written. Files are listed once.

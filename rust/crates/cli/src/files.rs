@@ -167,11 +167,38 @@ pub fn list(pack: &Folder) -> BTreeMap<String, String> {
 }
 
 pub fn say(path: &Path, e: &std::io::Error) -> String {
+    let path = show(path);
     match e.kind() {
-        ErrorKind::NotFound => format!("there's no file or folder called `{}`", path.display()),
-        ErrorKind::PermissionDenied => format!("no permission for `{}`", path.display()),
-        _ => format!("`{}`: {e}", path.display()),
+        ErrorKind::NotFound => format!("there's no file or folder called `{path}`"),
+        ErrorKind::PermissionDenied => format!("no permission for `{path}`"),
+        _ => format!("`{path}`: {e}"),
     }
+}
+
+/// A path for a message, with `/` on every system.
+pub fn show(path: &Path) -> String {
+    let s = path.display().to_string();
+    if cfg!(windows) { plain(&s) } else { s }
+}
+
+/// A Windows path as people write it. One Windows has looked up starts `\\?\`.
+fn plain(path: &str) -> String {
+    let s = path.replace('\\', "/");
+    match (s.strip_prefix("//?/UNC/"), s.strip_prefix("//?/")) {
+        (Some(share), _) => format!("//{share}"),
+        (_, Some(rest)) => rest.to_string(),
+        _ => s,
+    }
+}
+
+/// The one full path of a file. A file that isn't on the disk yet is found by
+/// its folder, so it still matches a path that was looked up.
+pub fn real(path: &Path) -> PathBuf {
+    let beside = || {
+        let dir = path.parent().filter(|d| !d.as_os_str().is_empty()).unwrap_or(Path::new("."));
+        Some(dir.canonicalize().ok()?.join(path.file_name()?))
+    };
+    path.canonicalize().ok().or_else(beside).unwrap_or_else(|| path.to_path_buf())
 }
 
 /// Standard output, or a file that's either all there or as it was.
@@ -240,6 +267,21 @@ pub fn relative(from: &Path, to: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn windows_paths_read_as_written() {
+        for (path, want) in [(r"sub\a.mermarch", "sub/a.mermarch"), (r"\\?\C:\w\a", "C:/w/a"), (r"\\?\UNC\host\w", "//host/w"), ("a/b", "a/b")] {
+            assert_eq!(plain(path), want);
+        }
+    }
+
+    #[test]
+    fn files_not_saved_yet_have_a_full_path() {
+        let here = Path::new(".").canonicalize().unwrap();
+        for new in ["new.mermarch", "./new.mermarch", "src/../new.mermarch"] {
+            assert_eq!(real(Path::new(new)), here.join("new.mermarch"));
+        }
+    }
 
     #[test]
     fn ways_between_folders() {

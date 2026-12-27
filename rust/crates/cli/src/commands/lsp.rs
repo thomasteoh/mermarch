@@ -3,7 +3,7 @@
 
 use super::{Command, Outcome};
 use crate::args::Options;
-use crate::files::Unsaved;
+use crate::files::{Unsaved, real};
 use crate::format::format;
 use crate::names::by_name;
 use crate::outline::{Declared, Outline, Place, Sort, end, made_by, outline, shown};
@@ -104,10 +104,6 @@ fn uri_of(path: &Path) -> String {
         }
     }
     out
-}
-
-fn real(path: &Path) -> PathBuf {
-    path.canonicalize().unwrap_or_else(|_| path.to_path_buf())
 }
 
 /// Core counts characters from 1. The protocol counts UTF-16 units from 0.

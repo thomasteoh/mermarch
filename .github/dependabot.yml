@@ -16,3 +16,6 @@ updates:
     ignore:
       # Pinned, because a new layout engine moves every drawing.
       - dependency-name: elk-layout
+      # krilla-svg, which writes the PDFs, needs this same line of resvg.
+      # Update the two together, once krilla-svg moves.
+      - dependency-name: resvg
