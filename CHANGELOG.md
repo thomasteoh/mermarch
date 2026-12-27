@@ -4,6 +4,8 @@ Mermarch follows semantic versioning. Until 1.0, a minor version can change the 
 
 ## Unreleased
 
+- On Windows, editors now match a file that isn't saved yet to its folder, and messages write paths with `/`.
+
 ## 0.1.0
 
 The first release.
