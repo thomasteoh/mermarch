@@ -1,6 +1,6 @@
 import { load } from "../js/mermarch.js";
 
-const [source, drawing, problems, state, view, theme, save, link] = ["source", "drawing", "problems", "state", "view", "theme", "save", "link"].map((i) => document.getElementById(i));
+const [source, drawing, problems, state, view, theme, save, link, open] = ["source", "drawing", "problems", "state", "view", "theme", "save", "link", "open"].map((i) => document.getElementById(i));
 
 // A page supplies its own files. This one has a logo and an icon.
 const files = {
@@ -49,17 +49,20 @@ function toLink() {
 source.value = fromLink() || source.value;
 
 let mermarch, last;
+let called = "drawing"; // what files are saved as, without an ending
+
+const options = () => ({ files, view: view.value || undefined, theme: theme.value || undefined, name: "source" });
 
 function draw() {
-  const got = mermarch.draw(source.value, { files, view: view.value || undefined, theme: theme.value || undefined, name: "source" });
+  const got = mermarch.draw(source.value, options());
   if (got.svg) {
     // Mermarch escapes every label, so this is safe to put in the page.
     drawing.innerHTML = got.svg;
-    last = got.svg;
+    last = got;
   }
   // While something is wrong, the last good drawing stays, faded.
   drawing.classList.toggle("old", !got.svg);
-  save.disabled = !got.svg;
+  save.disabled = !last;
   const errors = got.problems.filter((p) => p.severity === "error").length;
   const count = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
   state.textContent = got.problems.length ? [errors && count(errors, "error"), got.problems.length - errors && count(got.problems.length - errors, "warning")].filter(Boolean).join(", ") : "No problems";
@@ -90,11 +93,50 @@ function soon() {
   waiting = requestAnimationFrame(draw);
 }
 
-save.onclick = () => {
-  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([last], { type: "image/svg+xml" })), download: "drawing.svg" });
+const TYPES = { mermarch: "text/plain", svg: "image/svg+xml", html: "text/html" };
+
+save.onchange = async () => {
+  const ending = save.value;
+  save.value = "";
+  let data;
+  if (ending === "png") data = await png(last);
+  else {
+    const text = { mermarch: () => source.value, svg: () => last.svg, html: () => mermarch.page(source.value, options()).html }[ending]();
+    if (text === undefined) return (state.textContent = "Fix the errors below, then save the page");
+    data = new Blob([text], { type: TYPES[ending] });
+  }
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(data), download: `${called}.${ending}` });
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
+
+/** The drawing at three times its size, or as close as a browser can hold. */
+async function png({ svg, width, height }) {
+  const image = new Image(width, height);
+  image.src = `data:image/svg+xml,${encodeURIComponent(svg)}`;
+  await image.decode();
+  const scale = Math.min(3, 16000 / Math.max(width, height));
+  const canvas = Object.assign(document.createElement("canvas"), { width: width * scale, height: height * scale });
+  canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+  return new Promise((done) => canvas.toBlob(done, "image/png"));
+}
+
+async function take(file) {
+  if (!file) return;
+  source.value = await file.text();
+  called = file.name.replace(/\.\w+$/, "") || called;
+  draw();
+}
+open.onclick = () => {
+  const pick = Object.assign(document.createElement("input"), { type: "file", accept: ".mermarch,.txt" });
+  pick.onchange = () => take(pick.files[0]);
+  pick.click();
+};
+addEventListener("dragover", (e) => e.preventDefault());
+addEventListener("drop", (e) => {
+  e.preventDefault();
+  take(e.dataTransfer.files[0]);
+});
 
 link.onclick = async () => {
   history.replaceState(null, "", toLink());

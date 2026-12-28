@@ -7,6 +7,7 @@ mod diff;
 mod eject;
 mod explain;
 mod fmt;
+mod guide;
 mod icons;
 mod impact;
 mod lsp;
@@ -52,6 +53,7 @@ const ALL: &[Command] = &[
     eject::COMMAND,
     refs::COMMAND,
     icons::COMMAND,
+    guide::COMMAND,
     model::COMMAND,
     scene::COMMAND,
     bench::COMMAND,

@@ -17,6 +17,10 @@ mod words;
 
 use std::process::ExitCode;
 
+#[cfg(target_env = "musl")]
+#[global_allocator]
+static MEMORY: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 /// 0 is fine, 1 means the source has problems, 2 means the command or a file
 /// was wrong.
 fn main() -> ExitCode {

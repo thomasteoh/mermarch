@@ -16,7 +16,7 @@ Every command has the form `mermarch COMMAND FILE`, and options can go before or
 | Change what a pattern made | [eject](#eject) |
 | Feed another tool | [model](#model), [scene](#scene), [refs](#refs) |
 | Look after icons and speed | [icons](#icons), [bench](#bench) |
-| Connect an editor or an agent | [lsp](#lsp), [mcp](#mcp) |
+| Connect an editor or an agent | [lsp](#lsp), [mcp](#mcp), [guide](#guide) |
 
 ## The file these runs use
 
@@ -430,6 +430,10 @@ mermarch bench bakery.mermarch --against before.json
 ### mcp
 
 `mermarch mcp` is a read-only server that lets AI agents check and query the models in the folder it starts in. See [AI agents](agents.md).
+
+### guide
+
+`mermarch guide` prints the whole language on one page of Markdown, short enough for an AI agent to read before it writes anything. `-o` saves it. [AI agents](agents.md) has more.
 
 ### version and help
 

@@ -64,12 +64,13 @@ fn tools_answer() {
     assert_eq!((r["id"].as_str(), r["result"]["protocolVersion"].as_str()), (Some("x"), Some("2025-06-18")));
     let r = s.ask("tools/list", json!({}));
     let names: Vec<_> = r["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
-    assert_eq!(names, ["check", "query", "trace", "impact", "why", "diff", "explain", "render", "table"]);
+    assert_eq!(names, ["guide", "check", "query", "trace", "impact", "why", "diff", "explain", "render", "table"]);
     let f = |more: Value| {
         let mut v = json!({ "file": "m.mermarch" });
         v.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
         v
     };
+    assert!(s.call("guide", json!({})).0.starts_with("# Mermarch in one page"));
     assert_eq!(s.json("check", f(json!({})))["ok"], true);
     let q = s.json("query", f(json!({ "owner": "ops", "tag": "core" })));
     assert_eq!((&q["count"], &q["elements"][0]["id"], &q["elements"][0]["at"]), (&json!(1), &json!("a.x"), &json!("m.mermarch:3")));

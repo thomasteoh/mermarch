@@ -6,7 +6,8 @@
 
 use mermarch_core::kinds::View;
 use mermarch_core::theme::choose;
-use mermarch_core::{Compiled, Diagnostic, Loader, Theme, compile};
+use mermarch_core::{CompileOptions, Compiled, Diagnostic, Loader, Theme, compile, compile_with};
+use mermarch_render::html::{Named, Page, html};
 use mermarch_render::{Icons, Options, Picture, draw, mermaid};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -165,11 +166,25 @@ fn picture(r: &Request, c: &Compiled, files: &Files) -> (Value, Vec<Diagnostic>)
     if r.job == "mermaid" {
         return (json!({ "text": mermaid(&shown(c, &theme), &theme) }), vec![]);
     }
+    if r.job == "page" {
+        return page(r, c, &theme, files).unwrap_or_else(|e| (none, e));
+    }
     match draw(c, &Options { theme: &theme, icons: files }) {
         Err(e) => (none, vec![e]),
         Ok(d) if r.job == "check" => (none, d.problems),
         Ok(d) => (json!({ "svg": d.svg, "width": d.scene.width, "height": d.scene.height }), d.problems),
     }
+}
+
+/// The interactive page, with every named view in the source.
+fn page(r: &Request, c: &Compiled, theme: &Theme, files: &Files) -> Result<(Value, Vec<Diagnostic>), Vec<Diagnostic>> {
+    let one = |v: &mermarch_core::NamedView| {
+        let c = compile_with(&r.name, &r.source, files, &CompileOptions { view: Some(v.name.clone()), ..Default::default() });
+        if c.failed() { Err(c.problems) } else { Ok(Named { name: v.name.clone(), label: v.label.clone(), model: c.model }) }
+    };
+    let named = c.model.views.iter().map(one).collect::<Result<Vec<_>, _>>()?;
+    let (text, problems) = html(c, &Page { theme, icons: files, hops: 0, named: &named, opens: None }).map_err(|e| vec![e])?;
+    Ok((json!({ "html": text }), problems))
 }
 
 /// The model as Mermaid sees it, cut down to what the view shows.

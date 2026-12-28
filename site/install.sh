@@ -8,7 +8,7 @@ main() {
     from=${MERMARCH_FROM:-https://github.com/thomasteoh/mermarch/releases}
     to=${MERMARCH_DIR:-$HOME/.local/bin}
     case $(uname -s) in
-    Linux) system=unknown-linux-gnu ;;
+    Linux) system=unknown-linux-musl ;;
     Darwin) system=apple-darwin ;;
     *) stop "there's no build for $(uname -s). On Windows, download the zip from $from" ;;
     esac
@@ -38,7 +38,7 @@ main() {
     chmod 755 "$to/.mermarch.new"
     mv "$to/.mermarch.new" "$to/mermarch"
     echo "Installed $("$to/mermarch" version) in $to"
-    case ":$PATH:" in *":$to:"*) ;; *) echo "Add $to to your PATH to run it by name" ;; esac
+    case ":$PATH:" in *":$to:"*) ;; *) echo "Run it as $to/mermarch, or add $to to your PATH" ;; esac
 }
 
 stop() {

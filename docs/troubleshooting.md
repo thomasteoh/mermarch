@@ -185,12 +185,12 @@ Or try to open it once, then go to System Settings, Privacy & Security, and choo
 
 ## Windows
 
-Windows is experimental. There's a program for it in every release, and it's had much less testing than the others.
+Every change is tested on Windows, and draws the same as on the other systems.
 
 - Download the zip, unpack it, and put `mermarch.exe` in a folder on your `PATH`. The install script doesn't cover Windows.
 - Windows may warn that it doesn't know the publisher, because the program isn't signed.
 - Write paths in your source with `/`, as everywhere else. The same file then works for people on other systems.
-- If something goes wrong, the Linux program under WSL is the safer choice.
+- The Linux program also runs under WSL.
 
 ## The preview doesn't change
 

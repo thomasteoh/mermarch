@@ -48,6 +48,7 @@ documents
 ci
 editors
 agents
+embed
 browser
 = Worked examples
 examples

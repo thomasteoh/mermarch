@@ -12,5 +12,10 @@ mermarch-render = { workspace = true, features = ["pixels"] }
 getrandom = "0.4"
 serde_json.workspace = true
 
+# The program that runs on any Linux carries its own C library, whose allocator
+# makes threads wait for each other.
+[target.'cfg(target_env = "musl")'.dependencies]
+mimalloc = { version = "3", default-features = false }
+
 [lints]
 workspace = true

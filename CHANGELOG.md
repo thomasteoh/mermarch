@@ -4,6 +4,15 @@ Mermarch follows semantic versioning. Until 1.0, a minor version can change the 
 
 ## Unreleased
 
+## 0.2.0, 2026-12-29
+
+- Mermarch is now under the MIT licence.
+- `embed.js` draws the `mermarch` blocks of any web page with one script tag, still or interactive.
+- A portable page: the editor as one HTML file that works offline. The playground also opens files, and saves PNG and interactive pages.
+- The Linux programs run on any distribution, with nothing else installed.
+- `mermarch guide` prints the language on one page for AI agents, and `mermarch mcp` has it as a tool.
+- The browser package can make the interactive page, with `page()`.
+- Windows is tested like the other systems, and is no longer experimental.
 - On Windows, editors now match a file that isn't saved yet to its folder, and messages write paths with `/`.
 
 ## 0.1.0

@@ -18,13 +18,15 @@ export MERMARCH EXAMPLES
 
 rm -rf "$out"
 mkdir -p "$out/docs" "$out/figures" "$out/fonts" "$out/play" "$out/js" "$out/examples"
-cp style.css demo.js search.js install.sh "$out/"
+cp style.css demo.js search.js menu.js install.sh "$out/"
 cp "$root"/brand/*.svg "$root"/brand/*.png "$out/"
 cp "$root"/rust/crates/render/fonts/* "$out/fonts/"
 cp "$root"/rust/crates/wasm/sample/* "$out/play/"
 sed -i.bak 's#<h1>Mermarch</h1>#<h1><a href="../index.html">Mermarch</a> playground</h1>#' "$out/play/index.html"
 rm "$out/play/index.html.bak"
-cp "$root"/rust/crates/wasm/js/mermarch.js "$root"/rust/crates/wasm/js/mermarch.wasm "$out/js/"
+cp "$root"/rust/crates/wasm/js/*.js "$root"/rust/crates/wasm/js/mermarch.wasm "$out/js/"
+python3 "$root/rust/crates/wasm/portable.py" "$version" "$out/mermarch-portable.html"
+"$MERMARCH" guide -o "$out/guide.md"
 if [ -n "$notices" ]; then
     sed 's#<code>OFL-1.1.txt</code>#<a href="fonts/OFL-1.1.txt">OFL-1.1.txt</a>#' "$notices" >"$out/third-party.html"
 else
@@ -34,7 +36,9 @@ fi
 # These pages come from the files they describe.
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
+# This one is kept in docs too, for people who read them on GitHub.
 python3 kinds.py "$root/rust/crates/core/kinds/core.mermarch" >"$work/kinds.md"
+cmp "$work/kinds.md" "$root/docs/kinds.md" || { echo "docs/kinds.md is old. Run: python3 site/kinds.py rust/crates/core/kinds/core.mermarch > docs/kinds.md" >&2; exit 1; }
 sed 's/^# Changelog$/# What changed/' "$root/CHANGELOG.md" >"$work/changes.md"
 
 pages=$(sed '/^[=#]/d;/^$/d' pages.txt)
@@ -47,6 +51,7 @@ done
 export OUT="$out" MADE="$work" VERSION="$version" REPO="$repo" SITE="$site"
 printf '%s\n' "$pages" | xargs -P 4 -n 1 ./page.sh
 python3 search.py "$out"
+python3 llms.py "$root/docs" "$work" >"$out/llms.txt"
 
 # The front page.
 "$MERMARCH" render demo/1-platform.mermarch -o "$out/figures/demo.svg"
