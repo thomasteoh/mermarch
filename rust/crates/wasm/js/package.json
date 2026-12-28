@@ -1,15 +1,36 @@
 {
   "name": "@mermarch/wasm",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Architecture diagrams as code, in a browser or Node",
   "type": "module",
   "main": "./mermarch.js",
   "types": "./mermarch.d.ts",
   "exports": {
-    ".": { "types": "./mermarch.d.ts", "default": "./mermarch.js" },
+    ".": {
+      "types": "./mermarch.d.ts",
+      "default": "./mermarch.js"
+    },
+    "./embed": {
+      "types": "./embed.d.ts",
+      "default": "./embed.js"
+    },
     "./mermarch.wasm": "./mermarch.wasm"
   },
-  "files": ["mermarch.js", "mermarch.d.ts", "mermarch.wasm"],
-  "sideEffects": false
+  "files": [
+    "mermarch.js",
+    "mermarch.d.ts",
+    "mermarch.wasm",
+    "embed.js",
+    "embed.d.ts",
+    "LICENSE"
+  ],
+  "sideEffects": [
+    "./embed.js"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/thomasteoh/mermarch.git"
+  }
 }

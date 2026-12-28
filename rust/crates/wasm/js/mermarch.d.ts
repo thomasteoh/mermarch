@@ -43,6 +43,9 @@ export interface Mermarch {
   /** Everything the source says, as the command line's `model` writes it. It's
    * there even when there are errors. */
   model(source: string, options?: Options): { model?: unknown; problems: Problem[] };
+  /** The interactive page as one HTML document that needs nothing else. Give it
+   * to an `iframe` through `srcdoc`, with `sandbox="allow-scripts"`. */
+  page(source: string, options?: Options): { html?: string; problems: Problem[] };
   mermaid(source: string, options?: Options): { text?: string; problems: Problem[] };
 }
 

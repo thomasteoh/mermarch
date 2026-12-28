@@ -50,8 +50,6 @@ jobs:
     name: test (${{ matrix.system }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
-    # Windows has never passed. Drop `experimental` from it once it does.
-    continue-on-error: ${{ matrix.experimental == true }}
     strategy:
       fail-fast: false
       matrix:
@@ -59,7 +57,7 @@ jobs:
           - { system: linux, runner: ubuntu-24.04 }
           - { system: linux-arm, runner: ubuntu-24.04-arm }
           - { system: macos, runner: macos-15 }
-          - { system: windows, runner: windows-2025, experimental: true }
+          - { system: windows, runner: windows-2025 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: rustup toolchain install
@@ -108,7 +106,7 @@ jobs:
             if [ ! -f "drawings-$s.txt" ]; then echo "::warning::no drawings from $s"; continue; fi
             if ! diff drawings-linux.txt "drawings-$s.txt" > "$s.diff"; then
               echo "::error::$(grep -c '^>' "$s.diff") drawings differ on $s"; head -20 "$s.diff"
-              [ "$s" = windows ] || failed=1
+              failed=1
             fi
           done
           exit $failed
@@ -139,7 +137,9 @@ jobs:
           npx playwright install --with-deps chromium
           echo "PLAYWRIGHT=$RUNNER_TEMP/pw/node_modules/playwright" >> "$GITHUB_ENV"
       - name: So does a browser
-        run: node rust/crates/wasm/test/browser.mjs "$PLAYWRIGHT"
+        run: ci/try.sh node rust/crates/wasm/test/browser.mjs "$PLAYWRIGHT"
+      - name: Drawings work in another site's page
+        run: ci/try.sh node rust/crates/wasm/test/embed.mjs "$PLAYWRIGHT"
       - run: |
           ci/tools.sh "$RUNNER_TEMP/bin" pandoc cargo-about
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
@@ -147,11 +147,15 @@ jobs:
         run: cargo-about generate --locked -m crates/cli/Cargo.toml about.hbs -o "$RUNNER_TEMP/THIRD-PARTY.html"
         working-directory: rust
       - name: Website
-        run: site/build.sh "$RUNNER_TEMP/THIRD-PARTY.html"
+        run: ci/try.sh site/build.sh "$RUNNER_TEMP/THIRD-PARTY.html"
+      - name: The portable page works offline
+        run: |
+          cp site/out/mermarch-portable.html "$RUNNER_TEMP/mermarch-$(ci/version.sh)-portable.html"
+          ci/try.sh node rust/crates/wasm/test/portable.mjs site/out/mermarch-portable.html "$PLAYWRIGHT"
       - name: Website works in a browser
-        run: node site/test.mjs "$PLAYWRIGHT"
+        run: ci/try.sh node site/test.mjs "$PLAYWRIGHT"
       - name: Pack for npm
-        run: npm pack --pack-destination "$RUNNER_TEMP"
+        run: cp ../../../../LICENSE . && npm pack --pack-destination "$RUNNER_TEMP"
         working-directory: rust/crates/wasm/js
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -159,7 +163,13 @@ jobs:
           path: |
             ${{ runner.temp }}/*.tgz
             ${{ runner.temp }}/THIRD-PARTY.html
+            ${{ runner.temp }}/mermarch-*-portable.html
           retention-days: 7
+      - name: Keep the browser package of every release on the website
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ci/hosted.sh site/out
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: site/out

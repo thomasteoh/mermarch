@@ -19,14 +19,15 @@
 <a class="brand" href="../index.html"><img src="../logo-dark.svg" alt="Mermarch" height="30"></a>
 <div class="find" role="search"><input id="find" type="search" placeholder="Search the docs" aria-label="Search the docs" autocomplete="off"><ul id="found" hidden></ul></div>
 <nav aria-label="Site"><a href="start.html">Docs</a><a href="../play/index.html">Playground</a><a href="$repo$">GitHub</a></nav>
+<button class="menu" type="button" popovertarget="menu"><svg width="18" height="14" aria-hidden="true"><path d="M0 1h18M0 7h18M0 13h18" stroke="currentColor" stroke-width="2"/></svg>Menu</button>
 </header>
 <div class="columns">
-<nav class="pages" aria-label="Documentation">
-<details class="all" open><summary>Pages</summary>
+<nav class="pages" id="menu" popover aria-label="Documentation">
+<div class="close"><b>Documentation</b><button type="button" popovertarget="menu" popovertargetaction="hide">Close</button></div>
 $nav$
-</details>
-<script>if (innerWidth <= 760) document.currentScript.previousElementSibling.open = false</script>
+<p class="sites"><a href="../index.html">Front page</a><a href="../play/index.html">Playground</a><a href="$repo$">GitHub</a></p>
 </nav>
+<script src="../menu.js"></script>
 <main id="main">
 $body$
 <nav class="next" aria-label="Next page">
@@ -40,7 +41,7 @@ $table-of-contents$
 </nav>
 $endif$
 </div>
-<footer><p>Mermarch $version$. <a href="changes.html">What changed</a>. <a href="../third-party.html">Third-party software</a>. <a href="brand.html">Logo and colours</a>.</p></footer>
+<footer><p>Mermarch $version$. <a href="changes.html">What changed</a>. <a href="../third-party.html">Third-party software</a>. <a href="$repo$/blob/main/LICENSE">MIT licence</a>. <a href="brand.html">Logo and colours</a>.</p></footer>
 <script src="../search.js" defer></script>
 </body>
 </html>

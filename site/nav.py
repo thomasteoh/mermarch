@@ -24,7 +24,7 @@ for line in open("pages.txt"):
 for name, pages in sections:
     if not pages:
         continue
-    print(f"<details{' open' if here in pages else ''}><summary>{html.escape(name)}</summary><ul>")
+    print(f"<details open><summary>{html.escape(name)}</summary><ul>")
     for p in pages:
         now = ' aria-current="page"' if p == here else ""
         print(f'<li><a href="{p}.html"{now}>{html.escape(title(p))}</a></li>')

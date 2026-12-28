@@ -46,6 +46,7 @@ async function look(path, width) {
   await page.goto(`${site}/mermarch/${path}`);
   await page.evaluate(() => document.querySelectorAll("[loading]").forEach((e) => (e.loading = "eager")));
   await page.waitForLoadState("networkidle");
+  await page.waitForFunction(() => [...document.images].every((i) => i.complete), null, { timeout: 20000 }).catch(() => {});
   const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
   if (wide > 0) bad.push(`${name}: scrolls sideways by ${wide}px`);
   const broken = await page.$$eval("img", (all) => all.filter((i) => !i.naturalWidth).map((i) => i.src));
@@ -62,6 +63,32 @@ try {
   for (const width of [1360]) {
     const page = await tab(width, () => now);
     if (width === 1360) {
+      // Every page of the docs is in the list, on the first page too.
+      now = "the menu";
+      await page.goto(`${site}/mermarch/docs/start.html`);
+      const count = readdirSync(`${root}/docs`).length;
+      assert.equal(await page.locator("#menu li a:visible").count(), count);
+      await page.setViewportSize({ width: 390, height: 800 });
+      assert.equal(await page.locator("#menu").isVisible(), false);
+      await page.click(".menu");
+      assert.equal(await page.locator("#menu summary:visible").count(), 9);
+      assert.equal(await page.locator("#menu [aria-current]").isVisible(), true);
+      if (shots) await page.screenshot({ path: `${shots}/menu.png` });
+      await page.locator("#menu summary").getByText("Views", { exact: true }).click();
+      await page.click('#menu a[href="map.html"]');
+      await page.waitForURL(/docs\/map\.html/);
+      await page.click(".menu");
+      await page.click(".close button");
+      assert.equal(await page.locator("#menu").isVisible(), false);
+      // Widening the window brings the list back beside the page.
+      await page.setViewportSize({ width: 1360, height: 860 });
+      await page.waitForFunction(() => document.querySelectorAll("#menu details:not([open])").length === 0);
+      assert.equal(await page.locator("#menu li a:visible").count(), count);
+      now = "the embed script";
+      await page.goto(`${site}/mermarch/docs/embed.html`);
+      await page.waitForFunction(() => document.querySelector("mermarch-diagram")?.shadowRoot.querySelector("svg"));
+      await page.locator("mermarch-diagram[interactive]").scrollIntoViewIfNeeded();
+      await page.frameLocator("mermarch-diagram[interactive] iframe").getByText("Oven plan").first().waitFor();
       now = "search";
       await page.goto(`${site}/mermarch/docs/start.html`);
       await page.keyboard.press("/");

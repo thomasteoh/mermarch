@@ -31,7 +31,7 @@
 <h1>Write the system once.<br>Draw it nine ways.</h1>
 <div>
 <p>Mermarch turns a text file into architecture diagrams. The same file follows your data from source to report and checks the design against your own rules.</p>
-<p class="go"><a class="button" href="docs/start.html">Install it</a><a href="docs/views.html">See the views</a></p>
+<p class="go"><a class="button" href="docs/start.html">Get started</a><a href="docs/start.html#portable">Run it without installing</a></p>
 </div>
 </div>
 <div class="demo" id="demo">
@@ -104,8 +104,12 @@
 <pre class="start"><code>curl -fsSL https://thomasteoh.github.io/mermarch/install.sh | sh
 mermarch render orders.mermarch -o orders.svg</code></pre>
 <p><a href="docs/start.html">Get started</a></p>
+<p>On a web page, one script tag draws every block in the reader's browser.</p>
+<pre class="start"><code>&lt;script type="module" src="https://thomasteoh.github.io/mermarch/js/embed.js"&gt;&lt;/script&gt;
+&lt;pre class="mermarch"&gt;shop -&gt; orders&lt;/pre&gt;</code></pre>
+<p><a href="docs/embed.html">Put drawings on your own site</a></p>
 </section>
 </main>
-<footer><p>Mermarch @VERSION@. <a href="docs/changes.html">What changed</a>. <a href="third-party.html">Third-party software</a>. <a href="docs/brand.html">Logo and colours</a>.</p></footer>
+<footer><p>Mermarch @VERSION@. <a href="docs/changes.html">What changed</a>. <a href="third-party.html">Third-party software</a>. <a href="@REPO@/blob/main/LICENSE">MIT licence</a>. <a href="docs/brand.html">Logo and colours</a>.</p></footer>
 </body>
 </html>

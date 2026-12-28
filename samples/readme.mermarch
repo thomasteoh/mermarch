@@ -1,0 +1,14 @@
+title "Orders"
+direction right
+
+customer = person "Customer"
+shop = group "Shop" {
+  web = app "Web shop"
+  api = service "Orders API"
+  db = database "Orders"
+  web -> api -[writes]-> db
+}
+sales = report "Sales report"
+
+customer -> shop.web
+shop.db -[data]-> sales "Nightly"

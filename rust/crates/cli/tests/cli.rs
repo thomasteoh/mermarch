@@ -540,3 +540,31 @@ fn it_says_its_version() {
         assert_eq!(String::from_utf8(out.stdout).unwrap(), format!("mermarch {}\n", env!("CARGO_PKG_VERSION")));
     }
 }
+
+#[test]
+fn the_guide_is_right() {
+    let d = Dir::new("guide");
+    let guide = run(&d.0, &["guide"]).out;
+    assert!(!guide.contains("@KINDS@") && guide.contains("`dataset`") && guide.contains("`governed_by`") && guide.contains(env!("CARGO_PKG_VERSION")));
+    // It has to be cheap to read. Four letters is about one token.
+    assert!(guide.len() < 20_000, "{} letters", guide.len());
+    let blocks: Vec<&str> = guide.split("```mermarch\n").skip(1).map(|b| b.split("```").next().unwrap()).collect();
+    assert!(blocks.len() >= 6);
+    for b in blocks {
+        let r = pipe(&d.0, &["check", "-", "--today", "2026-12-29", "--problems", "json"], b);
+        assert_eq!((r.code, r.err.trim()), (0, "[]"), "{b}");
+    }
+}
+
+/// What a newcomer copies has to work, and draw what the page shows.
+#[test]
+fn the_readme_is_right() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let read = |f: &str| std::fs::read_to_string(root.join(f)).unwrap();
+    let readme = read("README.md");
+    let source = readme.split("```mermarch\n").nth(1).unwrap().split("```").next().unwrap();
+    assert_eq!(source, read("samples/readme.mermarch"));
+    let d = Dir::new("readme");
+    let r = pipe(&d.0, &["render", "-", "--format", "svg"], source);
+    assert!(r.code == 0 && r.out == read("samples/readme.svg"), "draw samples/readme.svg again. {}", r.err);
+}

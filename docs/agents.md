@@ -1,6 +1,21 @@
 # AI agents
 
-Let an assistant read, check and question your models through `mermarch mcp`, a server that has no way to write a file.
+Teach an assistant the language with one command, and let it read, check and question your models through a server that can't write a file.
+
+## Teach it the language
+
+`mermarch guide` prints the whole language on one page, about 3,500 tokens. An agent that has read it can write most designs. Put this in the instructions your agent reads, such as `AGENTS.md` or `CLAUDE.md`:
+
+```text
+Before writing a .mermarch file, run `mermarch guide`.
+After each change, run `mermarch check FILE --json` and fix what it reports.
+```
+
+An agent without the program can read [the same page here](https://thomasteoh.github.io/mermarch/guide.md), and [llms.txt](https://thomasteoh.github.io/mermarch/llms.txt) lists the rest of the documentation as Markdown.
+
+In one trial, two agents that had never seen Mermarch each got the same brief: a system with loops, lineage, rules, environments and three views. The one with these docs used about 120,000 tokens. The one with only the guide used about 73,000. Both finished it with a clean `check`.
+
+## Connect it to your designs
 
 Give this to any agent that takes MCP servers as JSON:
 
@@ -67,10 +82,11 @@ mermarch mcp < ask.jsonl
 
 ## The tools
 
-Every tool needs `file`, a path from the server's folder. An `id` is the name an element has in the source, with its containers: `desk.loans`, or `desk.loans.due` for a column.
+`guide` takes nothing and gives the page above. Every other tool needs `file`, a path from the server's folder. An `id` is the name an element has in the source, with its containers: `desk.loans`, or `desk.loans.due` for a column.
 
 | Tool | Other arguments | Answers |
 |---|---|---|
+| `guide` | None, not even `file` | How do I write this language? |
 | `check` | None | Is this design right, and if not, what's wrong? |
 | `query` | `text`, `kind`, `layer`, `domain`, `owner`, `tag`, `status` | What's in it? |
 | `trace` | `id`, `direction` | Where does this data come from, or go to? |

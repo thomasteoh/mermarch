@@ -73,6 +73,7 @@ export async function load(from = new URL("./mermarch.wasm", import.meta.url)) {
     draw: (source, options) => ask("draw", source, options),
     check: (source, options) => ask("check", source, options),
     model: (source, options) => ask("model", source, options),
+    page: (source, options) => ask("page", source, options),
     mermaid: (source, options) => ask("mermaid", source, options),
   };
 }

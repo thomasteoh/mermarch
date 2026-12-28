@@ -20,6 +20,8 @@ The [playground](../play/index.html) is built with this package, and you can typ
 
 ## When to use it
 
+To put drawings in a page without writing any JavaScript, use [the embed script](embed.md). It's built on this package.
+
 Use the package when the source changes while people look at it: an editor, a wiki with a preview, a page that builds drawings from data.
 
 If the drawing only changes when you publish, [draw it with the command](ci.md) and put the SVG in the page. That page loads nothing extra. If you want readers to explore a finished drawing, use the [interactive page](interactive.md), which is one file and needs no code from you.
@@ -29,7 +31,7 @@ If the drawing only changes when you publish, [draw it with the command](ci.md) 
 The package isn't on npm. Every release has it as a file. Download it from the [releases page](https://github.com/thomasteoh/mermarch/releases) and install that:
 
 ```sh
-npm install ./mermarch-wasm-0.1.0.tgz
+npm install ./mermarch-wasm-0.2.0.tgz
 ```
 
 You don't need npm at all for a plain web page. Unpack the file and copy two of the files inside it to your site, side by side:
@@ -38,6 +40,7 @@ You don't need npm at all for a plain web page. Unpack the file and copy two of 
 |---|---|---|
 | `mermarch.js` | The functions on this page, as a module | 4 KB |
 | `mermarch.wasm` | Mermarch itself, with its fonts and icons | 7 MB, or about 2.4 MB compressed |
+| `embed.js` | [The script](embed.md) that draws the blocks in a page | 9 KB |
 | `mermarch.d.ts` | Types, for TypeScript and for hints in your editor | Not needed on the site |
 
 Turn on compression for `.wasm` files on your server, because many leave them out of it. It cuts the download by two thirds.
@@ -87,14 +90,17 @@ const { svg, width, height, problems } = mermarch.draw(source, {
 });
 ```
 
-Labels are escaped, so putting `svg` in a page with `innerHTML` is safe even when someone else wrote the source. Each drawing carries its own fonts.
+Labels are escaped, so putting `svg` in a page with `innerHTML` is safe even when someone else wrote the source.
 
-Three more functions take the same arguments:
+Each drawing carries its own fonts, holding only the letters it uses. Two drawings put in the same page can pick up each other's and lose letters. Show them as images, or use [`<mermarch-diagram>`](embed.md), which keeps them apart.
+
+Four more functions take the same arguments:
 
 | Function | Gives back |
 |---|---|
 | `check(source, options)` | `problems`, without the drawing |
 | `model(source, options)` | `model`, everything the source says as an object, and `problems`. The model is there even when there are errors |
+| `page(source, options)` | `html`, the [interactive page](interactive.md), and `problems`. Show it in an `iframe` with `srcdoc` and `sandbox="allow-scripts"` |
 | `mermaid(source, options)` | `text`, the same design as Mermaid, and `problems` |
 
 `model` gives what [`mermarch model`](commands.md#model) prints. It's how you'd make a list or a search box beside the drawing:
@@ -303,7 +309,7 @@ That needs `img-src blob:`, and readers can't select the words or follow links i
 
 The command does these, and the package doesn't:
 
-- PNG, PDF and the interactive page.
+- PNG and PDF.
 - Named views, environments and `--strict`.
 - `--today`. Waivers aren't judged by date.
 - The A4 text size check, and the checks of terms and metrics that `mermarch check` adds.

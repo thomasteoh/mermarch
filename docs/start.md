@@ -22,14 +22,14 @@ That downloads the latest [release](https://github.com/thomasteoh/mermarch/relea
 
 | Variable | What it does |
 |---|---|
-| `MERMARCH_VERSION` | The version to install, such as `0.1.0`. The latest if you leave it out |
+| `MERMARCH_VERSION` | The version to install, such as `0.2.0`. The latest if you leave it out |
 | `MERMARCH_DIR` | The folder to install into |
 
 If your shell can't find `mermarch` afterwards, add `~/.local/bin` to your `PATH`.
 
 ### Windows
 
-Download the zip from the releases page and put the program in a folder on your `PATH`. Windows support is experimental.
+Download the zip from the [releases page](https://github.com/thomasteoh/mermarch/releases), unpack it, and put `mermarch.exe` in a folder on your `PATH`.
 
 ### From source
 
@@ -39,9 +39,24 @@ With Rust 1.100 or later:
 cargo install --locked --git https://github.com/thomasteoh/mermarch mermarch
 ```
 
-### Without installing
+### Without installing {#portable}
 
-The [playground](../play/index.html) runs in your browser. Most drawings in these pages have a link that opens them there.
+There are three ways, from least to most.
+
+**The playground.** The [playground](../play/index.html) runs in your browser. Most drawings in these pages have a link that opens them there.
+
+**The portable page.** This is the playground as one HTML file. Get `mermarch-VERSION-portable.html` from the [releases page](https://github.com/thomasteoh/mermarch/releases), or [the newest one](../mermarch-portable.html) from here with your browser's Save. Double-click it. It works with no network, opens and saves `.mermarch` files, and writes SVG, PNG and interactive pages. It has no PDF and can't follow an `include`.
+
+**The portable program.** Mermarch is a single file that needs nothing else on the computer, so you can run it from any folder or a USB stick. On Linux or macOS, this puts it in the current folder:
+
+```sh
+curl -fsSL https://thomasteoh.github.io/mermarch/install.sh | MERMARCH_DIR=. sh
+./mermarch version
+```
+
+On Windows, unpack the zip and run `.\mermarch.exe` from there. To remove it, delete the file. It keeps no settings or cache anywhere.
+
+The Linux program carries its own C library, so it runs on any distribution, old or new, and in an empty container.
 
 ## Draw something
 

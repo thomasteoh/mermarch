@@ -2,3 +2,4 @@ bin/
 # Built by rust/crates/wasm/build.sh
 rust/crates/wasm/js/mermarch.wasm
 site/out/
+rust/crates/wasm/js/LICENSE
