@@ -56,7 +56,9 @@ jobs:
         include:
           - { system: linux, runner: ubuntu-24.04 }
           - { system: linux-arm, runner: ubuntu-24.04-arm }
-          - { system: macos, runner: macos-15 }
+          # GitHub is short of Apple silicon machines and cancels jobs that wait
+          # 15 minutes for one. apple-silicon.yml tests there once a week.
+          - { system: macos, runner: macos-15-intel }
           - { system: windows, runner: windows-2025 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

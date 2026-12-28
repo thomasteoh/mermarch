@@ -1,0 +1,28 @@
+name: Apple silicon
+
+# The full tests on an Apple silicon Mac. They're apart from CI because GitHub
+# often has no such machine free, and that would hold up merges and releases.
+# If a run is cancelled before it starts, run it again.
+on:
+  schedule:
+    - cron: "23 17 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  test:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install
+        working-directory: rust
+      - name: cargo test
+        run: cargo test --workspace --locked --no-fail-fast
+        working-directory: rust

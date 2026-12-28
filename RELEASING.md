@@ -33,7 +33,9 @@ The release stops before building if the tag, `rust/Cargo.toml` and the changelo
 
 Making the tag on GitHub's releases page works too. The build fills in the empty release that page makes.
 
-Sometimes GitHub has no free macOS machine and cancels that job. Open the run and choose "Re-run failed jobs".
+The macOS tests and builds run on Intel machines, because GitHub is short of Apple silicon ones. The "Apple silicon" workflow runs the tests on one every week. Check its last run before a release, or start one from the Actions tab.
+
+If GitHub cancels a job before it starts, open the run and choose "Re-run failed jobs".
 
 A published version is never replaced. If one is broken, fix it and release the next patch.
 
