@@ -28,6 +28,9 @@ for target in "${targets[@]}"; do
     name=mermarch-$version-$target; dir=$work/$name
     exe=mermarch; [[ $target != *windows* ]] || exe=mermarch.exe
     mkdir "$dir"
+    if grep -aqF "$HOME/" "${CARGO_TARGET_DIR:-target}/$target/release/$exe"; then
+        echo "the program for $target names a folder in $HOME, so trim-paths isn't working" >&2; exit 1
+    fi
     cp "${CARGO_TARGET_DIR:-target}/$target/release/$exe" pandoc/mermarch.lua crates/render/fonts/OFL-1.1.txt \
         "$root/CHANGELOG.md" "$root/LICENSE" "$dir/"
     cp "$notices" "$dir/THIRD-PARTY.html"
