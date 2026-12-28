@@ -18,9 +18,18 @@ defaults:
     shell: bash
 
 jobs:
-  version:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: ci
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 45
+    permissions:
+      contents: write
+      actions: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -32,72 +41,18 @@ jobs:
           [ "$want" = "$have" ] || { echo "::error::the tag says $want and rust/Cargo.toml says $have"; exit 1; }
           [ -n "$(ci/notes.sh "$have")" ] || { echo "::error::CHANGELOG.md has nothing under $have"; exit 1; }
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::this commit isn't on main"; exit 1; }
-
-  ci:
-    needs: version
-    uses: ./.github/workflows/ci.yml
-
-  build:
-    name: build (${{ matrix.target }})
-    needs: ci
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 45
-    strategy:
-      matrix:
-        include:
-          # These carry their own C library, so they run on any Linux.
-          - { target: x86_64-unknown-linux-musl, runner: ubuntu-24.04 }
-          - { target: aarch64-unknown-linux-musl, runner: ubuntu-24.04-arm }
-          - { target: aarch64-apple-darwin, runner: macos-15 }
-          - { target: x86_64-apple-darwin, runner: macos-15, cross: true }
-          - { target: x86_64-pc-windows-msvc, runner: windows-2025 }
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Build
-        run: |
-          rustup toolchain install
-          rustup target add ${{ matrix.target }}
-          case ${{ matrix.target }} in *musl)
-            sudo apt-get update -qq && sudo apt-get install -y -qq musl-tools
-            target=${{ matrix.target }}; export "CC_${target//-/_}=musl-gcc" ;;
-          esac
-          cargo build --release --locked -p mermarch --target ${{ matrix.target }}
-        working-directory: rust
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: package-browser
-          path: browser
-      - run: ci/package.sh ${{ matrix.target }} browser/THIRD-PARTY.html dist
-      - name: The packed program draws
-        if: ${{ !matrix.cross }}
-        run: |
-          mkdir try && cd try
-          case ${{ matrix.target }} in *windows*) 7z x -bso0 ../dist/*.zip ;; *) tar xzf ../dist/*.tar.gz ;; esac
-          bin=$(echo "$PWD"/mermarch-*/mermarch*); bin=${bin%% *}
-          "$bin" version
-          for f in svg png pdf html; do "$bin" render ../examples/request.mermarch -o "out.$f"; test -s "out.$f"; done
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: package-${{ matrix.target }}
-          path: dist/*
-          retention-days: 7
-
-  publish:
-    needs: build
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: write
-      actions: write
-      id-token: write
-      attestations: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: package-*
           path: dist
-          merge-multiple: true
+      - name: Build the program for every system
+        run: |
+          ci/tools.sh "$RUNNER_TEMP/bin" zig cargo-zigbuild
+          PATH=$RUNNER_TEMP/bin:$PATH ci/build.sh dist/THIRD-PARTY.html dist
+      - name: The packed program draws
+        run: |
+          mkdir try && tar xzf dist/*-x86_64-unknown-linux-musl.tar.gz -C try --strip-components 1
+          for f in svg png pdf html; do try/mermarch render examples/request.mermarch -o "try/out.$f"; test -s "try/out.$f"; done
       - name: Checksums and notes
         run: |
           cd dist && sha256sum -- * > SHA256SUMS && cat SHA256SUMS && cd ..
@@ -127,3 +82,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run main.yml --ref main
+      - name: Test it on the other systems
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run systems.yml --ref "$GITHUB_REF_NAME"

@@ -8,9 +8,9 @@ mkdir -p "$to"
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 
 get() { # url, checksum, path inside the archive
-    curl -sSfL --retry 3 -o "$work/a.tar.gz" "$1"
-    echo "$2  $work/a.tar.gz" | sha256sum -c - >/dev/null
-    tar xzf "$work/a.tar.gz" -C "$work"
+    curl -sSfL --retry 3 -o "$work/archive" "$1"
+    echo "$2  $work/archive" | sha256sum -c - >/dev/null
+    tar xf "$work/archive" -C "$work"
     install -m 755 "$work/$3" "$to/"
 }
 
@@ -30,6 +30,18 @@ for tool; do
     pandoc)
         get "https://github.com/jgm/pandoc/releases/download/3.15/pandoc-3.15-linux-amd64.tar.gz" \
             b1b952cf00581713d9141f571b1855bc40fc766061ea97e51bba6f48efa0ddac pandoc-3.15/bin/pandoc ;;
+    zig)
+        # It reads the files beside it, so the whole folder stays.
+        n=zig-x86_64-linux-0.17.1
+        get "https://ziglang.org/download/0.17.1/$n.tar.xz" \
+            3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a "$n/zig"
+        rm -rf "${to:?}/$n" "$to/zig"
+        mv "$work/$n" "$to/$n"
+        ln -s "$n/zig" "$to/zig" ;;
+    cargo-zigbuild)
+        n=cargo-zigbuild-x86_64-unknown-linux-musl
+        get "https://github.com/rust-cross/cargo-zigbuild/releases/download/v0.25.1/$n.tar.xz" \
+            20a4b392889ff06823585df5df214db0ba10d083763efe2aa52f097f3fbb6715 "$n/cargo-zigbuild" ;;
     *) echo "no tool called $tool" >&2; exit 2 ;;
     esac
     echo "installed $tool"

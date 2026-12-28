@@ -28,6 +28,6 @@ cargo fmt --all
 
 ## Speed
 
-`rust/bench/guard.sh --save` keeps this build's times, and `rust/bench/guard.sh` fails if a later build is over 10% slower at any step. Pull requests get the same comparison as a warning.
+`rust/bench/guard.sh --save` keeps this build's times, and `rust/bench/guard.sh` fails if a later build is over 10% slower at any step. Run it yourself before you merge something that could slow drawing down, because CI doesn't.
 
 `brand/build.py` draws the logo files, and `brand/social.mjs` draws the picture people see when they share a link. Run them only when the brand changes, and commit what they write. The front page's demo is `site/demo.js`, with its examples in `site/demo`.
