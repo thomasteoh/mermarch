@@ -27,13 +27,13 @@ The website isn't tied to releases. It's published from `main` after every merge
    git tag v0.2.0-rc.1 && git push origin v0.2.0-rc.1
    ```
 
-5. Try the pre-release, then tag the same commit `v0.2.0`.
+5. When its "Other systems" run passes, tag the same commit `v0.2.0`.
 
 The release stops before building if the tag, `rust/Cargo.toml` and the changelog disagree, if the commit isn't on `main`, or if any test fails.
 
 Making the tag on GitHub's releases page works too. The build fills in the empty release that page makes.
 
-The macOS tests and builds run on Intel machines, because GitHub is short of Apple silicon ones. The "Apple silicon" workflow runs the tests on one every week. Check its last run before a release, or start one from the Actions tab.
+One Linux machine builds the program for every system with `ci/build.sh`, which also works on your own Linux machine. Once a release is out, the "Other systems" workflow downloads it on ARM, macOS and Windows, runs it, then runs the full tests there. Nothing waits for that, so check it on the pre-release before you tag the real one. You can start it from the Actions tab at any time, to test a branch.
 
 If GitHub cancels a job before it starts, open the run and choose "Re-run failed jobs".
 
