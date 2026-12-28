@@ -43,8 +43,9 @@ try {
   // It redraws while typing, and keeps the last good drawing.
   await page.locator("#source").press("Control+End");
   await page.keyboard.type('spare = ap "Spare"');
+  // A slow machine also draws the half-typed `a`, so wait for the whole word.
+  await page.waitForFunction(() => document.getElementById("problems").textContent.includes("there's no kind called `ap`, did you mean `app`?"));
   await page.waitForSelector("#drawing.old");
-  assert.match(await page.textContent("#problems"), /there's no kind called `ap`, did you mean `app`\?/);
   await shot("mistake");
   await page.click("#problems button");
   assert.match(await page.evaluate(() => { const s = document.getElementById("source"); return s.value.slice(0, s.selectionStart).split("\n").pop() + "|" + s.value.slice(s.selectionStart, s.selectionEnd); }), /^\|?spare/);
