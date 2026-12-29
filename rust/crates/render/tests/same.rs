@@ -86,3 +86,20 @@ fn every_format_repeats_on_every_thread() {
         assert!(!has(&f[0].1, b"tIME"));
     }
 }
+
+/// Measured with curves and arcs drawn, which icons/build.py can't do.
+#[test]
+fn icons_keep_clear_of_the_edge() {
+    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../icons");
+    let (mut seen, mut bad) = (0, vec![]);
+    for f in std::fs::read_dir(folder).unwrap().map(|f| f.unwrap().path()).filter(|f| f.extension().is_some_and(|e| e == "svg")) {
+        let tree = resvg::usvg::Tree::from_str(&std::fs::read_to_string(&f).unwrap(), &Default::default()).unwrap();
+        let b = tree.root().abs_bounding_box();
+        if b.left() < 1.45 || b.top() < 1.45 || b.right() > 22.55 || b.bottom() > 22.55 || b.width().max(b.height()) < 13.0 {
+            bad.push(format!("{} {b:?}", f.file_stem().unwrap().display()));
+        }
+        seen += 1;
+    }
+    assert!(bad.is_empty(), "too close to the edge, or too small:\n{}", bad.join("\n"));
+    assert_eq!(seen, mermarch_render::icon_names().count());
+}
