@@ -176,6 +176,7 @@ impl Mcp {
             if !c.model[ROOT].is_leaf() {
                 all.add(picture(&p, &c, p.whole(), How { format: Format::Svg, hops: 0, no_refs: false, strict: true }).1);
             }
+            all.add(p.others(&c));
         }
         let list = all.list(&p);
         Ok(json!({ "ok": list.iter().all(|d| d.severity == Severity::Warning), "problems": list }).to_string())

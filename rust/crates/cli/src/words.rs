@@ -63,9 +63,9 @@ impl Setting {
 pub const SETTINGS: &[Setting] = &[
     s("title", Where::Top, "The title of the drawing", &[]),
     s("direction", Where::Top, "Which way lines run", Direction::WORDS),
-    s("depth", Where::Top, "How many levels of containers to open", &[]),
+    s("depth", Where::Top, "How many levels of containers to open, or `all`", &["all"]),
     s("labels", Where::Top, "Whether line labels sit on the lines or in a numbered key", Labels::WORDS),
-    s("show", Where::Top, "What cards list, such as their columns", Show::WORDS),
+    s("show", Where::Top, "What cards list, such as their columns", &["columns", "keys", "formulas", "none"]),
     s("term", Where::Top, "Defines a business term, such as `term revenue \"Revenue\" { means \"...\" }`", &[]),
     s("entity", Where::Top, "Defines something the business counts, such as a customer", &[]),
     s("view", Where::Top, "The type of drawing", VIEWS),

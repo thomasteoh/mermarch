@@ -2,7 +2,8 @@
 
 use crate::project::Project;
 use crate::report::NOTE;
-use mermarch_core::{Compiled, Diagnostic, theme};
+use mermarch_core::kinds::View;
+use mermarch_core::{Compiled, Diagnostic, Model, ROOT, theme, view};
 use mermarch_layout::Scene;
 use mermarch_render::html::{Named, Page, html};
 pub use mermarch_render::shown;
@@ -94,8 +95,10 @@ fn attempt(p: &Project, c: &Compiled, what: Piece, how: How, problems: &mut Vec<
     if c.failed() {
         return Err(vec![]);
     }
-    if c.model[mermarch_core::ROOT].is_leaf() && c.model.entities.is_empty() {
-        return Err(vec![whole("E401", "nothing to draw".into())]);
+    let m = &c.model;
+    if m[ROOT].is_leaf() && m.entities.is_empty() && (m.terms.is_empty() || m.ask.view != Some(View::Meaning)) {
+        let how = if m.terms.is_empty() { "" } else { ". To draw the terms, add `view meaning`" };
+        return Err(vec![whole("E401", format!("nothing to draw{how}"))]);
     }
     let theme = p.theme(&c.model)?;
     if theme.fonts.iter().all(Option::is_none) && !theme.sans.starts_with("Mermarch Sans") {
@@ -115,6 +118,7 @@ fn attempt(p: &Project, c: &Compiled, what: Piece, how: How, problems: &mut Vec<
     problems.extend(m.notes.iter().map(|n| Diagnostic::warning(NOTE, &Default::default(), n.clone())));
     if how.format == Format::Mermaid {
         problems.extend(theme::dress(&mut m, &theme));
+        problems.extend(view::blank(&m));
         return Ok(mermaid(&m, &theme).into_bytes());
     }
     let mut c = Compiled { model: c.model.clone(), problems: vec![] };
@@ -130,6 +134,19 @@ fn attempt(p: &Project, c: &Compiled, what: Piece, how: How, problems: &mut Vec<
         Format::Png => pixels::png(&d.svg, 3.0, scale).map_err(late),
         Format::Pdf => pixels::pdf(&d.svg, scale).map_err(late),
         _ => Ok(d.svg.into_bytes()),
+    }
+}
+
+/// What's wrong with the looks of a named view, short of laying it out.
+pub fn look(p: &Project, m: &Model) -> Vec<Diagnostic> {
+    match p.theme(m) {
+        Err(bad) => bad,
+        Ok(t) => {
+            let mut m = shown(m);
+            let mut bad = theme::dress(&mut m, &t);
+            bad.extend(view::blank(&m));
+            bad
+        }
     }
 }
 

@@ -620,3 +620,53 @@ fn the_readme_is_right() {
     let r = pipe(&d.0, &["render", "-", "--format", "svg"], source);
     assert!(r.code == 0 && r.out == read("samples/readme.svg"), "draw samples/readme.svg again. {}", r.err);
 }
+
+#[test]
+fn check_reads_every_view_and_environment() {
+    let d = Dir::new("others");
+    for (more, says) in [
+        ("view v { theme nope }", "x.mermarch:4: there's no theme called `nope`"),
+        ("environment e { extend a { ownr \"x\" } }", "in the environment `e`, did you mean `owner`?"),
+        ("environment e { without b }\nview v { use e; focus b }", "the view `v` can't be drawn"),
+    ] {
+        d.put("x.mermarch", &format!("{GOOD}{more}\n"));
+        let r = run(&d.0, &["check", "x.mermarch"]);
+        let all = format!("{}{}", r.out, r.err);
+        assert_eq!(r.code, 1, "{more}: {all}");
+        assert_eq!(all.matches(says).count(), 1, "{more}: {all}");
+        // The file's own drawing is fine.
+        assert_eq!(run(&d.0, &["render", "x.mermarch", "-o", "x.svg"]).code, 0, "{more}");
+    }
+}
+
+#[test]
+fn a_page_leaves_out_a_view_its_environment_cant_draw() {
+    let d = Dir::new("lost");
+    d.put("x.mermarch", &format!("{GOOD}environment e {{ without b }}\nview gone \"Without it\" {{ focus b }}\nview kept \"With it\" {{ only a }}\n"));
+    let r = run(&d.0, &["render", "x.mermarch", "--env", "e", "-o", "x.html"]);
+    assert_eq!(r.code, 0, "{}", r.err);
+    let page = d.get("x.html");
+    assert!(page.contains("With it") && !page.contains("Without it"));
+    let r = run(&d.0, &["render", "x.mermarch", "--env", "e", "--view", "gone", "-o", "y.svg"]);
+    assert_eq!(r.code, 1);
+    assert!(r.err.contains("the view `gone` can't be drawn"), "{}", r.err);
+}
+
+#[test]
+fn drawing_says_what_went_missing() {
+    let d = Dir::new("missing");
+    let term = "term rev \"Revenue\" { means \"Money in\"; owner \"Finance\" }\n";
+    let groups = "g = group \"G\" { x = dataset \"X\" { id: int key } }\nz = dataset \"Z\" { zid: int key; id: int }\nview entities\ndepth 1\n";
+    for (src, code, says) in [
+        (format!("{GOOD}c = app\nonly c\ntrace b up\n"), 0, "nothing is left to draw"),
+        (format!("{GOOD}style app {{ icon foolder }}\n"), 0, "x.mermarch:4: warning: there's no built-in icon called `foolder`"),
+        (groups.into(), 0, "depth"),
+        (term.into(), 1, "add `view meaning`"),
+        (format!("{term}view meaning\n"), 0, ""),
+    ] {
+        d.put("x.mermarch", &src);
+        let r = run(&d.0, &["render", "x.mermarch", "-o", "x.svg"]);
+        assert_eq!(r.code, code, "{src}: {}", r.err);
+        if says.is_empty() { assert_eq!(r.err, "", "{src}") } else { assert!(r.err.contains(says), "{src}: {}", r.err) }
+    }
+}

@@ -2,10 +2,10 @@
 //! files and icon packs.
 
 use crate::args::Options;
-use crate::draw::Piece;
+use crate::draw::{Piece, look};
 use crate::files::{Files, Folder, Packs, Unsaved, picture, real, say, show};
 use mermarch_core::theme::{choose, load};
-use mermarch_core::{CompileOptions, Compiled, Date, Diagnostic, Loader, Model, Theme, compile_with as core_compile};
+use mermarch_core::{CompileOptions, Compiled, Date, Diagnostic, Loader, Model, Theme, compile_with, parts};
 use mermarch_render::{Icons, Picture};
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -167,7 +167,12 @@ impl Project {
     /// Compiles a stretch of the file, padded so line numbers still match.
     /// A block can name its own view.
     pub fn compile_part(&self, source: &str, view: Option<&str>) -> Compiled {
-        compile_with(&self.name, source, &self.files, &self.ask, view)
+        compile_with(&self.name, source, &self.files, &options(&self.ask, view))
+    }
+
+    /// What's wrong in the named views, and in environments that aren't in use.
+    pub fn others(&self, c: &Compiled) -> Vec<Diagnostic> {
+        parts(&self.name, &self.source, &self.files, &options(&self.ask, None), c, &|m| look(self, m))
     }
 
     /// What's wrong with this file when it's read as a theme.
@@ -214,10 +219,10 @@ impl Project {
 }
 
 /// The one place that hands the command line's choices to the language.
-fn compile_with(name: &str, source: &str, files: &Files, ask: &Ask, view: Option<&str>) -> Compiled {
+fn options(ask: &Ask, view: Option<&str>) -> CompileOptions {
     let view = view.or(ask.view.as_deref()).map(String::from);
     let today = ask.today.as_deref().map_or_else(today, Date::read);
-    core_compile(name, source, files, &CompileOptions { env: ask.env.clone(), view, strict: ask.strict, today })
+    CompileOptions { env: ask.env.clone(), view, strict: ask.strict, today }
 }
 
 /// The library never reads the clock, so this does. The day is the one in UTC.
