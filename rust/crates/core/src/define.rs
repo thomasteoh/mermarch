@@ -191,7 +191,7 @@ impl Eval<'_> {
     }
 
     /// A column with what its type says filled in. The column's own words win.
-    pub fn typed(&self, c: &syntax::Column, at: &Span) -> Result<syntax::Column> {
+    pub fn typed(&self, c: &syntax::Column, at: &Span, env: &Env) -> Result<syntax::Column> {
         let (mut c, mut seen) = (c.clone(), vec![]);
         while c.inside.is_empty()
             && let Some((t, _)) = self.types.get(&c.word)
@@ -203,10 +203,49 @@ impl Eval<'_> {
             (c.kind, c.inside) = (t.kind.clone(), t.inside.clone());
             c.entity = c.entity.or_else(|| t.entity.clone());
             let own: Vec<&str> = c.body.iter().filter_map(|s| if let Node::Set { name, .. } = &s.node { Some(name.as_str()) } else { None }).collect();
-            let more: Vec<Stmt> = t.body.iter().filter(|s| !matches!(&s.node, Node::Set { name, .. } if own.contains(&name.as_str()))).cloned().collect();
+            let mut more: Vec<Stmt> = Vec::new();
+            for s in &t.body {
+                match &s.node {
+                    // Classes add up, unless the column says one stops here.
+                    Node::Set { name, args, body: None } if name == "class" || name == "masks" => {
+                        let mut said = Vec::new();
+                        for s in &c.body {
+                            if let Node::Set { name, args, .. } = &s.node
+                                && (name == "class" || name == "masks")
+                            {
+                                said.extend(args.iter().filter_map(|a| flat(a, self.cx(env)).ok()));
+                            }
+                        }
+                        let args: Vec<Expr> = args.iter().filter(|a| flat(a, self.cx(env)).map_or(true, |v| !said.contains(&v))).cloned().collect();
+                        if !args.is_empty() {
+                            more.push(Stmt { at: s.at.clone(), node: Node::Set { name: name.clone(), args, body: None } });
+                        }
+                    }
+                    Node::Set { name, .. } if own.contains(&name.as_str()) => {}
+                    _ => more.push(s.clone()),
+                }
+            }
             c.body.extend(more);
         }
         Ok(c)
+    }
+
+    /// Reads a type as if a column used it, so a mistake shows even when no
+    /// column does.
+    fn check_type(&mut self, c: &Column, at: &Span, env: &Env) -> Result<()> {
+        if let Some((s, _)) = c.body.iter().find_map(|s| if let Node::Set { name, .. } = &s.node { (name == "key").then_some((s, name)) } else { None }) {
+            return fail("E214", &s.at, "a type can't be a key, so write `key` on the column");
+        }
+        let c = self.typed(c, at, env)?;
+        let name = flat(&c.name, self.cx(env))?;
+        let f = self.column(&c, name, &c.body, env, at)?;
+        self.spare.push(f);
+        Ok(())
+    }
+
+    /// Takes back where a column comes from, when an environment says anew.
+    pub fn unhold(&mut self, i: Id, k: usize) {
+        self.held.retain(|h| h.scope != i || !matches!(h.what, What::From { field, .. } if field == k));
     }
 
     fn module(&mut self, name: &str, body: &Body, at: &Span, dir: &str) -> Result<()> {
@@ -717,7 +756,8 @@ impl Eval<'_> {
             Node::Kind { .. } | Node::Type(_) | Node::Block { head: Head::Module, .. } if !self.defined.contains(at) => {
                 return fail("E213", at, format!("`{word}` belongs at the top level, outside loops and tests"));
             }
-            Node::Kind { .. } | Node::Type(_) => {}
+            Node::Kind { .. } => {}
+            Node::Type(c) => return self.check_type(c, at, env),
             Node::Block { head, name, label, body } => return self.block(*head, name, label.as_ref(), body, at, env, dir),
             Node::Extend { target, body } => self.extends.push(Extending { target: target.clone(), body: body.clone(), env: env.clone(), dir: dir.into(), over: self.within }),
             Node::Without { refs } if self.within => self.without.extend(refs.iter().map(|r| (r.clone(), env.clone()))),
@@ -844,6 +884,26 @@ impl Eval<'_> {
         Ok(Target { element, column: None, path: self.m[element].path.clone() })
     }
 
+    /// A column further out that a name would mean, if the dataset that says it
+    /// weren't in the way. A name that starts at the top can't be hidden.
+    fn outside(&self, r: &Ref, scope: Id, env: &Env) -> Result<Option<String>> {
+        let (names, _) = self.follow(r, scope, env)?;
+        let mut path = self.m[scope].parent;
+        while let Some(s) = path {
+            let mut at = Some(s);
+            for n in &names[..names.len() - 1] {
+                at = at.and_then(|i| self.m[i].children.iter().copied().find(|&c| self.m[c].name == *n));
+            }
+            if let (Some(i), Some(last)) = (at.filter(|&i| i != scope && i != s), names.last())
+                && let Some(f) = self.m[i].field(last)
+            {
+                return Ok(Some(format!("{}.{}", self.m[i].path, path_part(&f.name))));
+            }
+            path = self.m[s].parent;
+        }
+        Ok(None)
+    }
+
     /// Column mappings and decisions, which patterns read.
     pub fn early(&mut self) {
         let (now, later) = std::mem::take(&mut self.held).into_iter().partition(|h| matches!(h.what, What::From { .. } | What::Addresses { .. }));
@@ -878,7 +938,29 @@ impl Eval<'_> {
                 for e in &of {
                     let Some(r) = as_ref(e) else { return fail("E214", &e.at, "`from` takes the names of columns, such as `from erp.invoices.id`") };
                     match self.target(&r, scope, &env) {
-                        Ok(t) if !self.is_gone(t.element) => self.m[scope].fields[field].from.push(t),
+                        Ok(t) if !self.is_gone(t.element) => {
+                            if t.element == scope
+                                && let Some(other) = self.outside(&r, scope, &env)?
+                            {
+                                let name = crate::expr::column_path(&self.m, scope, field);
+                                if name == t.path {
+                                    let say = format!("`{name}` can't come from itself. The dataset it's in hides `{other}`, so give one of the two datasets another name");
+                                    self.note(fail("E220", &r.at, say));
+                                    continue;
+                                }
+                                let say = format!(
+                                    "`{name}` comes from `{}` here, and not from `{other}`, because the nearest name wins. Rename one dataset, or write `{}`",
+                                    t.path, t.path
+                                );
+                                self.bad.push(Diagnostic::warning("W709", &r.at, say));
+                            }
+                            let from = &mut self.m[scope].fields[field].from;
+                            if from.contains(&t) {
+                                self.note(fail("E221", &r.at, format!("`{}` is listed twice in `from`", t.path)));
+                                continue;
+                            }
+                            from.push(t);
+                        }
                         Ok(t) => {
                             if !self.is_gone(scope) {
                                 let name = crate::expr::column_path(&self.m, scope, field);
@@ -888,9 +970,17 @@ impl Eval<'_> {
                         }
                         Err(e) => {
                             let lost = crate::expr::written(&r, self.cx(&env))?;
+                            let lost_name = lost.clone();
                             self.m[scope].fields[field].lost.push(lost);
                             let name = crate::expr::column_path(&self.m, scope, field);
-                            self.note(Err(crate::checks::missing(*e, &name).into()));
+                            let mut e = crate::checks::missing(*e, &name);
+                            if e.code == "E217"
+                                && let Some(f) = self.m[scope].field(&lost_name)
+                            {
+                                let own = format!("{}.{}", self.m[scope].path, path_part(&f.name));
+                                e = Diagnostic::error("E217", &r.at, format!("`{}` is a column of the same dataset, so write `from {own}`", f.name));
+                            }
+                            self.note(Err(e.into()));
                         }
                     }
                 }

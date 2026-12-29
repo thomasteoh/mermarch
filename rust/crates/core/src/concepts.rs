@@ -6,6 +6,9 @@ use crate::kinds::*;
 use crate::model::*;
 use std::collections::{BTreeMap, BTreeSet};
 
+/// Names too common to say which entity a table is about.
+const BARE: [&str; 6] = ["id", "key", "code", "name", "uuid", "guid"];
+
 fn low(s: &str) -> String {
     s.to_ascii_lowercase()
 }
@@ -22,7 +25,7 @@ impl<'a> Held<'a> {
     pub fn new(m: &'a Model) -> Self {
         let mut keys: BTreeMap<String, Vec<usize>> = BTreeMap::new();
         // One that was handed its key says nothing new about a table.
-        for (i, n) in m.entities.iter().enumerate().filter(|(_, n)| n.own_key) {
+        for (i, n) in m.entities.iter().enumerate().filter(|(_, n)| n.own_key && !n.vague) {
             keys.entry(n.key.first().map_or(String::new(), |k| low(k))).or_default().push(i);
         }
         Self { m, names: m.entities.iter().enumerate().map(|(i, n)| (n.name.as_str(), i)).collect(), keys }
@@ -54,13 +57,44 @@ impl<'a> Held<'a> {
     }
 }
 
+/// Finds entities whose key could be about anything, such as `id`. It says
+/// something only when one entity has it and one table does.
+pub(crate) fn mark_vague(m: &mut Model) {
+    let mut keys: BTreeMap<Vec<String>, Vec<usize>> = BTreeMap::new();
+    for (i, n) in m.entities.iter().enumerate().filter(|(_, n)| n.own_key) {
+        let key: Vec<String> = n.key.iter().map(|k| low(k)).collect();
+        if key.iter().all(|k| BARE.contains(&k.as_str())) {
+            keys.entry(key).or_default().push(i);
+        }
+    }
+    if keys.is_empty() {
+        return;
+    }
+    let tables: Vec<Id> = m.walk(ROOT).into_iter().filter(|&i| !m[i].fields.is_empty()).collect();
+    for (key, all) in keys {
+        let whole = |i: &&Id| key.iter().all(|k| m[**i].field(k).is_some_and(|f| f.entity.is_empty()));
+        let has = tables.iter().filter(whole).take(2).count();
+        let vague = has > 1 || (has == 1 && all.len() > 1);
+        all.into_iter().for_each(|i| m.entities[i].vague = vague);
+    }
+}
+
+/// The columns of a table that stand for an entity: those that point to it, or
+/// else its whole key. In lower case.
+pub(crate) fn stands_for(m: &Model, e: &Element, entity: &str) -> Vec<String> {
+    let Some(n) = m.entity(entity) else { return vec![] };
+    let own: Vec<_> = e.fields.iter().filter(|f| f.entity == n.name).map(|f| low(&f.name)).collect();
+    let whole = !n.key.is_empty() && n.key.iter().all(|k| e.field(k).is_some_and(|f| f.entity.is_empty()));
+    if own.is_empty() && whole { n.key.iter().map(|k| low(k)).collect() } else { own }
+}
+
 /// What makes a row unique: the grain, where an entity stands for the columns
 /// that point to it, or else the key columns. In lower case.
 pub fn unique(m: &Model, e: &Element) -> BTreeSet<String> {
     let mut key = BTreeSet::new();
     for g in &e.grain {
-        let own: Vec<_> = e.fields.iter().filter(|f| f.entity == *g).map(|f| low(&f.name)).collect();
-        if e.field(g).is_some() || m.entity(g).is_none() || own.is_empty() {
+        let own = stands_for(m, e, g);
+        if e.field(g).is_some() || own.is_empty() {
             key.insert(low(g));
         } else {
             key.extend(own);
@@ -133,7 +167,8 @@ pub(crate) fn review(m: &Model) -> Vec<Diagnostic> {
     let mut pairs: BTreeMap<(usize, usize), Vec<&Relationship>> = BTreeMap::new();
     for r in &m.relationships {
         if r.verb.is_empty() {
-            let say = format!("nothing says how `{}` and `{}` relate. Put a verb in the arrow, such as `{} -[places]-> {}`", r.from, r.to, r.from, r.to);
+            let many = r.ratio.map_or(String::new(), |x| format!(" \"{}\"", x.word()));
+            let say = format!("nothing says how `{}` and `{}` relate. Put a verb in the arrow, such as `{} -[places{many}]-> {}`", r.from, r.to, r.from, r.to);
             out.push(Diagnostic::warning("W305", &r.at, say));
         }
         if let (Some(&a), Some(&b)) = (at.get(r.from.as_str()), at.get(r.to.as_str())) {
@@ -174,7 +209,8 @@ pub(crate) fn review(m: &Model) -> Vec<Diagnostic> {
             }
         }
     }
-    if !has.contains(&true) {
+    let any = has.contains(&true);
+    if !any && m.entities.iter().all(|n| !n.vague) {
         return out;
     }
     // A kind of customer is held wherever customers are, and the other way
@@ -194,7 +230,11 @@ pub(crate) fn review(m: &Model) -> Vec<Diagnostic> {
         }
     }
     for (i, n) in m.entities.iter().enumerate() {
-        if !below[i] && !above[i] {
+        if !below[i] && !above[i] && n.vague {
+            let key = n.key.join("`, `");
+            let say = format!("`{key}` is too common a name to say which table holds `{}`. Point a column at it, as in `{}: string -> {}`", n.name, n.key[0], n.name);
+            out.push(Diagnostic::warning("W306", &n.at, say));
+        } else if any && !below[i] && !above[i] {
             let say = format!("no table holds `{}`. Point a column at it, as in `{}: string -> {}`", n.name, n.key.first().map_or("its_id", |k| k), n.name);
             out.push(Diagnostic::warning("W306", &n.at, say));
         }

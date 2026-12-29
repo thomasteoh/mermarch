@@ -620,3 +620,15 @@ fn the_readme_is_right() {
     let r = pipe(&d.0, &["render", "-", "--format", "svg"], source);
     assert!(r.code == 0 && r.out == read("samples/readme.svg"), "draw samples/readme.svg again. {}", r.err);
 }
+
+#[test]
+fn columns_that_might_be_touched_are_listed() {
+    let d = Dir::new("perhaps");
+    d.put("m.mermarch", "a = dataset { x: int }\nb = dataset { x: int { from a.x }; loose: int }\na -[data]-> b\n");
+    for ask in [&["trace", "m.mermarch", "a.x", "down"][..], &["impact", "m.mermarch", "a.x"]] {
+        let r = run(&d.0, ask);
+        assert!(r.out.contains("b (x), perhaps loose  dataset"), "{}", r.out);
+        let r = run(&d.0, &[ask, &["--json"]].concat());
+        assert!(r.out.contains("\"maybe\":[\"loose\"]"), "{}", r.out);
+    }
+}

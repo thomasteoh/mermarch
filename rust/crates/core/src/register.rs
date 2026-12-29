@@ -266,21 +266,32 @@ fn columns(m: &Model) -> String {
     head.extend(["Comes from", "How"].into_iter().filter(|_| mapped));
     head.extend(classed.then_some("Classes"));
     let mut t = Table::new(&head);
+    let mut labels: BTreeMap<&str, usize> = BTreeMap::new();
+    m.walk(ROOT).into_iter().filter(|&i| !m[i].fields.is_empty()).for_each(|i| *labels.entry(&m[i].label.plain).or_default() += 1);
     for i in m.walk(ROOT) {
         for f in &m[i].fields {
             let mut means = Vec::new();
+            if f.key {
+                means.push("Key".to_string());
+            }
             if let Some(e) = entities.get(f.entity.as_str()) {
                 means.push(format!("Identifies {e}"));
-            } else if let Some(t) = terms.get(f.term.as_str()) {
+            }
+            if let Some(t) = terms.get(f.term.as_str()) {
                 means.push(t.to_string());
             }
             if !f.values.is_empty() {
                 means.push(format!("One of {}", f.values.join(", ")));
             }
-            if !f.null.is_empty() {
+            if f.null.eq_ignore_ascii_case("yes") {
+                means.push("Can be empty".into());
+            } else if !f.null.is_empty() {
                 means.push(format!("Empty means {}", f.null));
             }
-            let mut row = vec![cell(&m[i].label), code(&f.name), code(&f.kind), cell(&f.unit), cell(&means.join(". "))];
+            means.extend([(f.balance, "A balance"), (f.watermark, "Says which rows are new")].into_iter().filter(|x| x.0).map(|x| x.1.to_string()));
+            // Two datasets can have one label, so their ids tell them apart.
+            let set = if labels[&*m[i].label.plain] > 1 { format!("{} ({})", cell(&m[i].label), code(&m[i].path)) } else { cell(&m[i].label) };
+            let mut row = vec![set, code(&f.name), code(&f.kind), cell(&f.unit), cell(&means.join(". "))];
             if mapped {
                 let from: Vec<String> = f.from.iter().map(|t| code(&t.path)).collect();
                 let how = (!f.how.is_empty()).then(|| f.how.clone()).into_iter().chain((!f.masks.is_empty()).then(|| format!("masks {}", f.masks.join(", "))));

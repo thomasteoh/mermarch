@@ -133,7 +133,7 @@ fn a_class_on_an_element_covers_what_is_in_it() {
         "{PII}s = source {{ class pii; d = dataset {{ x: int; y: int {{ masks pii }} }}; n = person }}\nout = dataset {{ a: int {{ from s.d.x }}; b: int {{ from s.d.y }} }}\n\
         t = dataset {{ class pay; card: int {{ class pay }}; other: int }}"
     ));
-    assert_eq!(marks(&m), ["s.d pii", "s.d.x pii", "out pii", "out.a pii"]);
+    assert_eq!(marks(&m), ["s.d pii", "s.d.x pii", "out pii", "out.a pii", "t.other pay"]);
     assert_eq!((reason(&m, "s.d"), reason(&m, "out.a")), ("everything in `s` has it".into(), "from `s.d.x`".into()));
 }
 
@@ -411,6 +411,8 @@ fn every_walk_tells_the_same_story() {
                     1 => format!(" {{ from {} }}", names[roll(9)]),
                     _ => String::new(),
                 };
+                // A column can't come from only itself.
+                let from = if from.contains(&format!("{}.c{c} ", names[i])) { String::new() } else { from };
                 let from = if i == 0 && c == 0 { " { class pii }" } else { &from };
                 *b += &format!("c{c}: int{from}\n");
             }
