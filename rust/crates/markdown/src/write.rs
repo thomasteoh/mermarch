@@ -49,7 +49,10 @@ pub fn sources(list: &[Cited]) -> String {
     for (i, r) in list.iter().enumerate() {
         out += if i == 0 { "\n\n" } else { "  \n" };
         out += &format!("<sup>{}</sup> ", r.mark);
-        out += &match (r.text, r.url) {
+        // HTML in a reference stays words. Addresses in `< >` are links.
+        let parts: Vec<&str> = r.text.split('<').collect();
+        let text = parts[1..].iter().fold(parts[0].to_string(), |s, p| s + if p.starts_with("http") { "<" } else { "\\<" } + p);
+        out += &match (text.as_str(), r.url) {
             ("", u) => format!("<{u}>"),
             (t, "") => t.to_string(),
             (t, u) => format!("[{t}]({u})"),

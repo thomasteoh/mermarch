@@ -108,3 +108,11 @@ fn a_narrow_container_fits_its_own_title() {
     assert!(edge.w > gw.w + 40.0, "{edge:?} {gw:?}");
     assert!(edge.y + edge.h - gw.y - gw.h < 40.0, "{edge:?} {gw:?}");
 }
+
+#[test]
+fn nesting_does_not_double_the_time() {
+    let src = format!("{}y = app{}\n", "x = group { ".repeat(60), " }".repeat(60));
+    let from = std::time::Instant::now();
+    let s = lay(&src);
+    assert!(s.boxes.len() == 61 && from.elapsed().as_secs() < 20, "{} in {:?}", s.boxes.len(), from.elapsed());
+}

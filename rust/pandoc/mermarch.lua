@@ -28,6 +28,33 @@ local function pick()
   return "png"
 end
 
+-- Markdown that came from a drawing. It never holds raw TeX or HTML, as
+-- pandoc may have been told to refuse both.
+local function plain(text)
+  return pandoc.read(text, "markdown-raw_tex-raw_html-raw_attribute").blocks
+end
+
+-- A caption is the document's own, so it can hold what the document can.
+local function words(text)
+  local from = "markdown"
+  local on = PANDOC_READER_OPTIONS and PANDOC_READER_OPTIONS.extensions
+  if on then
+    for _, name in ipairs({ "raw_tex", "raw_html", "raw_attribute" }) do
+      if not pandoc.List.includes(on, name) then from = from .. "-" .. name end
+    end
+  end
+  local first = pandoc.read(text, from).blocks[1]
+  return first and first.content or pandoc.Inlines({})
+end
+
+-- A document can only use drawings from its own folder and those in it.
+local function inside(dir)
+  if dir:match("^[/\\]") or dir:match("^%a:") or ("/" .. dir:gsub("\\", "/") .. "/"):find("/../", 1, true) then
+    error("mermarch: `dir` has to be a folder below this one, not `" .. dir .. "`", 0)
+  end
+  return dir
+end
+
 local mime = { pdf = "application/pdf", svg = "image/svg+xml", png = "image/png" }
 
 -- References become text of the document, so their links work and citations go
@@ -40,13 +67,13 @@ local function sources(block, args)
     if i > 1 then out[#out + 1] = pandoc.Str(";"); out[#out + 1] = pandoc.Space() end
     out[#out + 1] = pandoc.Superscript({ pandoc.Str(r.mark) })
     out[#out + 1] = pandoc.Space()
-    local words = r.text ~= "" and pandoc.read(r.text, "markdown").blocks[1].content or pandoc.Inlines({ pandoc.Str(r.url or "") })
+    local label = r.text ~= "" and plain(r.text)[1].content or pandoc.Inlines({ pandoc.Str(r.url or "") })
     local busy = false
-    words:walk({ Cite = function() busy = true end, Link = function() busy = true end })
+    label:walk({ Cite = function() busy = true end, Link = function() busy = true end })
     if r.url and not busy then
-      out[#out + 1] = pandoc.Link(words, r.url)
+      out[#out + 1] = pandoc.Link(label, r.url)
     else
-      for _, w in ipairs(words) do out[#out + 1] = w end
+      for _, w in ipairs(label) do out[#out + 1] = w end
       if r.url then out[#out + 1] = pandoc.Space(); out[#out + 1] = pandoc.Link({ pandoc.Str("(link)") }, r.url) end
     end
   end
@@ -62,17 +89,17 @@ local function draw(block)
   end
   if block.attributes.table then
     local name = block.identifier ~= "" and ("block #" .. block.identifier) or "mermarch block"
-    local rows = run({ "table", block.attributes.table, "-", "--dir", block.attributes.dir or source_dir, "--name", name }, block.text)
-    local blocks = pandoc.read(rows, "markdown").blocks
+    local rows = run({ "table", block.attributes.table, "-", "--dir", block.attributes.dir and inside(block.attributes.dir) or source_dir, "--name", name }, block.text)
+    local blocks = plain(rows)
     if block.attributes.caption and blocks[1] and blocks[1].t == "Table" then
-      blocks[1].caption.long = { pandoc.Plain(pandoc.read(block.attributes.caption, "markdown").blocks[1].content) }
+      blocks[1].caption.long = { pandoc.Plain(words(block.attributes.caption)) }
       blocks[1].identifier = block.identifier
     end
     return blocks
   end
   local wants = block.attributes.interactive
   local live = format == "svg" and (wants == "true" or (always and wants ~= "false"))
-  local args = { "render", "-", "--format", live and "html" or format, "--dir", block.attributes.dir or source_dir,
+  local args = { "render", "-", "--format", live and "html" or format, "--dir", block.attributes.dir and inside(block.attributes.dir) or source_dir,
     "--name", block.identifier ~= "" and ("block #" .. block.identifier) or "mermarch block" }
   if block.attributes.view then
     table.insert(args, "--view")
@@ -85,7 +112,7 @@ local function draw(block)
   if not live then args[#args] = nil; cited = sources(block, args) end
   if format == "mermaid" then
     local out = { pandoc.CodeBlock(result, pandoc.Attr("", { "mermaid" })) }
-    if caption then out[2] = pandoc.Para({ pandoc.Emph(pandoc.read(caption, "markdown").blocks[1].content) }) end
+    if caption then out[2] = pandoc.Para({ pandoc.Emph(words(caption)) }) end
     if #cited > 0 then out[#out + 1] = pandoc.Para(cited) end
     return out
   end
@@ -95,7 +122,7 @@ local function draw(block)
     local frame = pandoc.RawBlock("html", '<iframe title="' .. safe(caption or "Interactive diagram") ..
       '" style="width:100%;height:' .. height .. 'px;border:1px solid #c5ced6;border-radius:8px" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" srcdoc="' .. safe(result) .. '"></iframe>')
     if not caption then return frame end
-    return pandoc.Figure({ frame }, { pandoc.Plain(pandoc.read(caption, "markdown").blocks[1].content) }, pandoc.Attr(block.identifier))
+    return pandoc.Figure({ frame }, { pandoc.Plain(words(caption)) }, pandoc.Attr(block.identifier))
   end
   local name = pandoc.sha1(result) .. "." .. format
   pandoc.mediabag.insert(name, mime[format], result)
@@ -107,10 +134,10 @@ local function draw(block)
     -- Leaves room for the caption. Pandoc keeps the picture's shape.
     attr.height = FORMAT:match("beamer") and "65%" or "85%"
   end
-  local words = caption and pandoc.read(caption, "markdown").blocks[1].content or {}
-  local image = pandoc.Image(words, name, "", pandoc.Attr("", {}, attr))
+  local said = caption and words(caption) or {}
+  local image = pandoc.Image(said, name, "", pandoc.Attr("", {}, attr))
   if caption then
-    local full = words:clone()
+    local full = said:clone()
     if #cited > 0 then
       if not caption:match("[%.%?!]$") then full:insert(pandoc.Str(".")) end
       full:insert(pandoc.Space())

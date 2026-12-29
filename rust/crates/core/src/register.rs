@@ -21,7 +21,7 @@ fn cell(s: &str) -> String {
     }
     let mut out = String::new();
     for c in words.chars() {
-        if "|<*_`[$@".contains(c) {
+        if "\\|<*_`[$@".contains(c) {
             out.push('\\');
         }
         out.push(c);

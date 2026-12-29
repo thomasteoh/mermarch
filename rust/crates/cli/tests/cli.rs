@@ -230,6 +230,58 @@ fn markdown() {
     assert!(d.get("out.md").contains("<iframe src=\"pics/fig-one.html\" title=\"The [first].\""), "{}", d.get("out.md"));
 }
 
+/// Nobody names the pictures a document makes, so a link that came with the
+/// document can't send one somewhere else.
+#[cfg(unix)]
+#[test]
+fn markdown_writes_nothing_through_a_link() {
+    use std::os::unix::fs::symlink;
+    let d = Dir::new("md-link");
+    d.put("doc/in.md", DOC);
+    d.put("doc/diagrams/x", "");
+    d.put("mine", "keep");
+    symlink(d.0.join("mine"), d.0.join("doc/diagrams/fig-one.svg")).unwrap();
+    let r = run(&d.0, &["md", "doc/in.md", "-o", "doc/out.md"]);
+    assert!(r.code == 0 && d.get("mine") == "keep" && d.get("doc/diagrams/fig-one.svg").starts_with("<svg"), "{}", r.err);
+    std::fs::remove_dir_all(d.0.join("doc/diagrams")).unwrap();
+    std::fs::create_dir(d.0.join("other")).unwrap();
+    symlink(d.0.join("other"), d.0.join("doc/diagrams")).unwrap();
+    let r = run(&d.0, &["md", "doc/in.md", "-o", "doc/out.md"]);
+    assert!(r.code == 2 && r.err.contains("--assets") && !d.0.join("other/fig-one.svg").exists(), "{}", r.err);
+    assert_eq!(run(&d.0, &["md", "doc/in.md", "-o", "doc/out.md", "--assets", "doc/diagrams"]).code, 0);
+}
+
+/// A few hundred bytes can ask for more memory than there is.
+#[test]
+fn pictures_that_cost_too_much_are_refused() {
+    let d = Dir::new("costly");
+    let svg = |inside: &str| format!(r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">{inside}</svg>"#);
+    let many = "<g opacity=\".5\"><path d=\"M0 0h10v10z\"/><path d=\"M0 0h9v9z\"/></g>".repeat(9000);
+    for (name, inside) in [
+        (
+            "pattern",
+            r##"<pattern id="p" width="1000000" height="1000000" patternUnits="userSpaceOnUse"><path d="M0 0h9v9z"/></pattern><path d="M0 0h10v10z" fill="url(#p)"/>"##.to_string(),
+        ),
+        ("path", format!(r#"<path d="M0 0{}"/>"#, "l9 9l-8 -9".repeat(40_000))),
+        ("layers", many),
+    ] {
+        d.put("p.svg", &svg(&inside));
+        d.put("a.mermarch", "a = app { picture \"./p.svg\"; alt \"P\" }\n");
+        let from = std::time::Instant::now();
+        let r = run(&d.0, &["render", "a.mermarch", "-o", "a.png"]);
+        assert!(r.err.contains("too complicated") && from.elapsed().as_secs() < 30, "{name}: {} {:?}", r.err, from.elapsed());
+    }
+}
+
+#[test]
+fn a_page_has_room_for_so_many_views() {
+    let d = Dir::new("many-views");
+    let views: String = (0..300).map(|i| format!("view v{i} {{ depth 1 }}\n")).collect();
+    d.put("a.mermarch", &format!("for i in range(1, 900) {{ g[i] = app }}\n{views}"));
+    let r = run(&d.0, &["render", "a.mermarch", "-o", "a.html", "--view", "v299"]);
+    assert!(r.code == 0 && r.err.contains("leaves out") && d.get("a.html").contains("v299"), "{}", r.err);
+}
+
 #[test]
 fn markdown_follows_its_metadata() {
     let d = Dir::new("meta");

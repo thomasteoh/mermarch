@@ -86,6 +86,8 @@ struct Engine<'a> {
     /// of placing cards.
     runs: usize,
     plain: BTreeSet<usize>,
+    /// How wide each place is before it's stretched to fill a row.
+    natural: Vec<Option<f64>>,
 }
 
 pub fn arrange(m: &Model, measure: Measure, small: bool) -> Result<Scene, Failed> {
@@ -293,6 +295,7 @@ impl<'a> Engine<'a> {
             warnings: vec![],
             runs: 0,
             plain: BTreeSet::new(),
+            natural: vec![None; tree.len()],
             tree,
         };
         g.tops = g.ends.iter().map(|&(a, b)| g.lca(a, b)).collect();
@@ -554,8 +557,15 @@ impl<'a> Engine<'a> {
         let mut widths = vec![0.0f64; cols];
         for (i, &c) in kids.iter().enumerate() {
             // A throwaway pass finds natural widths before rows are stretched.
-            self.size(c, 0.0, &mut Vec::new())?;
-            widths[i % cols] = widths[i % cols].max(self.rect[c].w);
+            // Without keeping them, each level of nesting would double the time.
+            let w = match self.natural[c] {
+                Some(w) => w,
+                None => {
+                    self.size(c, 0.0, &mut Vec::new())?;
+                    *self.natural[c].insert(self.rect[c].w)
+                }
+            };
+            widths[i % cols] = widths[i % cols].max(w);
         }
         let mut total = 2.0 * side + gap * (cols - 1) as f64 + widths.iter().sum::<f64>();
         let spare = want.max(self.header_width(n)) - total;

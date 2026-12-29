@@ -32,7 +32,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: ci/tools.sh "$RUNNER_TEMP/bin" actionlint cargo-deny
       - run: '"$RUNNER_TEMP/bin/actionlint"'
-      - run: shellcheck ci/*.sh site/*.sh rust/bench/*.sh rust/crates/wasm/*.sh
+      - run: shellcheck ci/*.sh site/*.sh rust/bench/*.sh rust/crates/wasm/*.sh rust/pandoc/*.sh
       - run: ci/version.sh
       - run: rustup toolchain install # the version in rust-toolchain.toml
         working-directory: rust
@@ -100,6 +100,8 @@ jobs:
         working-directory: rust
       - name: Website
         run: ci/try.sh site/build.sh "$RUNNER_TEMP/THIRD-PARTY.html"
+      - name: The pandoc filter keeps to its folder
+        run: rust/pandoc/test.sh rust/target/debug/mermarch
       - name: The portable page works offline
         run: |
           cp site/out/mermarch-portable.html "$RUNNER_TEMP/mermarch-$(ci/version.sh)-portable.html"

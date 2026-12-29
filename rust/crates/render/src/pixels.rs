@@ -59,9 +59,54 @@ pub fn png(svg: &str, zoom: f32, scale: f32) -> Result<Vec<u8>, String> {
     if size.width() as u64 * size.height() as u64 > 200_000_000 {
         return Err(format!("{} by {} pixels is too large for a PNG, use SVG or PDF", size.width(), size.height()));
     }
+    if work(t.root(), zoom as f64) > MOST_WORK {
+        return Err("a picture in it is too complicated for a PNG, use SVG or PDF".into());
+    }
     let mut p = tiny_skia::Pixmap::new(size.width(), size.height()).ok_or("the drawing is too large")?;
     resvg::render(&t, tiny_skia::Transform::from_scale(zoom, zoom), &mut p.as_mut());
     encode(&p, 96.0 * zoom / scale).map_err(|e| e.to_string())
+}
+
+/// A few seconds of drawing.
+const MOST_WORK: f64 = 1e9;
+
+/// Roughly how many pixels it takes to draw this. A picture of a few hundred
+/// bytes can ask for a pattern larger than memory, or for thousands of layers.
+fn work(g: &usvg::Group, zoom: f64) -> f64 {
+    let area = |w: f32, h: f32| (w as f64 * zoom) * (h as f64 * zoom);
+    let mut sum = 0.0;
+    if g.should_isolate() {
+        let b = g.abs_layer_bounding_box();
+        // A layer is never larger than the page.
+        sum += area(b.width(), b.height()).min(2e8);
+    }
+    for part in [g.mask().map(|m| m.root()), g.clip_path().map(|c| c.root())].into_iter().flatten() {
+        sum += work(part, zoom);
+    }
+    for n in g.children() {
+        sum += match n {
+            usvg::Node::Group(g) => work(g, zoom),
+            usvg::Node::Image(i) => match i.kind() {
+                usvg::ImageKind::SVG(t) => work(t.root(), zoom * (i.abs_bounding_box().width() / t.size().width()) as f64),
+                // It's unpacked again everywhere it's used.
+                _ => i.size().width() as f64 * i.size().height() as f64,
+            },
+            usvg::Node::Path(p) => {
+                let paints = p.fill().map(|f| f.paint()).into_iter().chain(p.stroke().map(|s| s.paint()));
+                let patterns = paints.map(|paint| match paint {
+                    usvg::Paint::Pattern(x) => {
+                        let (w, h) = p.abs_transform().pre_concat(x.transform()).get_scale();
+                        area(x.rect().width() * w, x.rect().height() * h) + work(x.root(), zoom)
+                    }
+                    _ => 0.0,
+                });
+                // Sides that cross each other are sorted again on every row.
+                patterns.sum::<f64>() + (p.data().points().len() as f64).powi(2) / 4.0
+            }
+            usvg::Node::Text(_) => 0.0,
+        };
+    }
+    sum
 }
 
 pub fn pdf(svg: &str, scale: f32) -> Result<Vec<u8>, String> {

@@ -65,6 +65,8 @@ const MOST_BYTES: usize = 4 << 20;
 pub(crate) const MOST_PIXELS: usize = 16_000_000;
 /// Shapes in one SVG, counting each reuse.
 const MOST_SHAPES: u64 = 20_000;
+/// Rules in stylesheets, times what they could apply to.
+const MOST_TRIES: usize = 5_000_000;
 const DEEPEST: usize = 100;
 
 /// A picture that's safe to draw.
@@ -78,6 +80,8 @@ pub(crate) struct Held {
     pub turn: u8,
     /// Whether it's an SVG that spells words out in fonts it doesn't carry.
     pub words: bool,
+    /// How many it has, or none for an SVG.
+    pub pixels: usize,
 }
 
 /// Longer and thinner than any logo.
@@ -94,19 +98,19 @@ pub(crate) fn hold(p: &Picture) -> Result<Held, String> {
     if p.data.len() > if media == SVG_MEDIA { MOST_SVG } else { MOST_BYTES } {
         return Err(format!("it's larger than {} MB", if media == SVG_MEDIA { 1 } else { 4 }));
     }
-    let (data, ratio, turn, words) = if media == SVG_MEDIA {
+    let (data, ratio, turn, words, pixels) = if media == SVG_MEDIA {
         let text = std::str::from_utf8(&p.data).map_err(|_| "it isn't UTF-8 text")?;
         let (svg, ratio) = clean(text)?;
         let words = wordy(&svg);
-        (svg.into_bytes(), ratio, 1, words)
+        (svg.into_bytes(), ratio, 1, words, 0)
     } else {
         let r = raster::read(media, &p.data)?;
-        (r.data, if r.turn > 4 { r.high as f64 / r.wide as f64 } else { r.wide as f64 / r.high as f64 }, r.turn, false)
+        (r.data, if r.turn > 4 { r.high as f64 / r.wide as f64 } else { r.wide as f64 / r.high as f64 }, r.turn, false, r.wide * r.high)
     };
     if !(1.0 / THINNEST..=THINNEST).contains(&ratio) {
         return Err(format!("one side is more than {THINNEST} times the other"));
     }
-    Ok(Held { data: format!("data:{media};base64,{}", BASE64_STANDARD.encode(data)), ratio, turn, words })
+    Ok(Held { data: format!("data:{media};base64,{}", BASE64_STANDARD.encode(data)), ratio, turn, words, pixels })
 }
 
 /// Whether an SVG that's been cleaned holds any words.
@@ -251,7 +255,9 @@ fn clean(text: &str) -> Result<(String, f64), String> {
     }
     let ids = doc.descendants().filter_map(|n| Some((n.attribute("id")?, n))).collect();
     let mut c = Cleaner { ids, costs: BTreeMap::new() };
-    if c.cost(root, 0)? > MOST_SHAPES {
+    // Every rule in a stylesheet is tried on every shape.
+    let rules = doc.descendants().filter(|n| n.tag_name().name() == "style").flat_map(|n| n.children()).filter_map(|t| t.text()).map(|t| t.matches('{').count()).sum::<usize>();
+    if c.cost(root, 0)? > MOST_SHAPES || rules.saturating_mul(doc.descendants().count()) > MOST_TRIES {
         return Err("it's too complicated".into());
     }
     let mut out = String::with_capacity(text.len());

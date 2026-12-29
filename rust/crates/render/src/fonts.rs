@@ -1,7 +1,7 @@
 //! The bundled fonts and a theme's own. They're measured here and cut down to
 //! the characters a drawing uses.
 
-use crate::pictures::{Held, Icons, hold};
+use crate::pictures::{Held, Icons, Picture, hold};
 use crate::subset::{subset, unkerned};
 use mermarch_core::{Model, Run, Theme};
 use mermarch_layout::{Fonts, Style};
@@ -196,6 +196,8 @@ pub struct Faces {
     mono: Vec<String>,
     /// By name, or why it can't be used.
     pictures: BTreeMap<String, Result<Arc<Held>, String>>,
+    /// Every different picture that passed.
+    checked: Vec<(Picture, Arc<Held>)>,
     /// What was wrong with the theme's fonts.
     pub problems: Vec<String>,
 }
@@ -244,6 +246,7 @@ impl Faces {
             mono: family(&t.mono, MONO_NAME, "monospace", own[CODE].is_some()),
             own,
             pictures: BTreeMap::new(),
+            checked: vec![],
             problems,
         }
     }
@@ -251,7 +254,25 @@ impl Faces {
     /// Finds the pictures a model needs, so layout can ask for their shapes
     /// and nothing is read twice.
     pub fn with_pictures(mut self, m: &Model, icons: &dyn Icons) -> Self {
-        self.pictures.extend(mermarch_layout::pictures(m).into_iter().map(|n| (n.clone(), find(&n, icons))));
+        for name in mermarch_layout::pictures(m) {
+            if self.pictures.contains_key(&name) {
+                continue;
+            }
+            let got = load(&name, icons).and_then(|p| {
+                // Many names can be one picture, and checking it takes time.
+                if let Some((_, same)) = self.checked.iter().find(|c| c.0 == p) {
+                    return Ok(same.clone());
+                }
+                let used: usize = self.checked.iter().map(|c| c.1.pixels).sum();
+                if used > MOST_PIXELS_IN_ALL {
+                    return Err(format!("the picture `{name}` was left out, because the others already come to over {} million pixels", MOST_PIXELS_IN_ALL / 1_000_000));
+                }
+                let held = check(&name, &p)?;
+                self.checked.push((p, held.clone()));
+                Ok(held)
+            });
+            self.pictures.insert(name, got);
+        }
         self
     }
     pub(crate) fn picture(&self, name: &str) -> Option<&Result<Arc<Held>, String>> {
@@ -333,14 +354,24 @@ impl Fonts for Faces {
 
 /// A picture by its name, or a sentence about why there isn't one.
 pub(crate) fn find(name: &str, icons: &dyn Icons) -> Result<Arc<Held>, String> {
-    let found = icons.picture(name).ok_or_else(|| {
+    check(name, &load(name, icons)?)
+}
+
+/// Far more than a page can show.
+const MOST_PIXELS_IN_ALL: usize = 100_000_000;
+
+fn load(name: &str, icons: &dyn Icons) -> Result<Picture, String> {
+    icons.picture(name).ok_or_else(|| {
         let ending = name.rsplit_once('/').map_or(name, |n| n.1).rsplit_once('.').map(|n| n.1.to_ascii_lowercase());
         match ending {
             Some(e) if name.starts_with('.') && !["svg", "png", "jpg", "jpeg", "webp"].contains(&e.as_str()) => format!("`{name}` isn't an SVG, PNG, JPEG or WebP picture"),
             _ => format!("there's no picture `{name}`"),
         }
-    })?;
-    hold(&found).map(Arc::new).map_err(|why| format!("the picture `{name}` can't be used, because {why}"))
+    })
+}
+
+fn check(name: &str, found: &Picture) -> Result<Arc<Held>, String> {
+    hold(found).map(Arc::new).map_err(|why| format!("the picture `{name}` can't be used, because {why}"))
 }
 
 /// A family name goes into a stylesheet, so only plain names pass.

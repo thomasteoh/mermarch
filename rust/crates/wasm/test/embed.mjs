@@ -38,6 +38,7 @@ const files = {
 b = database "Beta"
 a -> b</mermarch-diagram>
     <mermarch-diagram id="bad">a = ap "A"</mermarch-diagram>
+    <mermarch-diagram id="odd">b = app "\\\\evil.example\\a.svg" # "\\\\evil.example\\b.svg" "%2e%2e/design/parts/y.svg" "..\t/design/parts/y.svg" "//evil.example/c.svg"</mermarch-diagram>
     <mermarch-diagram id="gone" src="nope.mermarch"></mermarch-diagram>
     <div style="height:4000px"></div>
     <mermarch-diagram id="far">z = app "Far"</mermarch-diagram>`,
@@ -53,13 +54,17 @@ try {
   const page = await browser.newPage({ viewport: { width: 1000, height: 2400 } });
   const bad = [];
   page.on("pageerror", (e) => bad.push(String(e)));
+  const asked = [];
+  page.on("request", (r) => asked.push(r.url()));
   await page.goto(`${home}/docs/index.html`);
   const inside = (sel) => page.waitForFunction((s) => document.querySelector(s)?.shadowRoot?.querySelector("svg, iframe, .wrong"), sel);
   const first = "mermarch-diagram";
-  for (const s of [first, "#file", "#live", "#bad", "#gone"]) await inside(s);
+  for (const s of [first, "#file", "#live", "#bad", "#odd", "#gone"]) await inside(s);
+  // A picture's name can't send a request to another site.
+  assert.deepEqual(asked.filter((u) => u.includes("//evil") || u.includes("%2e") || (!u.startsWith(home) && !u.startsWith(from) && /^http/.test(u))), []);
   const read = (sel) => page.evaluate((s) => document.querySelector(s).shadowRoot.lastElementChild.textContent, sel);
   assert.match(await read(first), /Shop <b>/);
-  assert.equal(await page.locator("mermarch-diagram").count(), 7, "the block and the Markdown fence became elements");
+  assert.equal(await page.locator("mermarch-diagram").count(), 8, "the block and the Markdown fence became elements");
   assert.match(await read("#bad"), /^Line 1: there's no kind called `ap`, did you mean `app`\?/);
   assert.match(await read("#gone"), /can't load \/docs\/nope\.mermarch, the server said 404/);
   // What the source names came from beside it, and the page's styles stayed out.

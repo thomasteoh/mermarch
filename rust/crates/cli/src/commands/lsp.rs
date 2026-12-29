@@ -3,7 +3,7 @@
 
 use super::{Command, Outcome};
 use crate::args::Options;
-use crate::files::{Unsaved, real};
+use crate::files::{Unsaved, real, text_in};
 use crate::format::format;
 use crate::names::by_name;
 use crate::outline::{Declared, Outline, Place, Sort, end, made_by, outline, shown};
@@ -157,15 +157,20 @@ impl Lsp {
         Project::open_in(&path.to_string_lossy(), &self.o, Setting { within: None, unsaved })
     }
 
-    fn text(&self, path: &Path) -> Option<String> {
+    /// What's in a file under this folder. An editor asks before anyone has
+    /// looked at the file, so an include can't reach anything else.
+    fn text(&self, folder: &Path, path: &Path) -> Option<String> {
         let path = real(path);
         let open = self.docs.values().find(|d| real(&d.path) == path).map(|d| d.text.clone());
-        open.or_else(|| std::fs::read_to_string(path).ok())
+        open.or_else(|| text_in(folder, &path))
     }
 
     /// A file and all it includes, with the names they declare and use.
     fn outline(&self, path: &Path) -> (Outline, Files) {
-        let mut files = Files { list: vec![(real(path), self.text(path).unwrap_or_default())] };
+        let top = real(path);
+        let folder = top.parent().map(PathBuf::from).unwrap_or_default();
+        let text = self.text(&folder, &top).unwrap_or_default();
+        let mut files = Files { list: vec![(top, text)] };
         // Files are read before their names, so nothing borrows from the list
         // while it grows.
         let mut at = 0;
@@ -174,7 +179,7 @@ impl Lsp {
             for path in includes(&t) {
                 let full = real(&dir.join(path));
                 if !files.list.iter().any(|f| f.0 == full)
-                    && let Some(text) = self.text(&full)
+                    && let Some(text) = self.text(&folder, &full)
                 {
                     files.list.push((full, text));
                 }
@@ -205,7 +210,7 @@ impl Lsp {
                         let file = real(Path::new(&*x.at.file));
                         let (uri, text) = texts.entry(file.clone()).or_insert_with(|| {
                             let open = self.docs.iter().find(|o| real(&o.1.path) == file).map(|o| o.0.clone());
-                            (open.unwrap_or_else(|| uri_of(&file)), self.text(&file).unwrap_or_default())
+                            (open.unwrap_or_else(|| uri_of(&file)), self.text(file.parent().unwrap_or(&file), &file).unwrap_or_default())
                         });
                         found.entry(uri.clone()).or_default().push(told(&x, text));
                     }
@@ -569,7 +574,7 @@ impl Lsp {
         let mut after: BTreeMap<PathBuf, String> = (*self.unsaved()).clone();
         let mut out = serde_json::Map::new();
         for (path, list) in &edits {
-            let text = self.text(path).unwrap_or_default();
+            let text = self.text(path.parent().unwrap_or(path), path).unwrap_or_default();
             let lines: Vec<&str> = text.lines().collect();
             let mut changes = Vec::new();
             let mut done: Vec<String> = text.split('\n').map(String::from).collect();

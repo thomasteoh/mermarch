@@ -117,6 +117,19 @@ impl Drop for Editor {
     }
 }
 
+/// The server reads what a file includes before anyone has looked at it.
+#[cfg(unix)]
+#[test]
+fn an_include_reaches_only_the_folder() {
+    let mut e = Editor::new("reach", &[("secret.mermarch", "topsecret = app \"Payroll\"\n"), ("in/part.mermarch", "shared = app\n")]);
+    std::os::unix::fs::symlink("../secret.mermarch", e.dir.join("in/link.mermarch")).unwrap();
+    for (path, want) in [("part.mermarch", true), ("/dev/zero", false), ("../secret.mermarch", false), ("link.mermarch", false)] {
+        let r = e.at("textDocument/completion", "in/a.mermarch", &format!("include \"{path}\"\na = app\na -> |"), json!({}));
+        let r = r["result"].to_string();
+        assert!(!r.contains("topsecret") && r.contains("shared") == want, "{path}: {r}");
+    }
+}
+
 /// Makes the changes an editor would.
 fn apply(text: &str, edits: &Value) -> String {
     let mut lines: Vec<Vec<u16>> = text.split('\n').map(|l| l.encode_utf16().collect()).collect();

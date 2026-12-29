@@ -14,6 +14,12 @@ Mermarch follows semantic versioning. Until 1.0, a minor version can change the 
 - `diff` reports changes to rules, waivers, controls and patterns.
 - A requirement stays open until a decision is about it. A decision about something else on the same database used to hide it.
 - An environment can replace what a decision chose, and `check` warns when an environment leaves out a column's source.
+- Files from other people are safer to open:
+  - Containers nested 20 deep or more no longer take minutes. Fonts, pictures, views and lines that would use up memory or time are left out or refused, with a message.
+  - `mermarch md` replaces a link in its pictures folder and doesn't write through it. A `diagrams` folder that's a link has to be named with `--assets`.
+  - In the pandoc filter, drawings can't add raw TeX or HTML to a document, and `dir` has to be a folder below the document's.
+  - The language server reads included files only from the drawing's folder, as the other commands do.
+  - `embed.js` asks only the page's own folder for files.
 - Access lists every way a person gets in, not only the shortest.
 
 ## 0.2.0, 2026-12-29
