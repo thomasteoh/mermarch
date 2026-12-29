@@ -62,6 +62,7 @@ struct Placing {
 
 /// An `only` or `focus`, looked up once every element is known.
 struct Picking {
+    at: Span,
     focus: bool,
     refs: Vec<Ref>,
     env: Env,
@@ -87,9 +88,16 @@ pub(crate) struct Eval<'a> {
     pub steps: Steps,
     pub hunts: usize,
     refs: Refs,
-    seats: Seats,
+    pub seats: Seats,
     /// Where `view focus` was, which needs a `focus` as well.
     pub wants: Option<Span>,
+    /// Where `focus`, `only`, `trace` and `why` were, in the file or in the
+    /// named view being read.
+    pub asked: BTreeMap<&'static str, Span>,
+    /// Set when what was asked for is something the environment leaves out.
+    pub absent: bool,
+    /// Which of the file's own `focus`, `only`, `trace` and `why` came to that.
+    pub lost: Vec<(&'static str, Box<Diagnostic>)>,
 
     /// Who gets the credit for what's made now.
     pub maker: Origin,
@@ -151,6 +159,9 @@ pub(crate) fn begin<'a>(name: &str, source: &str, loader: &'a dyn Loader, option
         refs: Refs::default(),
         seats: Seats::default(),
         wants: None,
+        asked: BTreeMap::new(),
+        absent: false,
+        lost: vec![],
         maker: Origin::Declared,
         modules: BTreeMap::new(),
         calls: VecDeque::new(),
@@ -287,15 +298,24 @@ impl Eval<'_> {
 
     /// Looks up names that can be anywhere in the finished model.
     pub fn resolve_names(&mut self) {
+        let old = self.bad.len();
         for p in std::mem::take(&mut self.picks) {
             let r = self.pick(&p);
-            self.note(r);
+            self.file_asks(if p.focus { "focus" } else { "only" }, r);
+        }
+        if self.bad.len() == old
+            && let Some(e) = self.hollow()
+        {
+            self.lost.push(("only", e));
         }
         self.late();
     }
 
     pub fn finish(mut self, name: &str) -> Compiled {
-        if let (Some(at), None) = (&self.wants, self.m.ask.focus) {
+        if self.options.view.is_none() {
+            self.bad.extend(self.lost.iter().map(|l| (*l.1).clone()));
+        }
+        if let (Some(at), None, true) = (&self.wants, self.m.ask.focus, self.lost.is_empty()) {
             self.bad.push(Diagnostic::error("E214", at, "`view focus` needs `focus` and the name of an element"));
         }
         let more = std::mem::take(&mut self.refs).settle(&mut self.m, &mut self.hunts);
@@ -314,6 +334,9 @@ impl Eval<'_> {
             let asks = self.m.views.iter_mut().map(|v| &mut v.ask).chain([&mut self.m.ask]);
             asks.for_each(|a| a.view = a.view.or(Some(View::Concepts)));
         }
+        let more = theme::idle(&self.m, name);
+        self.bad.extend(more);
+        self.empty_layouts();
         self.show_view(&at);
         if self.options.strict {
             self.strict();
@@ -417,7 +440,7 @@ impl Eval<'_> {
                     return fail("E214", &s.at, "`focus` takes the name of one element");
                 }
                 self.spend(refs.len(), &s.at);
-                self.picks.push(Picking { focus: *focus, refs: refs.clone(), env: env.clone() });
+                self.picks.push(Picking { at: s.at.clone(), focus: *focus, refs: refs.clone(), env: env.clone() });
             }
             Node::Field(f) => self.field(s, f, scope, env)?,
             Node::For { var, list, cond, body } => {
@@ -547,6 +570,12 @@ impl Eval<'_> {
         if name == "head" || name == "tail" {
             return fail("E213", at, format!("`{name}` goes in braces after a connection"));
         }
+        if name == "use" && self.within {
+            return fail("E213", at, "`use` belongs outside the environment, because one environment can't bring in another");
+        }
+        if name == "view" && body.is_some() {
+            return fail("E214", at, "a view's name is one word without quotes, such as `view overview \"The whole system\" { ... }`");
+        }
         if name == "class" && !top {
             return self.mark(at, v, body.is_some(), n);
         }
@@ -561,6 +590,7 @@ impl Eval<'_> {
             "ref" => return self.cite(at, v, body.is_some(), n),
             "style" if !top && body.is_some() => return fail("E213", at, "`style` with a block belongs at the top level"),
             "style" if !top => {
+                self.m[n].styled.extend(v.iter().map(|_| at.clone()));
                 self.m[n].style.names.extend(v);
                 return Ok(());
             }
@@ -595,12 +625,20 @@ impl Eval<'_> {
                 };
                 self.m.ask.direction = Some(one_of(name, &one, at, Direction::read(w), Direction::WORDS)?);
             }
-            "depth" => self.m.ask.depth = whole(&one, at, name)?,
+            "depth" if one == "all" => self.m.ask.depth = 0,
+            "depth" => {
+                self.m.ask.depth = whole(&one, at, name).map_err(|mut e| {
+                    e.message += ", or `all`";
+                    e
+                })?
+            }
             "labels" => self.m.ask.labels = Some(one_of(name, &one, at, Labels::read(&one), Labels::WORDS)?),
+            "show" if one == "none" && v.len() == 1 => self.m.ask.show.clear(),
+            "show" if v.iter().any(|x| x == "none") => return fail("E214", at, "`show none` lists nothing on the cards, so it goes on its own"),
             "show" => {
                 let mut list = Vec::new();
                 for x in &v {
-                    let s = one_of(name, x, at, Show::read(x), Show::WORDS)?;
+                    let s = one_of(name, x, at, Show::read(x), &[Show::WORDS, &["none"]].concat())?;
                     if !list.contains(&s) {
                         list.push(s);
                     }
@@ -617,11 +655,16 @@ impl Eval<'_> {
                 (self.wants, self.seats.view) = (None, at.clone());
             }
             "hops" => self.m.ask.hops = whole(&one, at, name)?,
-            "columns" => self.m.ask.columns = unique(name, v, at)?,
+            "columns" => {
+                // Kept either way, so a board doesn't say it has none.
+                self.m.ask.columns = v.clone();
+                self.m.ask.columns = unique(name, v, at)?;
+            }
             "bands" => (self.m.ask.bands, self.seats.bands) = (unique(name, v, at)?, at.clone()),
             "at" => drop(self.seats.at.insert(n, (unique(name, v, at)?, at.clone()))),
             // A view can show every line when its file doesn't.
             "lines" if v.len() == 1 && one == "all" => self.m.ask.lines.clear(),
+            "lines" if v.iter().any(|l| l == "all") => return fail("E214", at, "`lines all` already shows every line, so leave out the others"),
             "lines" => {
                 self.m.ask.lines = v.iter().map(|l| one_of(name, l, at, line(l), LINE_WORDS)).collect::<Result<_>>()?;
                 self.m.ask.lines.sort_unstable();
@@ -638,8 +681,12 @@ impl Eval<'_> {
             "tip" => self.m[n].tip = self.label(&args[0], env)?,
             "meta" => self.m[n].meta = one,
             "product" => self.m[n].product = one,
-            "icon" if one.starts_with("./") || one.starts_with("../") => self.m[n].icon = self.beside(dir, one, at).unwrap_or_default(),
-            "icon" => self.m[n].icon = one,
+            "icon" => {
+                let file = one.starts_with("./") || one.starts_with("../");
+                let icon = if file { self.beside(dir, one, at).unwrap_or_default() } else { one };
+                // Said on the element, so it beats a style. Its kind's doesn't.
+                (self.m[n].icon, self.m[n].style.icon) = (icon.clone(), icon);
+            }
             "picture" => self.m[n].picture = self.beside(dir, one, at).map(|p| (p, at.clone())),
             "logo" => self.m.ask.logo = self.beside(dir, one, at).map(|p| (p, at.clone())),
             "alt" if top => self.m.ask.alt = Some((one, at.clone())),
@@ -653,7 +700,7 @@ impl Eval<'_> {
             "tone" => self.m[n].tone = Some(one_of(name, &one, at, Tone::read(&one), Tone::WORDS)?),
             "status" => self.m[n].status = Some(one_of(name, &one, at, Status::read(&one), Status::WORDS)?),
             "layout" => {
-                self.m[n].arrange = Some(one_of(name, &one, at, Arrange::read(&one), Arrange::WORDS)?);
+                (self.m[n].arrange, self.m[n].cols) = (Some(one_of(name, &one, at, Arrange::read(&one), Arrange::WORDS)?), 0);
                 match v.len() {
                     1 => {}
                     2 if one == "grid" => self.m[n].cols = whole(&v[1], at, "layout grid")?,
@@ -745,6 +792,14 @@ impl Eval<'_> {
         if let Some(name) = v.into_iter().next() {
             self.m.ask.theme = Some((name, at.clone()));
         }
+        if body.is_some_and(|b| !b.is_empty()) {
+            self.m.ask.changed = Some(at.clone());
+        }
+        theme::once(body.unwrap_or(&[]), |name, args| match name {
+            "style" | "interact" | "line" => None,
+            "layer" | "font" => Some(format!("{name} {:?}", args.first().map(|a| &a.value))),
+            _ => Some(name.into()),
+        })?;
         for s in body.unwrap_or(&[]) {
             if !matches!(s.node, Node::Set { .. }) {
                 return fail("E214", &s.at, "put `let`, `for` and `if` outside the theme block, or in a theme file");
@@ -1176,7 +1231,7 @@ impl Eval<'_> {
     /// and it isn't a request.
     fn meant(&mut self, from: Id, to: Id, at: &Span) -> Option<&'static Relation> {
         let (a, b) = (&self.m[from], &self.m[to]);
-        if [a, b].iter().any(|e| matches!(e.kind.as_str(), "box" | "group")) {
+        if [a, b].iter().any(|e| matches!(e.base, "box" | "group")) {
             return None;
         }
         // Someone using a system is asking it for something.
@@ -1262,11 +1317,50 @@ impl Eval<'_> {
         Ok(())
     }
 
-    pub fn pick_now(&mut self, focus: bool, refs: &[Ref], env: &Env) -> Result<()> {
-        self.pick(&Picking { focus, refs: refs.to_vec(), env: env.clone() })
+    pub fn pick_now(&mut self, at: &Span, focus: bool, refs: &[Ref], env: &Env) -> Result<()> {
+        self.pick(&Picking { at: at.clone(), focus, refs: refs.to_vec(), env: env.clone() })
+    }
+
+    /// Notes a fault in what the file itself asks to see. Named views can ask
+    /// for something else, so what an environment leaves out has to wait.
+    pub fn file_asks(&mut self, word: &'static str, r: Result<()>) {
+        match r {
+            Err(e) if std::mem::take(&mut self.absent) => self.lost.push((word, e)),
+            r => self.note(r),
+        }
+    }
+
+    /// An `only` with nothing left in it, which would draw everything.
+    pub fn hollow(&self) -> Option<Box<Diagnostic>> {
+        let at = self.asked.get("only").filter(|_| self.m.ask.only.is_empty())?;
+        let env = self.m.env.as_ref()?;
+        Some(Box::new(Diagnostic::error("E217", at, format!("the environment `{env}` leaves out everything `only` names, so there's nothing to draw"))))
+    }
+
+    /// `layout` places what's inside, so it does nothing for a single card.
+    fn empty_layouts(&mut self) {
+        let all = self.m.walk(ROOT).into_iter();
+        // A loop can leave a group empty, and that's no mistake.
+        let idle = all.filter(|&i| self.m[i].arrange.is_some() && self.names[i.0 as usize].is_empty() && self.m[i].base != "group");
+        let bad: Vec<_> = idle
+            .map(|i| {
+                let at = self.said.get(&(i, "layout".to_string())).unwrap_or(&self.m[i].at);
+                Diagnostic::warning("W401", at, format!("`layout` arranges what's inside a container, and `{}` holds nothing", self.m[i].path))
+            })
+            .collect();
+        self.bad.extend(bad);
     }
 
     fn pick(&mut self, p: &Picking) -> Result<()> {
+        if let ([one], false) = (&p.refs[..], p.focus)
+            && matches!(&one.segs[..], [s] if s.index.is_empty() && text(&s.name, self.cx(&p.env))? == "all")
+            && !self.taken("all")
+        {
+            self.m.ask.only.clear();
+            self.asked.remove("only");
+            return Ok(());
+        }
+        self.asked.insert(if p.focus { "focus" } else { "only" }, p.at.clone());
         for r in &p.refs {
             let id = self.resolve(r, ROOT, &p.env, false)?;
             if self.is_gone(id) {
@@ -1290,14 +1384,16 @@ impl Eval<'_> {
         while let Some(p) = todo.pop() {
             let (domain, owner) = (self.m[p].domain.clone(), self.m[p].owner.clone());
             for c in self.m[p].children.clone() {
+                // An element that says `owner ""` has none, whatever it's in.
+                let [no_domain, no_owner] = ["domain", "owner"].map(|w| self.said.contains_key(&(c, w.to_string())));
                 let n = &mut self.m[c];
-                if n.domain.is_empty() {
+                if n.domain.is_empty() && !no_domain {
                     n.domain = domain.clone();
                 }
-                if n.domain.is_empty() && p == ROOT && !n.is_leaf() {
+                if n.domain.is_empty() && !no_domain && p == ROOT && !n.is_leaf() {
                     n.domain = n.label.plain.replace('\n', " ");
                 }
-                if n.owner.is_empty() {
+                if n.owner.is_empty() && !no_owner {
                     n.owner = owner.clone();
                 }
                 if n.layer.is_empty() {

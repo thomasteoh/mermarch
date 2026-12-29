@@ -160,9 +160,9 @@ impl Kinds {
     }
 
     /// Whether a kind can be at one end of a relation. The ends are layers or
-    /// kinds, and a plain box or group could be anything.
+    /// kinds, and a box, a group or a kind of group could be anything.
     pub fn fits(&self, kind: &str, ends: &[&str]) -> bool {
-        ends.is_empty() || matches!(kind, "box" | "group") || ends.iter().any(|e| self.is(kind, e) || (LAYERS.contains(e) && self.layer(kind) == *e))
+        ends.is_empty() || matches!(self.base(kind), "box" | "group") || ends.iter().any(|e| self.is(kind, e) || (LAYERS.contains(e) && self.layer(kind) == *e))
     }
     /// The relations that can join two kinds.
     pub fn between(&self, from: &str, to: &str) -> Vec<&'static Relation> {

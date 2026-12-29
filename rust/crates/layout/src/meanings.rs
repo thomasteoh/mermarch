@@ -3,6 +3,7 @@
 
 use crate::scene::*;
 use crate::{Failed, Measure, flow};
+use mermarch_core::concepts::term_id;
 use mermarch_core::kinds::*;
 use mermarch_core::{Edge, Element, Id, Model, ROOT, Rich, Span};
 use std::collections::{BTreeMap, BTreeSet};
@@ -10,6 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub fn arrange(m: &Model, measure: Measure, small: bool) -> Result<Scene, Failed> {
     let d = drawing(m);
     let mut s = flow::arrange(&d, measure, small)?;
+    s.warnings.extend(crate::entities::closed(m, "elements with a term", |e| !e.term.is_empty() || e.fields.iter().any(|f| !f.term.is_empty())));
     if m.terms.is_empty() {
         let text = "there are no terms, so this view is empty. Define one with `term revenue \"Revenue\" { means \"...\" }`".into();
         s.warnings.push(Warning { at: Span::default(), text });
@@ -42,18 +44,16 @@ fn drawing(m: &Model) -> Model {
         users.push((i, to, terms));
     }
     let used: BTreeSet<&String> = users.iter().flat_map(|u| &u.2).collect();
-    let paint = users.first().map(|u| m[u.0].paint.clone()).or_else(|| m.elements.get(1).map(|e| e.paint.clone())).unwrap_or_default();
     let mut cards: BTreeMap<&str, Id> = BTreeMap::new();
     for t in m.terms.iter().filter(|t| m.ask.only.is_empty() || used.contains(&t.name)) {
         let e = Element {
-            // A colon can't be in an element's own path.
-            path: format!("term:{}", t.name),
+            path: term_id(&t.name),
             name: t.name.clone(),
             kind: "box".into(),
             label: t.label.as_str().into(),
             detail: t.means.as_str().into(),
             owner: t.owner.clone(),
-            paint: mermarch_core::Paint { shape: Shape::Round, hide: vec![], ..paint.clone() },
+            paint: m.cards.get(&term_id(&t.name)).cloned().unwrap_or_default(),
             at: t.at.clone(),
             ..Element::default()
         };

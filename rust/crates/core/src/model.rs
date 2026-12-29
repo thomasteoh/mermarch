@@ -63,6 +63,8 @@ pub struct Element {
     pub refs: Vec<String>,
     /// Look, shape and named styles set on the element itself.
     pub style: Style,
+    /// Where it asks for each of those names.
+    pub styled: Vec<Span>,
     /// Settled by `theme::dress`.
     pub paint: Paint,
     /// The element a focus view is built around.
@@ -278,6 +280,8 @@ pub struct Ask {
     pub alt: Option<(String, Span)>,
     /// What the drawing changes in its theme. `theme::choose` applies it.
     pub changes: Arc<Vec<Change>>,
+    /// Where the last of those changes is.
+    pub changed: Option<Span>,
     /// Keeps only what feeds an element, or what it feeds.
     pub trace: Option<Along>,
     /// Keeps only the reasons for an element.
@@ -310,6 +314,8 @@ pub struct NamedView {
     /// The environment it asks for with `use`. To draw it, compile with
     /// `CompileOptions::view`, which picks the environment as well.
     pub env: Option<String>,
+    /// How it arranges the top level, and in how many columns.
+    pub arrange: (Option<Arrange>, usize),
     pub at: Span,
 }
 
@@ -326,6 +332,9 @@ pub struct Model {
     pub refs: Vec<Reference>,
     /// Styles the legend explains, settled by `theme::dress`.
     pub keys: Vec<Key>,
+    /// How to paint the cards that a view makes itself, by id, such as
+    /// `entity:customer`. Settled by `theme::dress`.
+    pub cards: std::collections::BTreeMap<String, Paint>,
     pub ask: Ask,
     pub views: Vec<NamedView>,
     /// Every kind, the tool's own included.
@@ -372,6 +381,7 @@ impl Default for Model {
             relationships: vec![],
             refs: vec![],
             keys: vec![],
+            cards: Default::default(),
             ask: Ask::default(),
             views: vec![],
             kinds: Kinds::default(),
@@ -499,7 +509,13 @@ impl Model {
     /// The model as a named view asks for it. The environment stays as it is.
     pub fn named_view(&self, name: &str) -> Option<Model> {
         let v = self.views.iter().find(|v| v.name == name)?;
-        Some(Model { ask: v.ask.clone(), ..self.clone() })
+        let mut m = self.clone();
+        m.turn(v);
+        Some(m)
+    }
+    pub(crate) fn turn(&mut self, v: &NamedView) {
+        self.ask = v.ask.clone();
+        (self[ROOT].arrange, self[ROOT].cols) = v.arrange;
     }
     pub fn class(&self, name: &str) -> Option<&Class> {
         self.classes.iter().find(|c| c.name == name)

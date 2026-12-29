@@ -21,6 +21,7 @@ pub mod lineage;
 pub mod matcher;
 pub mod meaning;
 pub mod model;
+mod parts;
 mod refs;
 pub mod register;
 pub mod rich;
@@ -33,6 +34,7 @@ pub mod view;
 
 pub use diag::{Diagnostic, Severity, Span};
 pub use model::*;
+pub use parts::parts;
 pub use rich::{Rich, Run};
 pub use stage::Stage;
 pub use theme::{Paint, Theme};

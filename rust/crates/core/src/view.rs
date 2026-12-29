@@ -1,5 +1,6 @@
 //! Picks what a drawing shows. The full model stays as it was.
 
+use crate::diag::Diagnostic;
 use crate::kinds::{End, Line, View};
 use crate::lineage;
 use crate::model::*;
@@ -89,6 +90,15 @@ pub fn view(full: &Model, depth: usize) -> Model {
     }
     m.rules.retain(|r| r.members.len() > 1);
     m
+}
+
+/// Says so when nothing is left of a model that had something in it.
+pub fn blank(m: &Model) -> Option<Diagnostic> {
+    if !m[ROOT].is_leaf() || m.elements.len() < 2 || m.ask.view == Some(View::Concepts) {
+        return None;
+    }
+    let say = "nothing is left to draw. `only`, `lines`, `trace` and `why` each leave things out, and here they leave out everything";
+    Some(Diagnostic::warning("W401", &Default::default(), say))
 }
 
 /// Whether `only` would have kept it, so leaving it out is news.

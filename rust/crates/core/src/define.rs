@@ -5,10 +5,10 @@
 use crate::diag::{Diagnostic, Result, Severity, Span, fail};
 use crate::eval::{Eval, join, path_part};
 use crate::expr::{Env, Val, eval, flat};
-use crate::kinds::{closest, near};
+use crate::kinds::{View, closest, near};
 use crate::model::*;
 use crate::syntax::{self, Arrow, Body, Column, Expr, Head, Node, Ref, Seg, Stmt, Value};
-use crate::theme::folder;
+use crate::theme::{Change, folder, once};
 use crate::types::{self, PropDef, SETTINGS};
 use crate::values;
 use std::collections::{BTreeMap, BTreeSet};
@@ -534,7 +534,8 @@ impl Eval<'_> {
     pub fn is_gone(&self, i: Id) -> bool {
         self.gone.get(i.0 as usize).is_some_and(|g| *g)
     }
-    pub fn left_out<T>(&self, i: Id, at: &Span) -> Result<T> {
+    pub fn left_out<T>(&mut self, i: Id, at: &Span) -> Result<T> {
+        self.absent = true;
         fail("E217", at, format!("the environment `{}` leaves out `{}`", self.m.env.as_deref().unwrap_or_default(), self.m[i].path))
     }
 
@@ -586,7 +587,8 @@ impl Eval<'_> {
             let (icon, product) = (kinds.icon(&e.kind).to_string(), kinds.product(&e.kind).to_string());
             let mut bad = Vec::new();
             let e = &mut self.m.elements[i];
-            for d in defs.iter().filter(|d| !e.props.contains_key(&d.name)).collect::<Vec<_>>() {
+            let blank = |p: &Prop| matches!(&p.value, PropValue::Text(t) if t.trim().is_empty());
+            for d in defs.iter().filter(|d| e.props.get(&d.name).is_none_or(|p| d.default.is_none() && blank(p))).collect::<Vec<_>>() {
                 match &d.default {
                     Some(v) => drop(e.props.insert(d.name.clone(), Prop { value: v.clone(), default: true, at: d.at.clone() })),
                     None => bad.push(Diagnostic::error("E603", &e.at, format!("`{}` needs `{}`, because its kind `{}` does", e.path, d.name, e.kind))),
@@ -864,7 +866,21 @@ impl Eval<'_> {
         };
         let mut held = std::mem::take(&mut self.held);
         held.sort_by_key(rank);
+        let views = held.split_off(held.partition_point(|h| rank(h) < 2));
         for h in held {
+            let word = match h.what {
+                What::Along { .. } => "trace",
+                What::Why(_) => "why",
+                _ => "",
+            };
+            if !word.is_empty() {
+                self.asked.insert(word, h.at.clone());
+            }
+            let r = self.meet(h);
+            self.file_asks(word, r);
+        }
+        self.focus_first();
+        for h in views {
             let r = self.meet(h);
             self.note(r);
         }
@@ -903,6 +919,7 @@ impl Eval<'_> {
                     let d = &mut self.m.decisions[decision];
                     match got {
                         Ok(_) if gone => d.lost += 1,
+                        Ok(t) if t.element == scope => return fail("E220", &e.at, format!("`{}` can't address itself", d.id)),
                         Ok(t) => d.addresses.push(t),
                         Err(mut e) => {
                             d.lost += 1;
@@ -945,6 +962,7 @@ impl Eval<'_> {
                 self.m.ask.trace = Some(Along { of, up });
             }
             What::Why(of) => self.m.ask.why = Some(self.shown(&of, &env)?),
+            What::Follow(name) if name == "none" && !self.defs.contains_key(&("trace", name.clone())) => self.m.ask.follow = None,
             What::Follow(name) => {
                 if !self.defs.contains_key(&("trace", name.clone())) {
                     let near = closest(&name, self.defs.keys().filter(|k| k.0 == "trace").map(|k| k.1.as_str()));
@@ -1039,17 +1057,61 @@ impl Eval<'_> {
         Ok(())
     }
 
+    /// Settles a `focus` that comes with something it takes the place of, and
+    /// says what that does. An included file's choices can be replaced quietly.
+    fn focus_first(&mut self) {
+        let Some(at) = self.asked.get("focus").filter(|_| self.m.ask.focus.is_some()).cloned() else { return };
+        let same = |x: &Span| x.file == at.file;
+        match self.m.ask.view {
+            // The usual type, so asking for it takes nothing away.
+            Some(View::Flow) if same(&self.seats.view) => self.m.ask.view = None,
+            Some(v) => {
+                if same(&self.seats.view) {
+                    let word = if self.viewing { "as" } else { "view" };
+                    self.bad.push(Diagnostic::warning("W401", &at, format!("`focus` does nothing with `{word} {}`, so take one of them out", v.word())));
+                }
+                return;
+            }
+            None => {}
+        }
+        for word in ["only", "trace", "why"] {
+            if let Some(x) = self.asked.get(word).filter(|x| same(x)) {
+                self.bad.push(Diagnostic::warning("W401", x, format!("`{word}` does nothing with `focus`, which decides what's shown. Use `hops` and `lines` to show less")));
+            }
+        }
+    }
+
     /// Reads a named view, which starts from the file's own settings.
     fn view(&mut self, name: String, label: String, body: &[Stmt], at: Span, env: &Env, dir: &str) {
         let file = self.m.ask.clone();
         if !self.spend(1 + 16 * (file.only.len() + file.columns.len() + file.bands.len()), &at) {
             return;
         }
-        let wants = self.wants.take();
+        let arranged = (self.m[ROOT].arrange, self.m[ROOT].cols);
+        let (wants, asked, seat) = (self.wants.take(), std::mem::take(&mut self.asked), self.seats.view.clone());
         self.viewing = true;
         let used = self.used(body, env).map(|u| u.0);
+        let wanted = self.options.view.as_ref() == Some(&name);
+        let own = used.is_some() && used == self.m.env;
+        // Another environment may have the names this one lacks. A view is
+        // judged with its own, when it's drawn or checked.
+        let elsewhere = !wanted && !own && used.as_ref().is_some_and(|u| self.m.environments.iter().any(|e| e.name == *u));
+        let forced = !wanted && !own && self.options.env.is_some();
+        let mut lost = false;
+        // Its own theme starts clean, without what the file changes in another.
+        if body.iter().any(|s| matches!(&s.node, Node::Set { name, args, .. } if name == "theme" && !args.is_empty())) {
+            Arc::make_mut(&mut self.m.ask.changes).retain(|c| matches!(c, Change::Interact(..)));
+            self.m.ask.changed = None;
+        }
+        let r = once(body, |name, args| match name {
+            "style" | "interact" => None,
+            "theme" if args.is_empty() => None,
+            _ => Some(name.into()),
+        });
+        self.note(r);
         let (mut only, mut kind, mut focus, mut along, mut why) = (false, false, false, false, false);
         for s in body {
+            let again = |was: &mut bool, word: &str| if std::mem::replace(was, true) { fail("E206", &s.at, format!("`{word}` is already set in this view")) } else { Ok(()) };
             let r = match &s.node {
                 Node::Set { name, args, body: None } if name == "use" => match (&used, &args[..]) {
                     (Some(e), [_]) if !self.m.environments.iter().any(|x| x.name == *e) => {
@@ -1063,28 +1125,32 @@ impl Eval<'_> {
                     kind |= name == "as";
                     self.stmt(s, ROOT, env, dir)
                 }
-                Node::Pick { focus: f, refs } => {
-                    if *f {
-                        focus = true;
-                    } else if !std::mem::replace(&mut only, true) {
+                Node::Pick { focus: true, refs } => again(&mut focus, "focus").and_then(|()| match refs.len() {
+                    1 => self.pick_now(&s.at, true, refs, env),
+                    _ => fail("E214", &s.at, "`focus` takes the name of one element"),
+                }),
+                Node::Pick { refs, .. } => {
+                    if !std::mem::replace(&mut only, true) {
                         self.m.ask.only.clear();
                     }
-                    match (*f, refs.len()) {
-                        (true, 2..) => fail("E214", &s.at, "`focus` takes the name of one element"),
-                        _ => self.pick_now(*f, refs, env),
-                    }
+                    self.pick_now(&s.at, false, refs, env)
                 }
-                Node::Along { of, up } => {
-                    along = true;
+                Node::Along { of, up } => again(&mut along, "trace").and_then(|()| {
+                    self.asked.insert("trace", s.at.clone());
                     self.meet(Held { at: s.at.clone(), scope: ROOT, env: env.clone(), what: What::Along { of: of.clone(), up: *up } })
-                }
-                Node::Why { of } => {
-                    why = true;
+                }),
+                Node::Why { of } => again(&mut why, "why").and_then(|()| {
+                    self.asked.insert("why", s.at.clone());
                     self.meet(Held { at: s.at.clone(), scope: ROOT, env: env.clone(), what: What::Why(of.clone()) })
-                }
+                }),
                 _ => fail("E214", &s.at, "a view holds settings, such as `as layers`, `only sales` and `trace sales up`"),
             };
-            self.note(r);
+            let gone = std::mem::take(&mut self.absent);
+            match r {
+                Err(e) if e.code == "E217" && (elsewhere || (gone && forced)) => lost = true,
+                Err(e) if gone => self.unseen(&name, e),
+                r => self.note(r),
+            }
         }
         // The file's own choice of view, focus or trace gives way to this one's.
         if focus && !kind {
@@ -1098,19 +1164,52 @@ impl Eval<'_> {
             (ask.trace, ask.why) = (ask.trace.take().filter(|_| along), ask.why.take().filter(|_| why));
             ask.focus = ask.focus.filter(|_| focus || self.wants.is_some());
         }
-        if let (Some(at), None) = (std::mem::replace(&mut self.wants, wants), self.m.ask.focus) {
+        // What's left of the file's own can be about something that's gone.
+        let kept = self.lost.iter().find(|(word, _)| match *word {
+            "focus" => !(focus || kind || along || why),
+            "only" => !(only || focus),
+            _ => !(along || why || focus),
+        });
+        let empty = if lost || elsewhere { None } else { kept.map(|l| l.1.clone()).or_else(|| self.hollow()) };
+        if let Some(e) = empty {
+            if forced {
+                lost = true;
+            } else if wanted || own {
+                self.unseen(&name, e);
+            } else if self.lost.is_empty() {
+                self.note(Err(e));
+            }
+        }
+        if let (Some(at), None, false) = (std::mem::replace(&mut self.wants, wants), self.m.ask.focus, lost) {
             self.bad.push(Diagnostic::error("E214", &at, "`as focus` needs `focus` and the name of an element"));
         }
+        if kind && !elsewhere && self.m.ask.view == Some(View::Board) && self.m.ask.columns.is_empty() {
+            let say = "`as board` needs `columns` at the top of the file, such as `columns \"Sources\", \"Storage\", \"Reports\"`";
+            self.bad.push(Diagnostic::error("E214", &self.seats.view, say));
+        }
+        self.focus_first();
         self.viewing = false;
+        (self.asked, self.seats.view) = (asked, seat);
         let ask = std::mem::replace(&mut self.m.ask, file);
-        self.m.views.push(NamedView { name, label, ask, env: used, at });
+        let arrange = (self.m[ROOT].arrange, self.m[ROOT].cols);
+        (self.m[ROOT].arrange, self.m[ROOT].cols) = arranged;
+        // The environment that was asked for has nothing for it to show.
+        if !(lost && self.options.env.is_some()) {
+            self.m.views.push(NamedView { name, label, ask, env: used, arrange, at });
+        }
+    }
+
+    /// A view that's about something its environment leaves out.
+    fn unseen(&mut self, view: &str, mut e: Box<Diagnostic>) {
+        e.message = format!("the view `{view}` can't be drawn, because {}", e.message);
+        self.note(Err(e));
     }
 
     /// Turns to the view that was asked for.
     pub fn show_view(&mut self, at: &Span) {
         let Some(name) = &self.options.view else { return };
-        match self.m.views.iter().find(|v| v.name == *name) {
-            Some(v) => self.m.ask = v.ask.clone(),
+        match self.m.views.iter().find(|v| v.name == *name).cloned() {
+            Some(v) => self.m.turn(&v),
             None => {
                 let near = closest(name, self.m.views.iter().map(|v| v.name.as_str()));
                 self.bad.push(Diagnostic::error("E217", at, format!("there's no view called `{name}`")).suggest(near));

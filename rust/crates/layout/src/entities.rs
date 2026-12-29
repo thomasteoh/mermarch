@@ -4,7 +4,7 @@
 use crate::finish::samples;
 use crate::scene::*;
 use crate::{Failed, Measure, flow};
-use mermarch_core::concepts::{Held, unique};
+use mermarch_core::concepts::{Held, entity_id, unique};
 use mermarch_core::kinds::*;
 use mermarch_core::{Edge, Element, Field, Id, Model, ROOT, Rich, Span};
 use std::collections::{BTreeMap, BTreeSet};
@@ -23,7 +23,19 @@ pub fn arrange(m: &Model, measure: Measure, small: bool) -> Result<Scene, Failed
         let them = if bare == 1 { "1 dataset has".into() } else { format!("{bare} datasets have") };
         s.warnings.push(Warning { at: Span::default(), text: format!("{them} no columns, so this view leaves them out") });
     }
+    s.warnings.extend(closed(m, "tables", |e| !e.fields.is_empty()));
     Ok(s)
+}
+
+/// This view and the one of terms draw no containers, so a `depth` that closes
+/// one only hides what it holds.
+pub fn closed(m: &Model, what: &str, counts: impl Fn(&Element) -> bool) -> Option<Warning> {
+    let shut = |e: &Element| std::iter::successors(e.parent, |&p| m[p].parent).any(|p| m[p].hidden > 0);
+    let n = m.elements.iter().filter(|e| counts(e) && shut(e)).count();
+    (n > 0).then(|| Warning {
+        at: Span::default(),
+        text: format!("`depth` closes the containers that hold {n} of the {what}, so this view leaves those out. Take it off with `depth all`"),
+    })
 }
 
 /// A table with what makes one of its rows unique, in lower case.
@@ -56,21 +68,19 @@ fn drawing(m: &Model) -> Model {
         d.ask.show.push(Show::Columns);
     }
 
-    let paint = tables.first().map(|t| m[t.of].paint.clone()).unwrap_or_default();
     let used: BTreeSet<&str> = tables.iter().flat_map(|t| &m[t.of].fields).map(|f| f.entity.as_str()).collect();
     let mut entities: BTreeMap<&str, Id> = BTreeMap::new();
     for n in m.entities.iter().filter(|n| m.ask.only.is_empty() || used.contains(n.name.as_str())) {
         let fields = n.key.iter().map(|k| Field { name: k.clone(), kind: kind_of(m, &tables, k), key: true, ..blank(&n.at) }).collect();
         let e = Element {
-            // A colon can't be in an element's own path.
-            path: format!("entity:{}", n.name),
+            path: entity_id(&n.name),
             name: n.name.clone(),
             kind: "box".into(),
             label: n.label.as_str().into(),
             detail: n.means.as_str().into(),
             owner: n.owner.clone(),
             fields,
-            paint: mermarch_core::Paint { shape: Shape::Round, hide: vec![], ..paint.clone() },
+            paint: m.cards.get(&entity_id(&n.name)).cloned().unwrap_or_default(),
             at: n.at.clone(),
             ..Element::default()
         };
