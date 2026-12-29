@@ -4,6 +4,7 @@ Mermarch follows semantic versioning. Until 1.0, a minor version can change the 
 
 ## Unreleased
 
+- 84 more built-in icons, for things such as virtual machines, containers, vaults, repos, lakehouses, AI models and people's roles. Use one by name, as in `icon vault`. The icons page in the docs shows them all.
 - A tenth view, `concepts`, draws what the business deals with, for people who don't read tables. `customer -[places "one to many"]-> order` says how two entities relate, `entity trade : customer` makes one a kind of another, and `domain` groups them.
 - `check` compares those ideas with the tables. It warns about an entity no table holds, and about "many" where a table only has room for one.
 - Rules can list entities with `every entity`, and ask a dataset for its `entities`.

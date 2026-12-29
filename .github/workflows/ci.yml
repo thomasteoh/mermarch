@@ -34,6 +34,7 @@ jobs:
       - run: '"$RUNNER_TEMP/bin/actionlint"'
       - run: shellcheck ci/*.sh site/*.sh rust/bench/*.sh rust/crates/wasm/*.sh rust/pandoc/*.sh
       - run: ci/version.sh
+      - run: python3 icons/build.py --check
       - run: rustup toolchain install # the version in rust-toolchain.toml
         working-directory: rust
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
