@@ -42,6 +42,7 @@ kind name : parent {
 | `name` | What you write after `=`. It can have dots | It's needed |
 | `: parent` | The kind it's built on | It has only what every kind has, and no icon |
 | `icon` | A picture, for every element of this kind | The parent's |
+| `product` | What it's made with, shown before the detail of every element of this kind | The parent's |
 | `layer` | Where it sits in the [layers view](layers.md) | The parent's, or `application` |
 | Properties | Settings of its own, with a type | The parent's still work |
 
@@ -184,9 +185,21 @@ Pick the parent by what the thing *is* in a design, not by its icon. If you buil
 
 `box` can't be a parent, because it stands for "nobody has said yet". A kind with no parent starts from only what every element has.
 
-## Icons
+## Icons and products
 
-`icon` takes the name of a file, or a name in an icon pack.
+Mermarch has no kinds for most products, and two lines make one. Give it a [built-in icon](icon-list.md) and the product's name:
+
+```mermarch
+direction right
+kind db.postgres : database { icon relational; product "PostgreSQL" }
+kind aws.lambda : compute { icon function; product "AWS Lambda" }
+
+resize = aws.lambda "Resize photos"
+orders = db.postgres "Orders" "2 instances"
+resize -[writes]-> orders
+```
+
+`icon` can also be a file, or a name in an icon pack.
 
 ```{.svg file="icons/basket.svg"}
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#7A3E00" stroke-width="1.6">

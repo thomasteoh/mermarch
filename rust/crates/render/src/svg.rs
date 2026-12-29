@@ -716,7 +716,7 @@ impl<'a> Sheet<'a> {
         } else {
             let shape = if p.shape == Shape::Cylinder { p.shape } else { Shape::Box };
             let fill = if p.fill.is_empty() { "none" } else { &p.fill };
-            let line = if p.look == Look::Plain { "none" } else { &p.border };
+            let line = if matches!(p.look, Look::Plain | Look::Icon) { "none" } else { &p.border };
             let path = outline(shape, &Rect { x: at.x, y: at.y, w: 20.0, h: 13.0 }, 2.0);
             w!(self.out, r#"<path d="{path}" fill="{fill}" stroke="{line}"{}{}/>"#, dashes(p.dash), clear(p));
         }
@@ -860,7 +860,7 @@ impl<'a> Sheet<'a> {
         let (line, wide) = match p.look {
             _ if b.root => (t.ink.as_str(), 2.5),
             _ if b.unconfirmed => (p.muted.as_str(), 1.25), // a pale edge would lose its dots
-            Look::Plain => ("none", 1.0),
+            Look::Plain | Look::Icon => ("none", 1.0),
             Look::Outline => (p.border.as_str(), 1.5),
             _ => (p.border.as_str(), 1.0),
         };

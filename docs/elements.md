@@ -77,10 +77,11 @@ db = database "Orders" { detail "Nightly backup, kept 30 days" }
 |---|---|---|
 | `label` | What people call it. Same as the first string | Bold, on the card |
 | `detail` | The one fact a reader needs next. Same as the second string | Smaller, under the label |
+| `product` | What it's made with, such as PostgreSQL | Before the detail, as in "PostgreSQL, 2 instances" |
 | `meta` | A resource name, an ID or an address range | In a fixed-width font, under the label |
 | `tip` | Longer notes | Only on the [interactive page](interactive.md), when you point at the card |
 
-`meta` is plain text, so stars and dollar signs in it are left alone. The other three take [Markdown and LaTeX](labels.md). Keep a detail under about 30 characters if you can. Longer ones wrap, and past four lines the end is left off with a warning.
+`meta` and `product` are plain text, so stars and dollar signs in them are left alone. The other three take [Markdown and LaTeX](labels.md). Keep a detail under about 30 characters if you can. Longer ones wrap, and past four lines the end is left off with a warning.
 
 For a note to whoever edits the file, write a comment. Everything after `#` or `//` on a line is ignored.
 
@@ -229,7 +230,7 @@ thing = box "Label printer" { ports 9100, 80; colour black }
 | Setting | Choices or value | More |
 |---|---|---|
 | `label`, `detail`, `tip` | Text with Markdown | Above, and [labels](labels.md) |
-| `meta` | Plain text | Above |
+| `meta`, `product` | Plain text | Above |
 | `status` | `live`, `planned`, `unconfirmed` | Above |
 | `tone` | `bronze`, `silver`, `gold`, `good`, `warn`, `bad` | Above |
 | `owner`, `domain` | Text, handed down | Above |

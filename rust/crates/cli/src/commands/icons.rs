@@ -12,10 +12,14 @@ use serde_json::json;
 use std::collections::BTreeMap;
 use std::path::Path;
 
-pub const COMMAND: Command = Command { name: "icons", takes: "FOLDER [FILE...]", about: "list an icon pack, or the icons it lacks for these files", run };
+pub const COMMAND: Command = Command { name: "icons", takes: "[FOLDER [FILE...]]", about: "list the built-in icons, an icon pack, or the icons a pack lacks for these files", run };
 
 fn run(o: &Options) -> Outcome {
-    let (folder, files) = o.files.split_first().ok_or("`icons` needs a folder of icons, such as icons/azure")?;
+    let Some((folder, files)) = o.files.split_first() else {
+        let names: Vec<&str> = mermarch_render::icon_names().collect();
+        let text = if o.facts { json!(names).to_string() + "\n" } else { names.join("\n") + "\n" };
+        return write(o.out.as_deref(), text.as_bytes()).map(|_| true);
+    };
     let folder = Folder::new(Path::new(folder))?;
     if !folder.path().is_dir() {
         return Err(format!("`{}` isn't a folder", folder.path().display()));

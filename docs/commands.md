@@ -391,7 +391,7 @@ mermarch refs cited.mermarch
 
 ### icons
 
-`mermarch icons FOLDER` lists the names in an icon pack. With files after it, it reports the icons they use that the pack lacks. It downloads nothing.
+`mermarch icons` lists the [built-in icons](icon-list.md). `mermarch icons FOLDER` lists the names in an icon pack. With files after it, it reports the icons they use that the pack lacks. It downloads nothing.
 
 ```{.svg file="icons/shop/till.svg"}
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 24"><rect width="48" height="24" rx="4" fill="#0b7a75"/></svg>

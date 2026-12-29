@@ -745,6 +745,12 @@ impl<'a> Engine<'a> {
                         if v.get("width").is_some() {
                             v["layoutOptions"]["elk.portConstraints"] = "FIXED_SIDE".into();
                         }
+                        if self.of(card).is_some_and(|e| e.paint.look == Look::Icon) {
+                            let (r, (wide, low)) = (self.rect[card], self.card[card].icon_end());
+                            let side = ((r.w - wide) / 2.0).max(0.0);
+                            v["layoutOptions"]["elk.spacing.portsSurrounding"] =
+                                if self.down { format!("[top=0,left={side},bottom=0,right={side}]") } else { format!("[top=8,left=0,bottom={},right=0]", r.h - low) }.into();
+                        }
                         push(&mut v["ports"], json!({"id": port, "width": 0, "height": 0, "layoutOptions": {"elk.port.side": self.side(out)}}));
                     }
                     ids.push(port);

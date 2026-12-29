@@ -116,7 +116,7 @@ rule agreed "Every entity has an owner" {
 
 A setting that isn't there compares as false. `d.rpo <= 1h` is false for a database with no `rpo`, and so is `d.rpo > 1h`. Only `!=` is true. When you want to catch the ones with nothing set, test for that first: `needs d.rpo and d.rpo <= 1h`.
 
-An element has these facts, and any setting its kind has: `name`, `label`, `path`, `kind`, `detail`, `meta`, `owner`, `domain`, `layer`, `tone`, `status`, `tags`, `class`, `icon`, `tip`, `parent`, `inside`, `columns`, `grain`, `unit`, `formula` and `means`.
+An element has these facts, and any setting its kind has: `name`, `label`, `path`, `kind`, `detail`, `meta`, `product`, `owner`, `domain`, `layer`, `tone`, `status`, `tags`, `class`, `icon`, `tip`, `parent`, `inside`, `columns`, `grain`, `unit`, `formula` and `means`.
 
 A column has `name`, `label`, `path`, `dataset`, `type`, `key`, `unit`, `means`, `entity`, `null`, `values`, `balance`, `watermark`, `how`, `class` and `masks`.
 

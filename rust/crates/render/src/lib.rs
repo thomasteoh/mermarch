@@ -2,6 +2,11 @@
 
 mod colour;
 mod draw;
+/// The names of the icons that come with it, sorted.
+pub fn icon_names() -> impl Iterator<Item = &'static str> {
+    glyphs::GLYPHS.iter().map(|g| g.0)
+}
+
 pub mod fonts;
 mod glyphs;
 pub mod html;

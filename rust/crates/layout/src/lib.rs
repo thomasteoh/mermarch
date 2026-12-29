@@ -1,5 +1,6 @@
 //! Turns a model into a scene: every box, line and word with its position.
 
+mod bare;
 mod board;
 mod card;
 mod cells;

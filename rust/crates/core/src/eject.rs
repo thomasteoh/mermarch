@@ -196,6 +196,9 @@ impl Writer<'_> {
             self.set("icon", &e.icon);
         }
         self.set("meta", &e.meta);
+        if e.product != m.kinds.product(&e.kind) {
+            self.set("product", &e.product);
+        }
         self.set("picture", e.picture.as_ref().map_or("", |p| &p.0));
         self.set("alt", e.alt.as_ref().map_or("", |a| &a.0));
         self.set("tone", e.tone.map_or("", |t| t.word()));

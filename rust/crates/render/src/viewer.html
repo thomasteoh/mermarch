@@ -558,7 +558,7 @@ aside .cols small{color:%MUTED%;display:block}
     row(e.tip || e.rich || e.detail);
     if (!full) return;
     if (e.tip) row(e.rich || e.detail, 1);
-    row([e.kind.replace(/_/g, " "), e.owner && "owned by " + e.owner, e.status].filter(Boolean).join(", "), 1);
+    row([e.kind.replace(/_/g, " "), e.product, e.owner && "owned by " + e.owner, e.status].filter(Boolean).join(", "), 1);
     if (e.formula) row(e.formula + (e.unit ? ", in " + e.unit : ""), 1);
     if (e.fields) row(e.fields.length + (e.fields.length === 1 ? " column" : " columns") + (e.grain ? ", one row per " + e.grain : ""), 1);
     if (e.metrics) row("Metrics: " + e.metrics.slice(0, 4).map(function (m) { return m.name; }).join(", ") + (e.metrics.length > 4 ? " and " + (e.metrics.length - 4) + " more" : ""), 1);
@@ -705,7 +705,7 @@ aside .cols small{color:%MUTED%;display:block}
       panel.append(go);
     }
     var dl = make("dl");
-    [["Kind", e.kind.replace(/_/g, " ")], ["Name", e.meta, 1], ["Layer", e.leaf ? e.layer : ""], ["Domain", e.domain], ["Owner", e.owner || (e.leaf ? "Not set" : "")],
+    [["Kind", e.kind.replace(/_/g, " ")], ["Product", e.product], ["Name", e.meta, 1], ["Layer", e.leaf ? e.layer : ""], ["Domain", e.domain], ["Owner", e.owner || (e.leaf ? "Not set" : "")],
      ["Status", e.status], ["Tags", (e.tags || []).join(", ")], ["Id", e.id, 1]].forEach(function (r) {
       if (!r[1]) return;
       var dd = make("dd");

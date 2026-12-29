@@ -78,7 +78,7 @@ fn planned(s: &Scene) -> Option<Part> {
     s.boxes.iter().filter(|b| b.planned && !b.unconfirmed).find_map(|b| match (b.hex, b.stop) {
         (Some(_), _) => Some(Part::Place),
         (_, Some(_)) => Some(Part::Stop),
-        _ => (b.container || b.paint.look != Look::Plain && !b.root).then_some(Part::Card).filter(|_| b.paint.dash == Dash::Solid),
+        _ => (b.container || !matches!(b.paint.look, Look::Plain | Look::Icon) && !b.root).then_some(Part::Card).filter(|_| b.paint.dash == Dash::Solid),
     })
 }
 

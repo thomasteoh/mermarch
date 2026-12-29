@@ -743,7 +743,7 @@ fn describe(c: &Compiled, path: &[String]) -> Option<String> {
     let e = &m[*ids.first()?];
     let mut out = format!("**{}**, {}\n", plain(&e.label), e.kind);
     let facts = [
-        ("", e.detail.to_string()),
+        ("", e.under().to_string()),
         ("Name: ", e.meta.clone()),
         ("Layer: ", e.layer.clone()),
         ("Domain: ", e.domain.clone()),

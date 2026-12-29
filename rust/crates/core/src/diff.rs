@@ -580,6 +580,7 @@ fn element(m: &Model, i: Id, path: &dyn Fn(&Target) -> String) -> Facts {
     put("tip", words(&e.tip));
     put("ref", cites(&[&e.label, &e.detail, &e.tip]));
     put("meta", e.meta.clone());
+    put("product", e.product.clone());
     put("icon", e.icon.clone());
     put("picture", e.picture.as_ref().map_or(String::new(), |p| p.0.clone()));
     put("tone", e.tone.map_or("", |t| t.word()).into());

@@ -26,6 +26,8 @@ pub struct Element {
     pub label: Rich,
     pub detail: Rich,
     pub meta: String,
+    /// What it's made with, such as PostgreSQL. A drawing says it before `detail`.
+    pub product: String,
     pub tip: Rich,
     pub icon: String,
     /// A large image across the card, by the name a renderer finds it with.
@@ -407,6 +409,10 @@ impl Element {
     pub fn field(&self, name: &str) -> Option<&Field> {
         self.fields.iter().find(|f| f.name.eq_ignore_ascii_case(name))
     }
+    /// The line under the name: what it's made with, then the detail.
+    pub fn under(&self) -> Rich {
+        Rich::from(self.product.as_str()).then(", ", self.detail.clone())
+    }
     pub fn glyph(&self) -> &'static str {
         kind(if self.base.is_empty() { &self.kind } else { self.base }).map_or("", |k| k.glyph)
     }
@@ -530,6 +536,8 @@ impl Serialize for Model {
             detail: &'a str,
             #[serde(skip_serializing_if = "str::is_empty")]
             meta: &'a str,
+            #[serde(skip_serializing_if = "str::is_empty")]
+            product: &'a str,
             #[serde(skip_serializing_if = "str::is_empty")]
             tip: &'a str,
             #[serde(skip_serializing_if = "Option::is_none")]
@@ -713,6 +721,7 @@ impl Serialize for Model {
                 label: &e.label,
                 detail: &e.detail,
                 meta: &e.meta,
+                product: &e.product,
                 tip: &e.tip,
                 parent: e.parent.filter(|&p| p != ROOT).map(|p| self[p].path.as_str()),
                 layer: &e.layer,

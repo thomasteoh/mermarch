@@ -109,7 +109,7 @@ orders = database "Orders"
 
 | Setting | Choices | What it does |
 |---|---|---|
-| `look` | `card`, `bar`, `solid`, `outline`, `plain`, `tile` | How the box is drawn |
+| `look` | `card`, `bar`, `solid`, `outline`, `plain`, `tile`, `icon` | How the box is drawn |
 | `shape` | `box`, `round`, `cylinder`, `cut`, `fold` | Its outline |
 | `fill` | A colour | The background |
 | `border` | A colour | The edge |
@@ -134,9 +134,26 @@ look3 = app "solid" "Filled in" { look solid }
 look4 = app "outline" "No fill" { look outline }
 look5 = app "plain" "No edge" { look plain }
 look6 = app "tile" "Icon on top" { look tile }
+look7 = app "icon" "No box" { look icon }
 ```
 
 `solid` shouts, so keep it for the few things a reader must not miss. `outline` and `plain` step back, which suits systems you don't own.
+
+`icon` drops the box and draws the icon larger, with the words under it and the lines running up to it. It suits an overview or a network drawing, where the shape says more than the detail. Set it for everything at once:
+
+```{.mermarch .wide}
+direction right
+style all { look icon }
+land = storage "Landing files" { icon bucket; product "Azure Blob Storage" }
+load = pipeline "Load files" { icon ingestion }
+sales = database "Sales" { icon lakehouse; product "Databricks" }
+board = report "Sales dashboard" { icon dashboard; product "Power BI" }
+land -[data]-> load
+load -[writes]-> sales
+sales -[data]-> board
+```
+
+An element that lists its columns, has a picture or has no icon keeps its box, because there'd be nothing to hold it together. Containers always do.
 
 ### Shapes
 

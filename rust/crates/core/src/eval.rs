@@ -526,8 +526,10 @@ impl Eval<'_> {
         }
         let v: Vec<String> = args.iter().map(|a| flat(a, self.cx(env))).collect::<Result<_>>()?;
         self.spend(v.iter().map(String::len).sum::<usize>() / 100, at);
-        const INSIDE: &[&str] =
-            &["label", "detail", "tip", "meta", "icon", "tone", "status", "domain", "owner", "layer", "tag", "grain", "formula", "means", "unit", "at", "look", "shape", "picture"];
+        const INSIDE: &[&str] = &[
+            "label", "detail", "tip", "meta", "product", "icon", "tone", "status", "domain", "owner", "layer", "tag", "grain", "formula", "means", "unit", "at", "look", "shape",
+            "picture",
+        ];
         const SHARED: &[&str] = &["columns", "bands", "term", "entity", "class", "control", "ref", "view"];
         if self.viewing && SHARED.contains(&name) {
             let say = if name == "view" { "write `as layers` inside a named view".into() } else { format!("`{name}` is shared by every view, so it belongs outside them") };
@@ -635,6 +637,7 @@ impl Eval<'_> {
             "detail" => self.m[n].detail = self.label(&args[0], env)?,
             "tip" => self.m[n].tip = self.label(&args[0], env)?,
             "meta" => self.m[n].meta = one,
+            "product" => self.m[n].product = one,
             "icon" if one.starts_with("./") || one.starts_with("../") => self.m[n].icon = self.beside(dir, one, at).unwrap_or_default(),
             "icon" => self.m[n].icon = one,
             "picture" => self.m[n].picture = self.beside(dir, one, at).map(|p| (p, at.clone())),
