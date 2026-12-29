@@ -177,6 +177,12 @@ pub(crate) fn begin<'a>(name: &str, source: &str, loader: &'a dyn Loader, option
         pairs: BTreeMap::new(),
         options,
     };
+    // A file that includes this one doesn't read it again. Text from somewhere
+    // else can share a file's name, and then the file is still worth reading.
+    if let Some(own) = join("", name).filter(|own| loader.load(own).is_some_and(|s| s == source)) {
+        ev.loaded.insert(own.clone());
+        ev.hoisted.insert(own, Body::default());
+    }
     ev.hoist(&stmts, folder(name), 0);
     ev.settle_kinds();
     ev.run(&stmts, ROOT, &Env::default(), folder(name));
@@ -188,7 +194,7 @@ pub(crate) fn begin<'a>(name: &str, source: &str, loader: &'a dyn Loader, option
 /// How a name is written in a path. A quoted name keeps its quotes, so a dot
 /// in it can't be mistaken for a step inwards.
 pub(crate) fn path_part(name: &str) -> String {
-    let word = |c: char| c == '_' || c.is_alphanumeric();
+    let word = syntax::word_char;
     let plain = match name.split_once('[') {
         Some((n, rest)) if rest.ends_with(']') => n,
         _ => name,
@@ -208,6 +214,15 @@ fn unique(name: &str, v: Vec<String>, at: &Span) -> Result<Vec<String>> {
         Some(x) => fail("E221", at, format!("`{x}` is listed twice in `{name}`")),
         None => Ok(v),
     }
+}
+
+/// What to say when a setting gets several values. Words without quotes were
+/// meant as one text.
+fn one_value(name: &str, args: &[Expr], v: &[String]) -> String {
+    const FREE: &[&str] = &["title", "label", "detail", "tip", "meta", "product", "owner", "domain", "means", "unit", "alt", "formula"];
+    let plain = FREE.contains(&name) && args.iter().all(|a| syntax::as_word(a).is_some());
+    let words = if plain { format!(". Text goes in double quotes, as in `{name} \"{}\"`", v.join(" ")) } else { String::new() };
+    format!("`{name}` takes one value{words}")
 }
 
 fn whole(v: &str, at: &Span, name: &str) -> Result<usize> {
@@ -306,7 +321,7 @@ impl Eval<'_> {
         self.volumes();
         self.pictures();
         let at = Span { file: name.into(), line: 1, col: 1, len: 0 };
-        if self.m[ROOT].is_leaf() && self.m.terms.is_empty() && self.defs.is_empty() && self.bad.is_empty() {
+        if self.m[ROOT].is_leaf() && self.m.terms.is_empty() && self.defs.is_empty() && self.defined.is_empty() && self.bad.is_empty() {
             self.bad.push(Diagnostic::error("E201", &at, "nothing to draw"));
         }
         // Ideas come before systems, so a file can hold only those.
@@ -369,7 +384,15 @@ impl Eval<'_> {
                 )?;
                 if module.is_none() && !known {
                     let near = closest(kind, self.m.kinds.names().filter(|k| *k != "any").chain(self.modules.keys().map(String::as_str)));
-                    self.bad.push(Diagnostic::error("E209", &s.at, format!("there's no kind called `{kind}`")).suggest(near));
+                    let block = matches!(kind.as_str(), "rule" | "view" | "module" | "pattern" | "environment" | "trace");
+                    self.bad.push(if block || matches!(kind.as_str(), "entity" | "term" | "class") {
+                        let end = if block { " { ... }" } else { "" };
+                        Diagnostic::error("E209", &s.at, format!("{kind} isn't a kind of element. Write it without `=`, as in `{kind} {name} \"Label\"{end}`"))
+                    } else if near.is_none() && syntax::is_setting(&name) {
+                        Diagnostic::error("E209", &s.at, format!("there's no kind called `{kind}`. A setting has no `=`, so write `{name} {kind}`"))
+                    } else {
+                        Diagnostic::error("E209", &s.at, format!("there's no kind called `{kind}`")).suggest(near)
+                    });
                 }
                 for (e, word) in [(label, "label"), (detail, "detail")] {
                     if let Some(e) = e {
@@ -578,7 +601,7 @@ impl Eval<'_> {
         }
         let many = matches!(name, "tag" | "grain" | "show" | "columns" | "bands" | "lines" | "at");
         if (TOP.contains(&name) || INSIDE.contains(&name) || name == "alt") && !many && v.len() > 1 {
-            return fail("E214", at, format!("`{name}` takes one value"));
+            return fail("E214", at, one_value(name, args, &v));
         }
         let one = v.first().cloned().unwrap_or_default();
         let name = if name == "view as" { "view" } else { name };
@@ -677,9 +700,18 @@ impl Eval<'_> {
                     let kind = self.m[n].kind.clone();
                     let own = self.m.kinds.props(&kind).into_iter().map(|p| p.name.as_str());
                     let near = closest(name, INSIDE.iter().chain(REST).copied().chain(own));
+                    self.other_ways(name, &v, at)?;
+                    if let [t] = &v[..]
+                        && near.is_none()
+                        && syntax::data_type(t)
+                    {
+                        return fail("E216", at, format!("`{name}` isn't a property of `{kind}`. A column has a colon, as in `{name}: {t}`"));
+                    }
                     return Err(Box::new(Diagnostic::error("E216", at, format!("`{name}` isn't a property of `{kind}`")).suggest(near)));
                 }
-                let near = closest(name, TOP.iter().chain(INSIDE).chain(REST).copied());
+                self.other_ways(name, &v, at)?;
+                const LINES: &[&str] = &["include", "only", "focus", "kind", "module", "environment", "trace", "rule", "pattern", "extend", "without", "moved", "waive"];
+                let near = closest(name, TOP.iter().chain(REST).chain(LINES).copied());
                 if near.is_none() {
                     return fail("E108", at, format!("`{name}` needs `= kind` to declare it, or an arrow to connect it"));
                 }
@@ -687,6 +719,27 @@ impl Eval<'_> {
             }
         }
         Ok(())
+    }
+
+    /// Says how to write a line that means something in another language, or
+    /// that has its kind and its name the wrong way round.
+    fn other_ways(&self, name: &str, v: &[String], at: &Span) -> Result<()> {
+        if let Some(say) = syntax::habit(name) {
+            return fail("E108", at, say);
+        }
+        match v.first() {
+            Some(first) if self.m.kinds.get(name).is_some() || self.modules.contains_key(name) => {
+                let own = !first.contains(|c| !syntax::word_char(c));
+                let (own, label) = (if own { first.as_str() } else { "web" }, if own { v.get(1) } else { Some(first) });
+                let label = label.map_or(String::new(), |l| format!(" \"{l}\""));
+                fail("E108", at, format!("an element's name comes first, as in `{own} = {name}{label}`"))
+            }
+            Some(kind) if self.m.kinds.get(kind).is_some() || self.modules.contains_key(kind) => {
+                let label = v.get(1).map_or(String::new(), |l| format!(" \"{l}\""));
+                fail("E108", at, format!("an element is declared with `=`, as in `{name} = {kind}{label}`"))
+            }
+            _ => Ok(()),
+        }
     }
 
     /// The name of a picture. A name with an ending is a file beside the
@@ -864,7 +917,26 @@ impl Eval<'_> {
         Ok(())
     }
 
+    /// Catches `owner: finance` and `api: service`, which would make a column.
+    /// Quotes around the name say that a column is what's meant.
+    fn stray_colon(&self, f: &syntax::Column, at: &Span, n: Id) -> Result<()> {
+        let Some(name) = syntax::as_word(&f.name) else { return Ok(()) };
+        if !f.inside.is_empty() || f.key || f.entity.is_some() || !f.body.is_empty() || syntax::data_type(&f.word) || self.types.contains_key(&f.word) {
+            return Ok(());
+        }
+        let own = |n: Id| self.m.kinds.prop(&self.m[n].kind, name).is_some();
+        if syntax::is_setting(name) || own(n) {
+            let column = if n == ROOT { String::new() } else { format!(". For a column, put its name in quotes, as in `\"{name}\": {}`", f.word) };
+            return fail("E214", at, format!("a setting has no colon, so write `{name} {}`{column}", f.word));
+        }
+        if self.m.kinds.get(&f.word).is_some() || self.modules.contains_key(&f.word) {
+            return fail("E108", at, format!("a colon makes a column. To declare an element, write `{name} = {}`", f.word));
+        }
+        Ok(())
+    }
+
     fn field(&mut self, s: &Stmt, f: &syntax::Column, n: Id, env: &Env) -> Result<()> {
+        self.stray_colon(f, &s.at, n)?;
         let f = &self.typed(f, &s.at)?;
         let name = flat(&f.name, self.cx(env))?;
         let entity = f.entity.as_ref().map(|e| flat(e, self.cx(env))).transpose()?.unwrap_or_default();

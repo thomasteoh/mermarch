@@ -99,5 +99,11 @@ pub fn compile_with(name: &str, source: &str, loader: &dyn Loader, options: &Com
     // One missing bracket can set off the same complaint many times.
     let mut seen = std::collections::BTreeSet::new();
     c.problems.retain(|p| seen.insert((p.at.clone(), p.message.clone())));
+    // A line that couldn't be read says why, and the rest is guesswork.
+    let line = |p: &Diagnostic| (p.at.file.clone(), p.at.line);
+    let unread: std::collections::BTreeSet<_> = c.problems.iter().filter(|p| matches!(p.code, "E101" | "E102" | "E111")).map(line).collect();
+    c.problems.retain(|p| !matches!(p.code, "E108" | "E202" | "E216" | "E217") || !unread.contains(&line(p)));
+    // In the order they'd be read, this file before the ones it includes.
+    c.problems.sort_by_cached_key(|p| (&*p.at.file != name, p.at.file.clone(), p.at.line));
     c
 }

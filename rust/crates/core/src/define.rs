@@ -448,7 +448,8 @@ impl Eval<'_> {
 
     /// Adds the changes of the environment that was asked for.
     pub fn environment(&mut self, file: &str) {
-        let start = Span { file: file.into(), line: 1, col: 1, len: 0 };
+        // Asked for on the command line, so no line of the file is to blame.
+        let start = Span { file: file.into(), ..Span::default() };
         let mut wanted = self.wanted.take();
         if let Some(name) = &self.options.view {
             let held = self.held.iter().find_map(|h| match &h.what {

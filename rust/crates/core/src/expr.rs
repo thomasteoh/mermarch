@@ -498,6 +498,9 @@ fn fill(parts: &[Part], e: &Expr, cx: Cx) -> Result<String> {
             Part::Hole(n) => match lookup(n.split('.'), cx, &e.at)? {
                 Some(Val::L(..) | Val::R(..)) => return fail("E203", &e.at, format!("`{n}` is a list or record, so it can't go in text")),
                 Some(v) => out += &show(&v, e, cx)?,
+                None if n.split_once('-').is_some_and(|(a, _)| cx.env.contains_key(a)) => {
+                    return fail("E202", &e.at, format!("`{n}` isn't defined here. There's no arithmetic, so work the number out and write that"));
+                }
                 None => return fail("E202", &e.at, format!("`{n}` isn't defined here. Write `\\{{` for a brace that isn't a variable")),
             },
         }
