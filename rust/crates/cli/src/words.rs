@@ -44,7 +44,7 @@ const fn s(name: &'static str, place: Where, about: &'static str, takes: &'stati
     Setting { name, place, about, takes }
 }
 
-const VIEWS: &[&str] = &["flow", "layers", "map", "board", "entities", "matrix", "transit", "meaning", "focus"];
+const VIEWS: &[&str] = &["flow", "layers", "map", "board", "concepts", "entities", "matrix", "transit", "meaning", "focus"];
 const YES: &[&str] = &["yes", "no"];
 
 /// What a named view can set for itself, out of what a file can.
@@ -126,6 +126,7 @@ pub const SETTINGS: &[Setting] = &[
     s("at", Where::Element, "Its column and band on a board", &[]),
     s("look", Where::Element, "How the card is drawn", Look::WORDS),
     s("shape", Where::Element, "The outline of the card", Shape::WORDS),
+    s("means", Where::Line, "What it means, between two entities", &[]),
     s("head", Where::Line, "What the line ends with", End::WORDS),
     s("tail", Where::Line, "What the line starts with", End::WORDS),
     s("tip", Where::Line, "Words shown when someone points at it", &[]),
@@ -171,6 +172,7 @@ pub const SETTINGS: &[Setting] = &[
     s("owner", Where::Term, "Who decides what it means", &[]),
     s("also", Where::Term, "Other names people use for it", &[]),
     s("key", Where::Term, "What tells one from another", &[]),
+    s("domain", Where::Term, "The part of the business an entity belongs to", &[]),
     s("look", Where::Look, "How the card is drawn", Look::WORDS),
     s("shape", Where::Look, "The outline of the card", Shape::WORDS),
     s("fill", Where::Look, "The colour of the card, in quotes", &[]),

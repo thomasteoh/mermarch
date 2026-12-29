@@ -270,7 +270,7 @@ And the last one sorts everything by what it is. Nothing was drawn by hand, so n
 include "bakery.mermarch"
 ```
 
-[Views](views.md) lists all nine.
+[Views](views.md) lists all ten.
 
 ## Step 8: write a rule, and watch it fail
 

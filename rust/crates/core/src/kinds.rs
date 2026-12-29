@@ -235,6 +235,25 @@ words! {
     /// What a line ends with.
     End { None "none", Arrow "arrow", Open "open", Hollow "hollow", Diamond "diamond", Circle "circle", Bar "bar", Many "many" }
 }
+words! {
+    /// How many of one entity go with how many of another, read from left to
+    /// right.
+    Ratio { OneOne "one to one", OneMany "one to many", ManyOne "many to one", ManyMany "many to many" }
+}
+impl Ratio {
+    /// Whether there can be many at the start, and at the end.
+    pub fn ends(self) -> (bool, bool) {
+        (matches!(self, Self::ManyOne | Self::ManyMany), matches!(self, Self::OneMany | Self::ManyMany))
+    }
+    /// The same fact read from the other end.
+    pub fn back(self) -> Self {
+        match self {
+            Self::OneMany => Self::ManyOne,
+            Self::ManyOne => Self::OneMany,
+            x => x,
+        }
+    }
+}
 words! { Tone { Bronze "bronze", Silver "silver", Gold "gold", Good "good", Warn "warn", Bad "bad" } }
 words! {
     /// `unconfirmed` is something nobody has checked yet.
@@ -246,7 +265,7 @@ words! { Look { Card "card", Bar "bar", Solid "solid", Outline "outline", Plain 
 words! { Shape { Box "box", Round "round", Cylinder "cylinder", Cut "cut", Fold "fold" } }
 words! { Texture { None "none", Hatch "hatch", Crosshatch "crosshatch", Dots "dots", Lines "lines" } }
 words! { Dash { Solid "solid", Dashed "dashed", Dotted "dotted", Long "long" } }
-words! { View { Flow "flow", Layers "layers", Map "map", Board "board", Entities "entities", Matrix "matrix", Transit "transit", Meaning "meaning" } }
+words! { View { Flow "flow", Layers "layers", Map "map", Board "board", Entities "entities", Matrix "matrix", Transit "transit", Meaning "meaning", Concepts "concepts" } }
 words! { Labels { Inline "inline", Numbered "numbered" } }
 words! { Show { Columns "columns", Keys "keys", Formulas "formulas" } }
 

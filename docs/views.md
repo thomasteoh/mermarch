@@ -1,6 +1,6 @@
 # Views
 
-Nine ways to draw one model, how to choose between them, and how to keep several drawings of a system in a single file.
+Ten ways to draw one model, how to choose between them, and how to keep several drawings of a system in a single file.
 
 A model says what exists and how it's joined. A view decides how that's drawn. You change the view with one line, and nothing else in the file has to move.
 
@@ -34,6 +34,7 @@ Start from the question someone is asking you.
 | What supports what, from purpose to platform? | [Layers](layers.md) | Architects, reviewers | Kinds, which carry a layer |
 | Who owns which ground, and where do they meet? | [Map](map.md) | Leaders, new starters | `domain`, or top-level containers |
 | What touches this one thing? | [Focus](focus.md) | Whoever is about to change it | Connections |
+| What does the business deal with? | [Concepts](concepts.md) | Anyone in the business | Entities, and arrows between them |
 | How do the tables join up? | [Entities](entities.md) | Analysts, data modellers | Columns with keys |
 | Is there a line from A to B at all? | [Matrix](matrix.md) | Reviewers, integration teams | Connections |
 | Which sources end up in this report? | [Transit](transit.md) | Data owners, report users | Data lines |
@@ -41,9 +42,9 @@ Start from the question someone is asking you.
 
 If you can't decide, leave the view out. You get a flow, which works with any model that has connections in it.
 
-## One model, nine drawings
+## One model, ten drawings
 
-Here's a bike hire scheme: riders, docks, a ride service, two tables and two reports. It has a little of everything a view could use, so it's longer than most files start out. The sections below draw it nine times without changing it.
+Here's a bike hire scheme: riders, docks, a ride service, two tables and two reports. It has a little of everything a view could use, so it's longer than most files start out. The sections below draw it ten times without changing it.
 
 ```{.mermarch .source file="bikes.mermarch"}
 title "Bike hire"
@@ -54,6 +55,7 @@ term ride "Ride" { means "A bike taken from one dock and returned to another"; o
 term takings "Takings" { means "Fares charged, less refunds"; owner "Finance" }
 entity rider "Rider" { means "Anyone who has hired a bike"; key rider_id; owner "Operations" }
 entity bike "Bike" { means "One bike, from purchase to scrap"; key bike_id; owner "Operations" }
+rider -[hires "many to many"]-> bike
 
 street = group "Street" {
   domain "Rides"; owner "Operations"; at "Rides", "Collect"
@@ -143,6 +145,15 @@ include "bikes.mermarch"
 focus store.rides
 ```
 
+### Concepts
+
+The things the business deals with, and a verb for how they relate. No systems or tables.
+
+```mermarch
+include "bikes.mermarch"
+view concepts
+```
+
 ### Entities
 
 Tables and the business entities their columns point to. The line ends come from the keys, not from connections.
@@ -181,7 +192,7 @@ view meaning
 
 ## Set the view for a file
 
-Write `view` and one of the nine words at the top level. The last one in the file wins, so a file can include another and change its view, which is what every drawing above does.
+Write `view` and one of the ten words at the top level. The last one in the file wins, so a file can include another and change its view, which is what every drawing above does.
 
 Three views need something first. `view board` needs `columns`, and `view focus` needs an element:
 
@@ -259,7 +270,7 @@ What a view can set:
 
 | Setting | What it does |
 |---|---|
-| `as` | Which of the nine views to draw |
+| `as` | Which of the ten views to draw |
 | `title` | Its own title |
 | `only`, `depth`, `lines`, `show`, `labels`, `min_text` | [How much to show](showing-less.md) |
 | `trace x up`, `trace x down`, `follow` | [Data paths](traces.md) |

@@ -50,7 +50,10 @@ The braces in a message take a value such as `{d.label}` or `{c.dataset.owner}`.
 | `every database` | Every element of that kind, and of kinds built on it |
 | `every any` | Every element, whatever its kind |
 | `every column` | Every column of every dataset |
+| `every entity` | Every [entity](concepts.md), such as Customer |
 | `d.columns` | The columns of one dataset |
+| `d.entities` | The entities that its columns stand for |
+| `e.tables` | The elements that hold an entity |
 | `d.reads`, `r.applies_to` | What a line of that kind goes to |
 | `d.read_by`, `d.governed_by` | The same line, from the other end |
 | `[a, b, c]` | A list you write out |
@@ -78,6 +81,23 @@ rule masked "No personal data in gold" {
 
 Nobody marked `contact` as personal. The class came down the lineage, and a column that masks it wouldn't be caught. [Personal data](personal-data.md) has more on that.
 
+### Entities
+
+A rule can hold the business's own ideas to a standard. This one asks for an owner before anyone builds a table:
+
+```{.mermarch .fails}
+entity member "Member" { means "Anyone with a loyalty card"; owner "Marketing" }
+entity visit "Visit" { means "One trip through the door" }
+member -[makes "one to many"]-> visit
+rule agreed "Every entity has an owner" {
+  for e in every entity
+  needs e.owner and e.means
+  says "{e.label} has nobody to say what it means"
+}
+```
+
+`waive agreed on visit { ... }` works as it does for elements. An element called `visit` would come first.
+
 ## What you can test
 
 | Test | True when |
@@ -99,6 +119,8 @@ A setting that isn't there compares as false. `d.rpo <= 1h` is false for a datab
 An element has these facts, and any setting its kind has: `name`, `label`, `path`, `kind`, `detail`, `meta`, `owner`, `domain`, `layer`, `tone`, `status`, `tags`, `class`, `icon`, `tip`, `parent`, `inside`, `columns`, `grain`, `unit`, `formula` and `means`.
 
 A column has `name`, `label`, `path`, `dataset`, `type`, `key`, `unit`, `means`, `entity`, `null`, `values`, `balance`, `watermark`, `how`, `class` and `masks`.
+
+An entity has `name`, `label`, `means`, `owner`, `domain`, `key`, `parent`, `related` and `tables`. `related` is every entity it has a relationship with, either way round.
 
 `yes` and `true` are the same answer, and so are `no` and `false`. A status, tone, layer or `one_of` property can only be one of its words, so a rule that compares it with any other word, such as `d.tone == glod`, is an error.
 

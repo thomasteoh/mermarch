@@ -1,4 +1,4 @@
-use mermarch_core::kinds::{Direction, End, Line, Shape, Show, Status};
+use mermarch_core::kinds::{Direction, End, Line, Shape, Show, Status, View};
 use mermarch_core::{Element, Id, Model, ROOT, Rich, Theme};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
@@ -93,7 +93,9 @@ pub fn mermaid(m: &Model, t: &Theme) -> String {
             End::Bar => "x",
             _ => arrow,
         };
-        let (mut head, mut tail) = (end(e.head, ">"), end(e.tail, "<"));
+        // The words on a line between ideas say how many.
+        let ideas = m.ask.view == Some(View::Concepts);
+        let (mut head, mut tail) = (end(e.head, ">"), if ideas { "" } else { end(e.tail, "<") });
         let body = match e.line {
             Line::Request => "--",
             Line::Data => "==",

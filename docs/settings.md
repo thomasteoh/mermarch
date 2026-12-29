@@ -46,7 +46,7 @@ These choose what's drawn.
 
 | Setting | Values | If you leave it out | More |
 |---|---|---|---|
-| `view` | `flow`, `layers`, `map`, `board`, `entities`, `matrix`, `transit`, `meaning`, `focus` | `flow` | [Views](views.md) |
+| `view` | `flow`, `layers`, `map`, `board`, `concepts`, `entities`, `matrix`, `transit`, `meaning`, `focus` | `flow` | [Views](views.md) |
 | `depth` | A number of levels of containers | All of them | [Showing less](showing-less.md) |
 | `only` | Names | Everything | [Showing less](showing-less.md) |
 | `focus` | A name | Nothing | [Focus](focus.md) |
@@ -210,7 +210,7 @@ show columns
 | Setting | Values | More |
 |---|---|---|
 | `key` | On its own, after the type | [Data](data.md) |
-| `-> NAME` | The entity or table it points at | [Entities](entities.md) |
+| `-> NAME` | The entity it points at | [Entities](entities.md) |
 | `from` | Columns it comes from, or `none` | [Lineage](lineage.md) |
 | `how` | What was done to it, in words | [Lineage](lineage.md) |
 | `watermark` | `yes`, `no`. Marks what an incremental load goes by | [Lineage](lineage.md) |
@@ -333,7 +333,8 @@ What an [interactive page](interactive.md) does. It has no effect on a still pic
 | In | Settings | More |
 |---|---|---|
 | `term` | `means`, `owner`, `also` | [Terms](terms.md) |
-| `entity` | `means`, `owner`, `key` | [Entities](entities.md) |
+| `entity` | `means`, `owner`, `key`, `domain` | [Concepts](concepts.md) |
+| An arrow between entities | `means` | [Concepts](concepts.md) |
 | `class` | `means`, `owner` | [Personal data](personal-data.md) |
 | `control` | `framework`, `clause`, `owner`, `evidence` | [Governance](governance.md) |
 | `rule` | `for`, `needs`, `says`, `severity` (`error` or `warning`, default `error`) | [Rules](rules.md) |

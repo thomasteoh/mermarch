@@ -11,7 +11,7 @@ use crate::many::many;
 use crate::{Faces, Icons, Setup, Sheet, stroke};
 use mermarch_core::kinds::{Line, Status, View};
 use mermarch_core::theme::Interact;
-use mermarch_core::{Compiled, Diagnostic, Id, Model, ROOT, Severity, Theme, focus::focus, theme, view};
+use mermarch_core::{Compiled, Diagnostic, Id, Model, ROOT, Severity, Theme, concepts, focus::focus, theme, view};
 use mermarch_layout::{Ground, Part, Point, Rect, Route, Scene, arrange};
 use pieces::{Store, groups, lines, numbers, quotes, shorten, tenths, without};
 use serde::Serialize;
@@ -50,7 +50,8 @@ pub struct Named {
 struct Order {
     list: Vec<Id>,
     at: BTreeMap<Id, usize>,
-    /// Entities come after the elements, then terms.
+    /// Entities come after the elements, then terms, then the domains that
+    /// entities are in.
     by_path: BTreeMap<String, usize>,
 }
 
@@ -58,8 +59,15 @@ impl Order {
     fn new(m: &Model) -> Self {
         let list = m.walk(ROOT);
         let at = list.iter().enumerate().map(|(i, &e)| (e, i)).collect();
-        let entities = m.entities.iter().map(|n| facts::entity(&n.name));
-        let by_path = list.iter().map(|&e| m[e].path.clone()).chain(entities).chain(m.terms.iter().map(|t| facts::term(&t.name))).zip(0..).collect();
+        let entities = m.entities.iter().map(|n| concepts::entity_id(&n.name));
+        let by_path = list
+            .iter()
+            .map(|&e| m[e].path.clone())
+            .chain(entities)
+            .chain(m.terms.iter().map(|t| facts::term(&t.name)))
+            .chain(concepts::domains(m).into_iter().map(concepts::domain_id))
+            .zip(0..)
+            .collect();
         Self { list, at, by_path }
     }
 }
@@ -288,8 +296,8 @@ pub fn html(c: &Compiled, o: &Page) -> Result<(String, Vec<Diagnostic>), Diagnos
     }
     // Tables have relationships in place of connections, and entities too.
     for (v, list) in relations {
-        let m = views[v].n.map_or(&full, |n| &o.named[n].model);
-        worlds.push(World { base: Some(views[v].e), elements: facts::extras(m), links: facts::relations(list) });
+        let (m, by) = views[v].n.map_or((&full, &own), |n| (&o.named[n].model, &others[n]));
+        worlds.push(World { base: Some(views[v].e), elements: facts::extras(m, by.list.len()), links: facts::relations(list) });
         views[v].e = worlds.len() - 1;
     }
     let name = o.opens.filter(|x| o.named.iter().any(|n| n.name == *x));
@@ -345,6 +353,8 @@ fn worth(m: &Model, v: View) -> bool {
         View::Board => !m.ask.columns.is_empty(),
         View::Entities => !m.entities.is_empty() || m.elements.iter().any(|e| e.is_leaf() && !e.fields.is_empty()),
         View::Meaning => !m.terms.is_empty(),
+        // Without a relationship or a domain it's a page of loose cards.
+        View::Concepts => !m.relationships.is_empty() || m.entities.iter().any(|n| !n.parent.is_empty() || !n.domain.is_empty()),
         View::Matrix => !m.edges.is_empty(),
         View::Transit => m.edges.iter().any(|e| e.line == Line::Data),
         _ => true,
@@ -360,13 +370,18 @@ fn jobs(m: &Model, order: &[Id], asked: Option<View>, named: &[Named]) -> Vec<Jo
         n
     };
     let levels = order.iter().map(|&i| level(i)).max().unwrap_or(1);
-    let mut out: Vec<Job> = (1..=levels.min(MOST_LEVELS)).map(|l| Job { kind: "flow", depth: if l == levels { 0 } else { l }, root: None, named: None }).collect();
+    // A file of ideas alone has nothing to put in the views that draw a system.
+    let system = !order.is_empty() || matches!(asked, None | Some(View::Flow));
+    let mut out: Vec<Job> =
+        (1..=levels.min(MOST_LEVELS)).filter(|_| system).map(|l| Job { kind: "flow", depth: if l == levels { 0 } else { l }, root: None, named: None }).collect();
     // Cutting the list short must not lose the view that shows everything.
     if levels > MOST_LEVELS {
         out.push(Job { kind: "flow", depth: 0, root: None, named: None });
     }
     // The one that was asked for is there even when it's empty.
-    let whole = [View::Layers, View::Map, View::Board, View::Entities, View::Matrix, View::Transit, View::Meaning].into_iter().filter(|&v| worth(m, v) || asked == Some(v));
+    let whole = [View::Layers, View::Map, View::Board, View::Entities, View::Matrix, View::Transit, View::Meaning, View::Concepts]
+        .into_iter()
+        .filter(|&v| if system || !matches!(v, View::Layers | View::Map) { worth(m, v) || asked == Some(v) } else { asked == Some(v) });
     out.extend(whole.map(|v| Job { kind: v.word(), depth: 0, root: None, named: None }));
     out.extend((0..named.len()).map(|n| Job { kind: "named", depth: 0, root: None, named: Some(n) }));
     if order.len() <= MOST_FOCUS {
@@ -379,6 +394,11 @@ fn draw(full: &Model, job: &Job, faces: &Faces, sheet: &mut Sheet, o: &Page, ids
     let mut m = match (job.root, job.named) {
         (_, Some(n)) => shown(&o.named[n].model),
         (Some(r), _) => focus(full, r, o.hops),
+        _ if job.kind == View::Concepts.word() => {
+            let mut full = full.clone();
+            full.ask.view = Some(View::Concepts);
+            view::view(&full, 0)
+        }
         _ => view::view(full, job.depth),
     };
     if job.named.is_none() {
@@ -393,14 +413,14 @@ fn draw(full: &Model, job: &Job, faces: &Faces, sheet: &mut Sheet, o: &Page, ids
     m.ask.follow = None;
     let mut scene = arrange(&m, faces, o.theme.compact).map_err(|e| Diagnostic::error("E400", &Default::default(), e.to_string()))?;
     let kind = m.ask.view.filter(|_| job.root.is_none());
-    if job.named.is_none() && kind != asked && matches!(kind, Some(View::Map | View::Entities | View::Matrix | View::Transit | View::Meaning)) {
+    if job.named.is_none() && kind != asked && matches!(kind, Some(View::Map | View::Entities | View::Matrix | View::Transit | View::Meaning | View::Concepts)) {
         // Nobody asked for this one, so what it leaves out is no fault.
         scene.warnings.clear();
         if kind == Some(View::Transit) && scene.routes.iter().all(|r| r.track.is_none()) {
             return Ok(None); // too large, so it's a flow drawing
         }
     }
-    let mut out = cut(scene, job, sheet, ids, matches!(kind, Some(View::Entities | View::Meaning)));
+    let mut out = cut(scene, job, sheet, ids, matches!(kind, Some(View::Entities | View::Meaning | View::Concepts)));
     out.like = kind.filter(|_| job.named.is_some()).map(View::word);
     Ok(Some(out))
 }

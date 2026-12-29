@@ -50,7 +50,7 @@ pub fn quiet<'a>(m: &'a Model, measure: Measure, steps: &[Step]) -> Cow<'a, Mode
     }
     // Only a flow has room to spell labels out.
     let hide = match m.ask.view {
-        None | Some(View::Flow | View::Entities | View::Meaning) => numbered(m, measure),
+        None | Some(View::Flow | View::Entities | View::Meaning | View::Concepts) => numbered(m, measure),
         _ => m.ask.labels != Some(Labels::Inline),
     };
     let mut out = m.clone();

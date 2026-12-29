@@ -27,6 +27,7 @@ pub enum What {
     Connection,
     Term,
     Entity,
+    Relationship,
     Class,
     Rule,
     Waiver,
@@ -313,27 +314,42 @@ impl<'a> Differ<'a> {
     /// What isn't drawn has a name of its own.
     fn named(&mut self) {
         let list = |v: &[String]| sorted(v.iter().cloned());
-        let facts = |all: [(&str, String); 4]| all.into_iter().map(|(k, v)| (k.to_string(), v)).collect::<Facts>();
+        let facts = |all: Vec<(&str, String)>| all.into_iter().map(|(k, v)| (k.to_string(), v)).collect::<Facts>();
         let terms = |m: &'a Model| {
             m.terms
                 .iter()
-                .map(|t| (t.name.as_str(), (&t.at, facts([("label", t.label.clone()), ("means", t.means.clone()), ("owner", t.owner.clone()), ("also", list(&t.also))]))))
+                .map(|t| (t.name.as_str(), (&t.at, facts(vec![("label", t.label.clone()), ("means", t.means.clone()), ("owner", t.owner.clone()), ("also", list(&t.also))]))))
                 .collect()
         };
         let entities = |m: &'a Model| {
             m.entities
                 .iter()
-                .map(|t| (t.name.as_str(), (&t.at, facts([("label", t.label.clone()), ("means", t.means.clone()), ("owner", t.owner.clone()), ("key", list(&t.key))]))))
+                .map(|t| {
+                    let parent = ("kind of", t.parent.clone());
+                    let all = vec![("label", t.label.clone()), ("means", t.means.clone()), ("owner", t.owner.clone()), ("key", list(&t.key)), ("domain", t.domain.clone()), parent];
+                    (t.name.as_str(), (&t.at, facts(all)))
+                })
                 .collect()
         };
         let classes = |m: &'a Model| {
-            m.classes
-                .iter()
-                .map(|t| (t.name.as_str(), (&t.at, facts([("label", t.label.clone()), ("means", t.means.clone()), ("owner", t.owner.clone()), ("", String::new())]))))
-                .collect()
+            m.classes.iter().map(|t| (t.name.as_str(), (&t.at, facts(vec![("label", t.label.clone()), ("means", t.means.clone()), ("owner", t.owner.clone())])))).collect()
         };
         self.words(What::Term, terms(self.old), terms(self.new));
         self.words(What::Entity, entities(self.old), entities(self.new));
+        // One name for what's said about two entities, whichever way round it's
+        // written.
+        let ids = |m: &Model| -> Vec<String> {
+            let id = |r: &Relationship| format!("{} {} {}", r.from, r.verb, r.to);
+            m.relationships.iter().map(id).collect()
+        };
+        let (was, now) = (ids(self.old), ids(self.new));
+        fn told<'m>(m: &'m Model, ids: &'m [String]) -> BTreeMap<&'m str, (&'m Span, Facts)> {
+            let facts = |r: &Relationship, id: &str| {
+                [("label", id), ("how many", r.ratio.map_or("", |x| x.word())), ("means", &r.means)].map(|(k, v)| (k.to_string(), v.to_string())).into()
+            };
+            m.relationships.iter().zip(ids).map(|(r, id)| (id.as_str(), (&r.at, facts(r, id)))).collect()
+        }
+        self.words(What::Relationship, told(self.old, &was), told(self.new, &now));
         self.words(What::Class, classes(self.old), classes(self.new));
         self.checks();
     }
@@ -723,7 +739,7 @@ fn compare(mut old: Facts, new: Facts) -> Vec<Setting> {
 
 impl What {
     pub fn word(self) -> &'static str {
-        ["element", "column", "connection", "term", "entity", "class", "rule", "waiver", "control", "pattern"][self as usize]
+        ["element", "column", "connection", "term", "entity", "relationship", "class", "rule", "waiver", "control", "pattern"][self as usize]
     }
 }
 

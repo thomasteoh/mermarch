@@ -164,9 +164,11 @@ impl<'a> Stage<'a> {
         let mut out = Vec::new();
         if kind == "column" {
             m.walk(ROOT).into_iter().for_each(|i| out.extend((0..m[i].fields.len()).map(|k| Val::C(i, k))));
+        } else if kind == "entity" && m.kinds.get(kind).is_none() {
+            out.extend((0..m.entities.len()).map(Val::N));
         } else {
             if m.kinds.get(kind).is_none() {
-                let near = closest(kind, m.kinds.names().chain(["column"]));
+                let near = closest(kind, m.kinds.names().chain(["column", "entity"]));
                 return Err(Box::new(Diagnostic::error("E209", &e.at, format!("there's no kind called `{kind}`")).suggest(near)));
             }
             let mut is: BTreeMap<&str, bool> = BTreeMap::new();

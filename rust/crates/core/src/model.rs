@@ -203,6 +203,8 @@ pub struct Term {
     pub means: String,
     pub owner: String,
     pub also: Vec<String>,
+    #[serde(skip)]
+    pub origin: Origin,
     pub at: Span,
 }
 
@@ -213,7 +215,37 @@ pub struct Entity {
     pub means: String,
     pub owner: String,
     pub key: Vec<String>,
+    /// The entity this is a kind of, or empty. It hands down its owner, domain
+    /// and key.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub parent: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub domain: String,
+    /// Whether the key is its own, and not its parent's.
+    #[serde(skip)]
+    pub own_key: bool,
+    #[serde(skip)]
+    pub origin: Origin,
     pub at: Span,
+}
+
+/// What one entity has to do with another, such as a customer places orders.
+#[derive(Clone, Debug, Serialize)]
+pub struct Relationship {
+    pub from: String,
+    pub to: String,
+    pub verb: String,
+    #[serde(skip_serializing_if = "Option::is_none", serialize_with = "ratio_word")]
+    pub ratio: Option<Ratio>,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub means: String,
+    #[serde(skip)]
+    pub origin: Origin,
+    pub at: Span,
+}
+
+fn ratio_word<S: Serializer>(r: &Option<Ratio>, s: S) -> Result<S::Ok, S::Error> {
+    s.serialize_str(r.map_or("", Ratio::word))
 }
 
 /// What the source asks of the drawing. It never changes the model.
@@ -286,6 +318,8 @@ pub struct Model {
     pub rules: Vec<Rule>,
     pub terms: Vec<Term>,
     pub entities: Vec<Entity>,
+    /// Between entities, in the order they're written.
+    pub relationships: Vec<Relationship>,
     /// In the order of their letters.
     pub refs: Vec<Reference>,
     /// Styles the legend explains, settled by `theme::dress`.
@@ -333,6 +367,7 @@ impl Default for Model {
             rules: vec![],
             terms: vec![],
             entities: vec![],
+            relationships: vec![],
             refs: vec![],
             keys: vec![],
             ask: Ask::default(),
@@ -606,6 +641,8 @@ impl Serialize for Model {
             terms: &'a [Term],
             entities: &'a [Entity],
             #[serde(skip_serializing_if = "<[_]>::is_empty")]
+            relationships: &'a [Relationship],
+            #[serde(skip_serializing_if = "<[_]>::is_empty")]
             refs: &'a [Reference],
             #[serde(skip_serializing_if = "Option::is_none")]
             board: Option<Board<'a>>,
@@ -729,6 +766,7 @@ impl Serialize for Model {
             connections: connections.collect(),
             terms: &self.terms,
             entities: &self.entities,
+            relationships: &self.relationships,
             refs: &self.refs,
             notes: &self.notes,
             board: (!ask.columns.is_empty() || !ask.bands.is_empty()).then_some(Board { columns: &ask.columns, bands: &ask.bands }),

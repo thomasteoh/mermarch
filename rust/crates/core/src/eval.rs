@@ -124,6 +124,8 @@ pub(crate) struct Eval<'a> {
     /// Elements before this one have their properties settled.
     pub settled: usize,
     pairs: BTreeMap<(String, String), Vec<&'static Relation>>,
+    /// Relationships between entities, to catch one that's said twice.
+    related: BTreeMap<(String, String, String), Span>,
     pub options: &'a CompileOptions,
 }
 
@@ -138,6 +140,7 @@ pub(crate) fn begin<'a>(name: &str, source: &str, loader: &'a dyn Loader, option
         said: BTreeMap::new(),
         edges: vec![],
         hops: 0,
+        related: BTreeMap::new(),
         rules: vec![],
         ruled: BTreeMap::new(),
         picks: vec![],
@@ -271,6 +274,8 @@ impl Eval<'_> {
             self.note(r);
         }
         self.maker = Origin::Declared;
+        let bad = crate::concepts::hand_down(&mut self.m);
+        self.bad.extend(bad);
         self.place();
         self.remove();
         self.early();
@@ -303,6 +308,11 @@ impl Eval<'_> {
         let at = Span { file: name.into(), line: 1, col: 1, len: 0 };
         if self.m[ROOT].is_leaf() && self.m.terms.is_empty() && self.defs.is_empty() && self.bad.is_empty() {
             self.bad.push(Diagnostic::error("E201", &at, "nothing to draw"));
+        }
+        // Ideas come before systems, so a file can hold only those.
+        if self.m[ROOT].is_leaf() && !self.m.entities.is_empty() {
+            let asks = self.m.views.iter_mut().map(|v| &mut v.ask).chain([&mut self.m.ask]);
+            asks.for_each(|a| a.view = a.view.or(Some(View::Concepts)));
         }
         self.show_view(&at);
         if self.options.strict {
@@ -792,12 +802,13 @@ impl Eval<'_> {
         use std::collections::btree_map::Entry;
         let mut out: BTreeMap<String, (Span, Vec<String>)> = BTreeMap::new();
         for s in body {
+            let say = |all: &[&str]| all.iter().filter(|a| **a != syntax::PARENT).copied().collect::<Vec<_>>().join(", ");
             let Node::Set { name, args, body: None } = &s.node else {
-                return fail("E216", &s.at, format!("{what} can set {}", allowed.join(", ")));
+                return fail("E216", &s.at, format!("{what} can set {}", say(allowed)));
             };
             if !allowed.contains(&name.as_str()) {
                 let near = closest(name, allowed.iter().copied());
-                return Err(Box::new(Diagnostic::error("E216", &s.at, format!("{what} can set {}, not `{name}`", allowed.join(", "))).suggest(near)));
+                return Err(Box::new(Diagnostic::error("E216", &s.at, format!("{what} can set {}, not `{name}`", say(allowed))).suggest(near)));
             }
             let v: Vec<String> = args.iter().map(|a| flat(a, self.cx(env))).collect::<Result<_>>()?;
             if v.len() != 1 && !many.contains(&name.as_str()) {
@@ -820,19 +831,23 @@ impl Eval<'_> {
         }
         let allowed: &[&str] = match kind {
             "term" => &["means", "owner", "also"],
-            "entity" => &["means", "owner", "key"],
+            "entity" => &["means", "owner", "key", "domain", syntax::PARENT],
             _ => &["means", "owner"],
         };
         let mut got = self.settings(body, env, &format!("`{kind}`"), allowed, &["also", "key"])?;
         let mut take = |k: &str| got.remove(k).map(|x| x.1).unwrap_or_default();
         let (name, label, at) = (v[0].clone(), v.last().cloned().unwrap_or_default(), at.clone());
+        let origin = self.maker.clone();
         let (means, owner, also, key) = (take("means").join(" "), take("owner").join(" "), take("also"), take("key"));
         let word = ["term", "entity", "class"].into_iter().find(|w| *w == kind).unwrap_or_default();
         self.define(word, &name, &at)?;
         match kind {
-            "term" => self.m.terms.push(Term { name, label, means, owner, also, at }),
-            "entity" => self.m.entities.push(Entity { name, label, means, owner, key, at }),
-            _ => self.m.classes.push(Class { name, label, means, owner, at }),
+            "term" => self.m.terms.push(Term { name, label, means, owner, also, origin, at }),
+            "entity" => {
+                let (domain, parent) = (take("domain").join(" "), take(syntax::PARENT).concat());
+                self.m.entities.push(Entity { name, label, means, owner, own_key: !key.is_empty(), key, parent, domain, origin, at });
+            }
+            _ => self.m.classes.push(Class { name, label, means, owner, origin, at }),
         }
         Ok(())
     }
@@ -950,6 +965,9 @@ impl Eval<'_> {
             let near = near(&mut self.hunts, name, e.children.len(), e.children.iter().map(|&c| self.m[c].name.as_str()));
             return Err(Box::new(Diagnostic::error("E217", &r.at, format!("`{}` has nothing inside it called `{name}`", e.path)).suggest(near)));
         }
+        if names.len() == 1 && self.is_entity(&names[0]) {
+            return fail("E217", &r.at, format!("`{}` is an entity, and this needs the name of an element", names[0]));
+        }
         let near = near(&mut self.hunts, &names[0], self.m.elements.len(), self.m.elements[1..].iter().map(|e| e.name.as_str()));
         // The name exists, but inside something that has to be named too.
         let near = near.map(|n| self.m.elements[1..].iter().find(|e| n == names[0] && e.name == n).map_or(n, |e| e.path.clone()));
@@ -964,7 +982,93 @@ impl Eval<'_> {
         Err(Box::new(Diagnostic::error("E217", &r.at, format!("nothing here is called `{}`{why}", names.join("."))).suggest(near)))
     }
 
+    pub fn is_entity(&self, name: &str) -> bool {
+        !self.m.entities.is_empty() && self.defs.contains_key(&("entity", name.to_string()))
+    }
+
+    /// Reads a connection between entities, which says what they have to do
+    /// with each other. It's one when every name is an entity's, and either
+    /// they aren't all drawn as well or the arrow says something that only
+    /// entities can. False means it's between elements.
+    fn relate(&mut self, p: &Pending) -> Result<bool> {
+        let link = &*p.link;
+        let (mut names, mut all, mut drawn, mut stray) = (Vec::new(), true, true, None);
+        if !self.m.entities.is_empty() {
+            for r in std::iter::once(&link.from).chain(link.hops.iter().map(|h| &h.to)) {
+                let (found, at) = self.follow(r, p.scope, &p.env)?;
+                let is = at.is_some_and(|x| x.1 == found.len());
+                let entity = found.len() == 1 && self.is_entity(&found[0]);
+                if entity && !is {
+                    stray.get_or_insert(found[0].clone());
+                }
+                (all, drawn) = (all && entity, drawn && is);
+                names.push((found.join("."), is, entity, &r.at));
+            }
+        }
+        let special = link.hops.iter().any(|h| h.verb.is_some() || h.ratio.is_some());
+        if !(all && !names.is_empty() && (!drawn || special || link.hops.iter().any(|h| relation(&h.relation).is_none()))) {
+            if let Some(entity) = stray {
+                // Leaving it to make a box would hide what was meant.
+                let other = names.iter().find(|n| !n.2);
+                if let Some((name, false, _, at)) = other {
+                    let near = near(&mut self.hunts, name, self.m.entities.len(), self.m.entities.iter().map(|e| e.name.as_str()));
+                    return Err(Box::new(Diagnostic::error("E222", at, format!("there's no entity called `{name}`, and `{entity}` is one")).suggest(near)));
+                }
+                let name = other.map_or("", |n| &n.0);
+                let say = format!(
+                    "`{entity}` is an entity and `{name}` is an element, so an arrow can't join them. Point a column of `{name}` at it, as in `{entity}_id: string -> {entity}`"
+                );
+                return fail("E229", &p.at, say);
+            }
+            if special {
+                return fail("E219", &p.at, "words in quotes inside an arrow are for entities. Between elements, name a relation such as `-[writes]->` and put a label at the end");
+            }
+            return Ok(false);
+        }
+        let mut means = String::new();
+        for s in &link.props {
+            match &s.node {
+                Node::Set { name, args, body: None } if name == "means" && args.len() == 1 => means = flat(&args[0], self.cx(&p.env))?,
+                _ => return fail("E216", &s.at, "a connection between entities can only set `means`"),
+            }
+        }
+        for (i, h) in link.hops.iter().enumerate() {
+            let (mut from, mut to) = (&names[i].0, &names[i + 1].0);
+            match h.arrow {
+                Arrow::Right => {}
+                Arrow::Left => std::mem::swap(&mut from, &mut to),
+                _ => return fail("E229", &p.at, format!("say what `{from}` does to `{to}` in one direction, such as `{from} -[places \"one to many\"]-> {to}`")),
+            }
+            let inside = match &h.verb {
+                Some(v) => flat(v, self.cx(&p.env))?,
+                None => h.relation.replace('_', " "),
+            };
+            let label = h.label.as_ref().map(|l| flat(l, self.cx(&p.env))).transpose()?.unwrap_or_default();
+            if !inside.is_empty() && !label.is_empty() {
+                return fail("E214", &p.at, format!("this says both `{inside}` and `{label}`. Keep the verb in the arrow, and put the rest in `means`"));
+            }
+            let verb = if inside.is_empty() { label } else { inside };
+            let ratio = match &h.ratio {
+                Some(r) => {
+                    let v = flat(r, self.cx(&p.env))?;
+                    Some(one_of("how many", &v, &r.at, Ratio::read(&v), Ratio::WORDS)?)
+                }
+                None => None,
+            };
+            let old = (from.clone(), to.clone(), verb.clone());
+            let (from, to) = (from.clone(), to.clone());
+            if let Some(was) = self.related.insert(old, p.at.clone()) {
+                return fail("E208", &p.at, format!("`{from}` and `{to}` are already joined this way at {was}"));
+            }
+            self.m.relationships.push(Relationship { from, to, verb, ratio, means: means.clone(), origin: p.maker.clone(), at: p.at.clone() });
+        }
+        Ok(true)
+    }
+
     fn connect(&mut self, p: &Pending) -> Result<()> {
+        if self.relate(p)? {
+            return Ok(());
+        }
         let link = &*p.link;
         let mut labels = Vec::new();
         for h in &link.hops {
@@ -1211,6 +1315,9 @@ impl Eval<'_> {
                 .then(|| Diagnostic::error("E222", at, format!("there's no {what} called `{name}`")).suggest(near(hunts, name, all.len(), all.iter().copied())))
         };
         let mut bad = Vec::new();
+        for n in &m.entities {
+            bad.extend(wrong(&mut self.hunts, &entities, "entity", &n.parent, &n.at));
+        }
         let classes: BTreeSet<&str> = m.classes.iter().map(|t| t.name.as_str()).collect();
         for n in m.walk(ROOT).into_iter().map(|i| &m[i]) {
             for c in n.classes.iter().chain(n.fields.iter().flat_map(|f| &f.classes)) {

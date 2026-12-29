@@ -359,6 +359,8 @@ orders = dataset "Orders" {
 
 Define the word once at the top level, such as `class pii "Personal data"`.
 
+An arrow from an entity to a name that nothing has gives this too. It would have drawn a box, and hidden the mistake.
+
 ### E223: a label that can't be read
 
 Labels take a little Markdown and maths. This is maths that isn't finished, or uses something that isn't supported.
@@ -410,6 +412,20 @@ for d in every dataset {
   copy[d] = dataset "Copy"
 }
 ```
+
+### E229: an arrow or a colon that can't be about entities
+
+An arrow between two [entities](concepts.md) says one thing in one direction. It can't join an entity to an element, and an entity can't be a kind of itself.
+
+```{.mermarch .fails}
+entity member "Member" { means "Anyone with a card" }
+entity loan "Loan" { means "One book, borrowed once" }
+desk = app "Front desk"
+member <-> loan
+desk -> loan
+```
+
+To say which system keeps the loans, point a column at the entity: `loan_id: string -> loan`.
 
 ### W201: a new name that's close to an old one
 
@@ -530,6 +546,37 @@ sales = dataset "Sales" { amount: decimal(18, 2) }
 total = metric "Net sales" { formula "sum(amount)" }
 sales -[data]-> total
 ```
+
+### W305: two entities joined without a word
+
+```{.mermarch .fails}
+entity member "Member" { means "Anyone with a card" }
+entity loan "Loan" { means "One book, borrowed once" }
+member -> loan
+```
+
+Say how they relate, such as `member -[takes_out "one to many"]-> loan`.
+
+### W306: an entity that no table holds
+
+This only appears once some table holds an entity. Point a column at it, or leave the warning as a note of what isn't built.
+
+```{.mermarch .fails}
+entity member "Member" { means "Anyone with a card"; key member_id }
+entity loan "Loan" { means "One book, borrowed once"; key loan_id }
+members = dataset "Members" { member_id: string key }
+```
+
+### W307: tables that disagree about how many
+
+```{.mermarch .fails}
+entity member "Member" { means "Anyone with a card"; key member_id }
+entity loan "Loan" { means "One book, borrowed once"; key loan_id }
+member -[shares "many to many"]-> loan
+loans = dataset "Loans" { loan_id: string key; member_id: string -> member }
+```
+
+Each row is one loan with one member. Change the words to "one to many", or keep the pairs in a table of their own, with `grain loan, member`.
 
 ## Drawing
 

@@ -298,4 +298,4 @@ Put the retry in the element's detail, or give the queue it goes through an elem
 - [Connections](connections.md), for relations and line ends
 - [Positions](positions.md), for `row`, `column` and grids
 - [Traces](traces.md), to number the steps of one path
-- [Views](views.md), to compare all nine
+- [Views](views.md), to compare all ten

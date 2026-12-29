@@ -21,6 +21,7 @@ board
 layers
 map
 focus
+concepts
 entities
 matrix
 transit

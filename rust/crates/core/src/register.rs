@@ -2,14 +2,15 @@
 //! has to be complete, so `only`, `depth` and `lines` don't apply.
 
 use crate::access::Access;
+use crate::concepts::Held;
 use crate::eval::say_amount;
-use crate::kinds::Status;
+use crate::kinds::{Ratio, Status};
 use crate::meaning::Feeds;
 use crate::model::*;
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
-pub const TABLES: &[&str] = &["glossary", "entities", "columns", "metrics", "elements", "connections", "requirements", "controls", "access", "unconfirmed"];
+pub const TABLES: &[&str] = &["glossary", "entities", "relationships", "columns", "metrics", "elements", "connections", "requirements", "controls", "access", "unconfirmed"];
 
 /// The most cells of people in one access table. Roles inside roles multiply.
 const MOST_NAMES: usize = 100_000;
@@ -58,9 +59,37 @@ pub fn table(m: &Model, which: &str) -> Result<String, String> {
     match which {
         "glossary" => Ok(glossary(m)),
         "entities" => {
-            let mut t = Table::new(&["Entity", "Meaning", "Key", "Owner"]);
-            for e in &m.entities {
-                t.row(&[cell(&e.label), cell(&e.means), code(&e.key.join(", ")), cell(&e.owner)]);
+            // Only a file that says how entities relate has more to tell.
+            let kinds = m.entities.iter().any(|e| !e.parent.is_empty());
+            let domains = m.entities.iter().any(|e| !e.domain.is_empty());
+            let more = kinds || domains || !m.relationships.is_empty();
+            let mut head = vec!["Entity"];
+            head.extend(kinds.then_some("Kind of"));
+            head.extend(domains.then_some("Domain"));
+            head.extend(["Meaning", "Key", "Owner"]);
+            head.extend(more.then_some("Held in"));
+            let mut t = Table::new(&head);
+            let labels = labels(m);
+            let (held, mut tables) = (Held::new(m), vec![vec![]; m.entities.len()]);
+            for i in m.walk(ROOT) {
+                held.of(&m[i]).iter().for_each(|h| tables[h.0].push(code(&m[i].path)));
+            }
+            for (e, held) in m.entities.iter().zip(tables) {
+                let mut row = vec![cell(&e.label)];
+                row.extend(kinds.then(|| cell(labels.get(e.parent.as_str()).unwrap_or(&""))));
+                row.extend(domains.then(|| cell(&e.domain)));
+                row.extend([cell(&e.means), code(&e.key.join(", ")), cell(&e.owner)]);
+                row.extend(more.then(|| if held.is_empty() { "-".into() } else { held.join(", ") }));
+                t.row(&row);
+            }
+            Ok(t.0)
+        }
+        "relationships" => {
+            let mut t = Table::new(&["From", "Relationship", "To", "How many", "Meaning"]);
+            let labels = labels(m);
+            let label = |name: &str| cell(labels.get(name).unwrap_or(&""));
+            for r in &m.relationships {
+                t.row(&[label(&r.from), cell(&r.verb), label(&r.to), cell(r.ratio.map_or("", Ratio::word)), cell(&r.means)]);
             }
             Ok(t.0)
         }
@@ -222,9 +251,14 @@ fn glossary(m: &Model) -> String {
     t.0
 }
 
+/// What people call each entity, by its name.
+fn labels(m: &Model) -> BTreeMap<&str, &str> {
+    m.entities.iter().map(|e| (e.name.as_str(), e.label.as_str())).collect()
+}
+
 fn columns(m: &Model) -> String {
     let terms = terms(m);
-    let entities: BTreeMap<&str, &str> = m.entities.iter().map(|e| (e.name.as_str(), e.label.as_str())).collect();
+    let entities = labels(m);
     // Only a file that says where columns come from has more to tell.
     let mapped = m.walk(ROOT).into_iter().any(|i| m[i].fields.iter().any(|f| !f.from.is_empty()));
     let classed = m.walk(ROOT).into_iter().any(|i| m[i].fields.iter().any(|f| !f.classes.is_empty()));

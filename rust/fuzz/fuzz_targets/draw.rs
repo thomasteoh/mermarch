@@ -6,7 +6,7 @@ use libfuzzer_sys::fuzz_target;
 use mermarch_core::{Theme, compile, diff::diff, meaning};
 use mermarch_render::{NoIcons, Options, draw, mermaid, shown};
 
-const VIEWS: [&str; 9] = ["flow", "board", "layers", "map", "entities", "matrix", "transit", "meaning", ""];
+const VIEWS: [&str; 10] = ["flow", "board", "layers", "map", "concepts", "entities", "matrix", "transit", "meaning", ""];
 
 fuzz_target!(|data: &[u8]| {
     let Some((pick, rest)) = data.split_first() else { return };

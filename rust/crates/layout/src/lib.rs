@@ -3,6 +3,7 @@
 mod board;
 mod card;
 mod cells;
+mod concepts;
 mod doubt;
 pub mod elk;
 mod entities;
@@ -75,6 +76,7 @@ pub fn arrange(m: &Model, measure: Measure, compact: bool) -> Result<Scene, Fail
         Some(View::Map) => map::arrange(m, measure),
         Some(View::Board) => board::arrange(m, measure),
         Some(View::Entities) => entities::arrange(m, measure, compact)?,
+        Some(View::Concepts) => concepts::arrange(m, measure, compact)?,
         Some(View::Meaning) => meanings::arrange(m, measure, compact)?,
         Some(View::Matrix) => matrix::arrange(m, measure, trail::most(follow)),
         Some(View::Transit) => transit::arrange(m, measure, compact, &traces),

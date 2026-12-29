@@ -115,7 +115,7 @@ A control only appears when there's something for it to do. A file with no named
 
 | Control | What it does | When it's there |
 |---|---|---|
-| Board, Flow, Layers and the rest | Redraws the same model in that [view](views.md) | Each view that has something to show. Entities needs columns or entities, Meaning needs terms, Board needs columns to put cards in |
+| Board, Flow, Layers and the rest | Redraws the same model in that [view](views.md) | Each view that has something to show. Concepts needs entities with relationships, kinds or domains, Entities needs columns or entities, Meaning needs terms, Board needs columns to put cards in |
 | Show | Everything, or one of your named views | The file has named views |
 | Detail | How many levels are open, from Overview to Everything | In Flow, when there's more than one level |
 | Colour by | Fills cards by layer, domain, owner, status or a tag | Always, with the facts your model uses |
@@ -214,7 +214,7 @@ Every key it knows:
 
 | Key | Values |
 |---|---|
-| `view` | `board`, `flow`, `layers`, `map`, `entities`, `matrix`, `transit`, `meaning`, `focus` or `named` |
+| `view` | `board`, `flow`, `layers`, `map`, `concepts`, `entities`, `matrix`, `transit`, `meaning`, `focus` or `named` |
 | `name` | A named view, with `view=named` |
 | `depth` | The level of detail, with `view=flow`. `0` is everything |
 | `root` | The element in the middle, with `view=focus` |

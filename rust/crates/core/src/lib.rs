@@ -4,6 +4,7 @@
 pub mod access;
 mod board;
 pub mod checks;
+pub mod concepts;
 mod define;
 pub mod defs;
 pub mod diag;

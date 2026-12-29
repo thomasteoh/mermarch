@@ -205,7 +205,7 @@ With `-` it reads standard input and prints the result, which suits editors. A f
 
 ### diff
 
-`mermarch diff OLD NEW` compares two models, not two texts. Moving a line or adding a comment changes nothing. It covers elements, columns, lines, terms, entities and classes, and also rules, waivers, controls and patterns, because loosening a rule changes what passes. Kinds, environments, views and traces aren't compared.
+`mermarch diff OLD NEW` compares two models, not two texts. Moving a line or adding a comment changes nothing. It covers elements, columns, lines, terms, entities and their relationships, and classes, and also rules, waivers, controls and patterns, because loosening a rule changes what passes. Kinds, environments, views and traces aren't compared.
 
 ```{.mermarch .part file="old.mermarch"}
 class pii "Personal data"
@@ -326,6 +326,7 @@ mermarch table connections bakery.mermarch
 |---|---|
 | `glossary` | Term, with what holds it and which metrics mean it |
 | `entities` | Entity |
+| `relationships` | Relationship between two entities |
 | `columns` | Column |
 | `metrics` | Metric |
 | `elements` | Element |

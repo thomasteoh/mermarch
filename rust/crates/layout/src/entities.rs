@@ -4,8 +4,9 @@
 use crate::finish::samples;
 use crate::scene::*;
 use crate::{Failed, Measure, flow};
+use mermarch_core::concepts::{Held, unique};
 use mermarch_core::kinds::*;
-use mermarch_core::{Edge, Element, Entity, Field, Id, Model, ROOT, Rich, Span};
+use mermarch_core::{Edge, Element, Field, Id, Model, ROOT, Rich, Span};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Rows on a table before the rest are only counted, unless `show` asks.
@@ -75,18 +76,20 @@ fn drawing(m: &Model) -> Model {
         };
         entities.insert(&n.name, add(&mut d, e));
     }
-    // Entities by the first column of their key, to find a table's quickly.
-    let mut by_key: BTreeMap<String, Vec<&str>> = BTreeMap::new();
-    for n in &m.entities {
-        by_key.entry(n.key.first().map_or(String::new(), |k| low(k))).or_default().push(&n.name);
-    }
+    let held = Held::new(m);
     for t in &tables {
-        let named = m[t.of].fields.iter().map(|f| f.entity.as_str());
-        let near: BTreeSet<&str> = t.names.iter().filter_map(|n| by_key.get(n)).flatten().copied().chain(named).collect();
-        for name in near {
-            if let Some(&at) = entities.get(name) {
-                to_entity(m, t, name, at, &mut d.edges);
+        let mut all = held.of(&m[t.of]);
+        all.sort_by_key(|h| &m.entities[h.0].name);
+        for (n, hits, points) in all {
+            if let Some(&at) = entities.get(m.entities[n].name.as_str()) {
+                to_entity(t, &hits, points, at, &mut d.edges);
             }
+        }
+    }
+    for n in &m.entities {
+        if let (Some(&from), Some(&to)) = (entities.get(n.name.as_str()), entities.get(n.parent.as_str())) {
+            let kind = line(from, to, false, false, "is a kind of".into(), "is a kind of".into(), &n.at);
+            d.edges.push(Edge { tail: End::None, head: End::Hollow, both: false, ..kind });
         }
     }
     shared(m, &tables, &entities, &mut d.edges);
@@ -110,24 +113,6 @@ fn blank(at: &Span) -> Field {
 
 fn kind_of(m: &Model, tables: &[Table], key: &str) -> String {
     tables.iter().find_map(|t| m[t.of].field(key)).map_or(String::new(), |f| f.kind.clone())
-}
-
-/// What makes a row unique: the grain, where an entity stands for the columns
-/// that point to it, or else the key columns.
-fn unique(m: &Model, e: &Element) -> BTreeSet<String> {
-    let mut key = BTreeSet::new();
-    for g in &e.grain {
-        let own: Vec<_> = e.fields.iter().filter(|f| f.entity == *g).map(|f| low(&f.name)).collect();
-        if e.field(g).is_some() || m.entity(g).is_none() || own.is_empty() {
-            key.insert(low(g));
-        } else {
-            key.extend(own);
-        }
-    }
-    if key.is_empty() {
-        key = e.fields.iter().filter(|f| f.key).map(|f| low(&f.name)).collect();
-    }
-    key
 }
 
 /// Keys and links come first when a long table has to leave rows out.
@@ -173,17 +158,9 @@ fn line(from: Id, to: Id, many: bool, optional: bool, label: Rich, tip: String, 
 /// A line for each column that points to an entity. Several columns that do are
 /// several roles, so they're named. When all of them together make up the key,
 /// or one of them is the key, there's one row for each.
-fn to_entity(m: &Model, t: &Table, name: &str, to: Id, out: &mut Vec<Edge>) {
-    let e = &m[t.of];
-    let mut hits: Vec<&Field> = e.fields.iter().filter(|f| f.entity == name).collect();
-    if hits.is_empty() {
+fn to_entity(t: &Table, hits: &[&Field], points: bool, to: Id, out: &mut Vec<Edge>) {
+    if !points {
         // The entity's own key columns say the same without an arrow.
-        let key = &m.entity(name).map(|n: &Entity| n.key.clone()).unwrap_or_default();
-        let found: Vec<&Field> = key.iter().filter_map(|k| e.field(k)).filter(|f| f.entity.is_empty()).collect();
-        if key.is_empty() || found.len() < key.len() {
-            return;
-        }
-        hits = found;
         let one = !t.key.is_empty() && t.key.iter().all(|k| hits.iter().any(|f| low(&f.name) == *k));
         let names: Vec<&str> = hits.iter().map(|f| f.name.as_str()).collect();
         out.push(line(t.at, to, !one, hits.iter().any(|f| !f.null.is_empty()), Rich::default(), names.join(", "), &hits[0].at));

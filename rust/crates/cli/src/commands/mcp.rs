@@ -92,7 +92,7 @@ fn tools() -> Value {
         tool(
             "table",
             "Write a Markdown table of what a model holds",
-            json!({ "name": text("glossary, entities, columns, metrics, elements, connections or unconfirmed") }),
+            json!({ "name": text("glossary, entities, relationships, columns, metrics, elements, connections or unconfirmed") }),
             &["name"]
         ),
     ])

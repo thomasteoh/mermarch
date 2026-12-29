@@ -97,6 +97,7 @@ fn copy(m: &Model, shown: &[bool]) -> Model {
         elements,
         terms: m.terms.clone(),
         entities: m.entities.clone(),
+        relationships: m.relationships.clone(),
         refs: m.refs.clone(),
         keys: m.keys.clone(),
         ask: m.ask.clone(),

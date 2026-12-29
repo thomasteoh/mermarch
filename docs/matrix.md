@@ -247,4 +247,4 @@ for i in range(1, 60) {
 
 - [Integration](integration.md) and [microservices](microservices.md), two worked examples with a matrix
 - [Show less](showing-less.md), for `depth` and `lines`
-- [Views](views.md), to compare all nine
+- [Views](views.md), to compare all ten

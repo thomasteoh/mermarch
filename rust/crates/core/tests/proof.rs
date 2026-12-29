@@ -6,7 +6,7 @@
 mod common;
 use common::*;
 use mermarch_core::access::readers;
-use mermarch_core::{Model, ROOT};
+use mermarch_core::{Model, ROOT, meaning};
 use std::collections::{BTreeMap, BTreeSet};
 
 struct Rng(u64);
@@ -408,4 +408,82 @@ fn the_matcher_is_right_for_every_small_pattern() {
         }
     }
     assert!(checked > 150_000, "{checked} of {} patterns", all.len());
+}
+
+/// Every small set of entities, in every arrangement of parents, against the
+/// plain rule: a table holds an entity when a column points at it, at
+/// something it's a kind of, or at one of its kinds.
+#[test]
+fn entities_no_table_holds_for_every_small_design() {
+    const N: usize = 4;
+    let mut tried = 0;
+    for shape in 0..(N + 1).pow(N as u32) {
+        let parent: Vec<usize> = (0..N).map(|i| shape / (N + 1).pow(i as u32) % (N + 1)).collect();
+        // Itself and everything it's a kind of, or nothing for a ring.
+        let line = |i: usize| -> Option<Vec<usize>> {
+            let mut out = vec![i];
+            while parent[*out.last()?] < N {
+                let up = parent[*out.last()?];
+                if out.contains(&up) {
+                    return None;
+                }
+                out.push(up);
+            }
+            Some(out)
+        };
+        let lines: Option<Vec<Vec<usize>>> = (0..N).map(line).collect();
+        for held in 0..1 << N {
+            let columns: String = (0..N).filter(|i| held >> i & 1 == 1).map(|i| format!("c{i}: int -> e{i}; ")).collect();
+            let mut all: Vec<String> = (0..N).map(|i| if parent[i] < N { format!("entity e{i} : e{}", parent[i]) } else { format!("entity e{i}") }).collect();
+            all.push(format!("t = dataset {{ {columns} other: int }}"));
+            let c = read(&all.join("\n"));
+            tried += 1;
+            let Some(lines) = &lines else {
+                assert!(c.failed(), "{}", all.join("\n"));
+                break;
+            };
+            assert!(!c.failed(), "{}", say(&c.problems));
+            let has = |i: usize| held >> i & 1 == 1;
+            let want: BTreeSet<String> =
+                (0..N).filter(|&i| held > 0 && !(0..N).any(|j| has(j) && (lines[i].contains(&j) || lines[j].contains(&i)))).map(|i| format!("no table holds `e{i}`")).collect();
+            let got: BTreeSet<String> = meaning::review(&c.model).iter().filter(|p| p.code == "W306").map(|p| p.message.split('.').next().unwrap().into()).collect();
+            assert_eq!(got, want, "{}", all.join("\n"));
+            // The order they're written in makes no difference.
+            all.reverse();
+            let back = read(&all.join("\n"));
+            let turned: BTreeSet<String> = meaning::review(&back.model).iter().filter(|p| p.code == "W306").map(|p| p.message.split('.').next().unwrap().into()).collect();
+            assert_eq!(turned, want);
+        }
+    }
+    assert!(tried > 2000, "{tried}");
+}
+
+/// Whether an arrow joins entities or boxes can't depend on what comes first.
+#[test]
+fn order_never_changes_what_an_arrow_joins() {
+    let mut r = Rng(11);
+    for _ in 0..600 {
+        let mut parts: Vec<String> =
+            (0..4).map(|i| if r.below(3) == 0 { format!("n{i} = dataset {{ k: int -> n{} }}", r.below(4)) } else { format!("entity n{i} {{ key k }}") }).collect();
+        for _ in 0..1 + r.below(4) {
+            let (a, b) = (r.below(4), r.below(4));
+            let inside = ["->", "-[has]->", "-[\"looks after\"]->", "-[data]->", "-[owns \"one to many\"]->"][r.below(5)];
+            parts.push(format!("n{a} {inside} n{b}"));
+        }
+        let tell = |parts: &[String]| {
+            let c = read(&parts.join("\n"));
+            let mut codes: Vec<_> = c.problems.iter().map(|p| p.code).collect();
+            codes.sort_unstable();
+            let ideas: BTreeSet<String> = c.model.relationships.iter().map(|x| format!("{} {} {} {:?}", x.from, x.verb, x.to, x.ratio)).collect();
+            let lines: BTreeSet<String> = c.model.edges.iter().map(|e| format!("{} {} {}", c.model[e.from].path, e.relation, c.model[e.to].path)).collect();
+            (codes, ideas, lines)
+        };
+        let want = tell(&parts);
+        for _ in 0..3 {
+            for i in (1..parts.len()).rev() {
+                parts.swap(i, r.below(i + 1));
+            }
+            assert_eq!(tell(&parts), want, "{}", parts.join("\n"));
+        }
+    }
 }
