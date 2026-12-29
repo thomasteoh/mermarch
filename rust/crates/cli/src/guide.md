@@ -48,7 +48,7 @@ core.db -[data]-> finance "Nightly" { weight 3 }
 
 Arrows: `->`, `<-`, `<->` and `--`. A name used in an arrow without a declaration becomes a plain box.
 
-Any element takes `label`, `detail`, `meta`, `tip`, `owner`, `domain`, `status` (`live`, `planned`, `unconfirmed`), `tone` (`bronze`, `silver`, `gold`, `good`, `warn`, `bad`), `tag`, `layer` (`intent`, `business`, `application`, `data`, `platform`, `governance`), `ref`, `class`, `icon`, `look`, `shape`, `cost`, `region`, `version`, `retention`, `rto` and `rpo`. Durations are bare: `1h`, `90d`, `7y`.
+Any element takes `label`, `detail`, `product`, `meta`, `tip`, `owner`, `domain`, `status` (`live`, `planned`, `unconfirmed`), `tone` (`bronze`, `silver`, `gold`, `good`, `warn`, `bad`), `tag`, `layer` (`intent`, `business`, `application`, `data`, `platform`, `governance`), `ref`, `class`, `icon`, `look`, `shape`, `cost`, `region`, `version`, `retention`, `rto` and `rpo`. Durations are bare: `1h`, `90d`, `7y`.
 
 A card shows only the label, detail and meta. So say "4 copies" in the detail, even when a property holds it too.
 

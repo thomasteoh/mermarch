@@ -882,10 +882,22 @@ pub fn dress(m: &mut Model, t: &Theme) -> Vec<Diagnostic> {
             done.insert(key.clone(), (p, s.icon));
         }
         let (paint, icon) = &done[&key];
+        let rows = !m.ask.show.is_empty();
         let e = &mut m[id];
         e.paint = paint.clone();
         if e.icon.is_empty() {
             e.icon = icon.clone();
+        }
+        // Without an icon there'd be nothing to draw, and a list or a picture
+        // needs an edge round it.
+        let listed = rows && !(e.fields.is_empty() && e.formula.is_empty());
+        if paint.look == Look::Icon && (listed || e.picture.is_some() || paint.hides("icon") || (e.icon.is_empty() && e.glyph().is_empty())) {
+            e.paint.look = Look::Card;
+            for (to, from) in [(&mut e.paint.fill, &t.card), (&mut e.paint.border, &t.border)] {
+                if to.is_empty() {
+                    to.clone_from(from);
+                }
+            }
         }
     }
     m.keys.clear();
@@ -928,7 +940,7 @@ fn add(s: &mut Style, o: &Style) {
 fn settle(s: &Style, t: &Theme, container: bool) -> (Paint, Option<String>) {
     let or = |a: &Colour, b: &Colour| if a.is_empty() { b.clone() } else { a.clone() };
     let look = s.look.unwrap_or(Look::Card);
-    let open = matches!(look, Look::Outline | Look::Plain);
+    let open = matches!(look, Look::Outline | Look::Plain | Look::Icon);
     let accent = or(&s.accent, &t.glyph);
     let fill = match look {
         Look::Solid => or(&s.fill, &accent),

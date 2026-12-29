@@ -47,6 +47,8 @@ pub struct Element<'a> {
     #[serde(skip_serializing_if = "none")]
     detail: &'a str,
     #[serde(skip_serializing_if = "none")]
+    product: &'a str,
+    #[serde(skip_serializing_if = "none")]
     meta: &'a str,
     #[serde(skip_serializing_if = "none")]
     layer: &'a str,
@@ -176,6 +178,7 @@ pub fn elements<'a>(m: &'a Model, order: &[Id], at: &BTreeMap<Id, usize>, refs: 
             label: &e.label,
             kind: &e.kind,
             detail: &e.detail,
+            product: &e.product,
             meta: &e.meta,
             layer: &e.layer,
             domain: &e.domain,

@@ -47,7 +47,8 @@ pub struct Plan<'a> {
 }
 
 pub fn scene(m: &Model, measure: Measure, plan: Plan) -> Scene {
-    let Plan { width, height, ground, boxes, lines, warnings, plain } = plan;
+    let Plan { width, height, ground, boxes, mut lines, warnings, plain } = plan;
+    crate::bare::meet(m, &boxes, &mut lines);
     let hops = crossings(&lines, width, height);
     let most = lines.iter().fold(0.0f64, |v, l| v.max(l.edge.volume));
     let containers: Vec<&scene::Box> = boxes.iter().filter(|b| b.container).collect();

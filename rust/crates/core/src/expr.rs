@@ -305,7 +305,7 @@ fn sort(e: &Expr, cx: Cx) -> Result<Sort> {
             ("layer", _) => words(LAYERS),
             ("version", _) => Sort::Version,
             (_, Some(PropType::OneOf(l))) => Sort::Words(l.clone()),
-            (_, Some(PropType::Text)) | ("name" | "label" | "path" | "detail" | "meta" | "tip" | "icon" | "owner" | "domain", _) => Sort::Text,
+            (_, Some(PropType::Text)) | ("name" | "label" | "path" | "detail" | "meta" | "product" | "tip" | "icon" | "owner" | "domain", _) => Sort::Text,
             _ => Sort::Other,
         },
         Some(Val::N(_)) => Sort::Text,
@@ -327,7 +327,7 @@ fn literal<'a>(e: &'a Expr, cx: Cx) -> Option<&'a str> {
 }
 
 /// Settings that are facts about every element, so `props` doesn't hold them.
-const STATED: &[&str] = &["label", "detail", "meta", "tip", "icon", "owner", "domain", "layer", "tone", "unit", "formula", "means", "grain"];
+const STATED: &[&str] = &["label", "detail", "meta", "product", "tip", "icon", "owner", "domain", "layer", "tone", "unit", "formula", "means", "grain"];
 
 /// Whether a setting has something in it.
 fn stated(v: &Val, name: &str, at: &Span, cx: Cx) -> Result<bool> {
@@ -683,6 +683,7 @@ fn fact(v: &Val, name: &str, at: &Span, cx: Cx) -> Result<Val> {
         "kind" => e.kind.as_str().into(),
         "detail" => some(&e.detail),
         "meta" => some(&e.meta),
+        "product" => some(&e.product),
         "tip" => some(&e.tip),
         "icon" => some(&e.icon),
         "owner" => above(|e| &e.owner),

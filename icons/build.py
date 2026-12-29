@@ -52,10 +52,10 @@ def main():
         for b in bad:
             wrong = True
             print(f"icons/{file.name}: {b}", file=sys.stderr)
-    shown = set(re.findall(r'"([a-z0-9_]+)"', (HERE.parent / "docs/icons.md").read_text()))
-    for name in sorted(set(icons) - shown):
+    shown = set(re.findall(r'"([a-z0-9_]+)"', (HERE.parent / "docs/icon-list.md").read_text()))
+    if lost := sorted(set(icons) - shown):
         wrong = True
-        print(f"docs/icons.md: doesn't show {name}", file=sys.stderr)
+        print(f"docs/icon-list.md: doesn't show {', '.join(lost)}", file=sys.stderr)
     if wrong:
         return 1
     rows = "".join(f'    ("{k}", r##"{v}"##),\n' for k, v in icons.items())

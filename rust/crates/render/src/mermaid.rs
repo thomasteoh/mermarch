@@ -134,7 +134,7 @@ fn label(m: &Model, e: &Element, letters: &BTreeMap<&str, &str>) -> String {
         add(&e.meta);
     }
     if !e.paint.hides("detail") {
-        add(&noted(&e.detail, letters));
+        add(&noted(&e.under(), letters));
     }
     list(m, e).iter().for_each(|r| add(r));
     if e.status == Some(Status::Unconfirmed) {
@@ -179,9 +179,9 @@ fn ends(e: &Element) -> (&'static str, &'static str) {
         (Shape::Round, _) => ("([", "])"),
         (Shape::Cut, _) => ("{{", "}}"),
         (Shape::Fold, _) => ("[", "]"),
-        (_, "database" | "storage") => ("[(", ")]"),
-        (_, "person") => ("([", "])"),
-        (_, "queue") => ("[[", "]]"),
+        (_, "database" | "relational" | "storage" | "backup") => ("[(", ")]"),
+        (_, "person" | "team") => ("([", "])"),
+        (_, "queue" | "mail") => ("[[", "]]"),
         _ => ("[", "]"),
     }
 }

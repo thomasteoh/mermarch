@@ -138,7 +138,7 @@ fn look(t: &Theme, l: Look) -> Paint {
     p
 }
 
-const LOOKS: [Look; 6] = [Look::Card, Look::Bar, Look::Solid, Look::Outline, Look::Plain, Look::Tile];
+const LOOKS: [Look; 7] = [Look::Card, Look::Bar, Look::Solid, Look::Outline, Look::Plain, Look::Tile, Look::Icon];
 const SHAPES: [Shape; 5] = [Shape::Box, Shape::Round, Shape::Cylinder, Shape::Cut, Shape::Fold];
 
 fn gallery(t: &Theme) -> Scene {
@@ -654,6 +654,16 @@ fn mermaid_labels_stay_labels() {
     assert!(!body.contains("%%{") && !body.contains("<b>") && body.contains("#35;lt; #1") && body.contains("1#46; first"), "{out}");
     assert_eq!(body.matches("subgraph").count(), body.lines().filter(|l| l.trim() == "end").count());
     assert!(body.contains("  subgraph n2[\"G\"]\n    n3[(\"#45; ") && body.contains("n1 -->|\"x|y\"| n3") && body.contains("linkStyle 2 stroke:#8045A8"), "{out}");
+}
+
+/// The outline goes with what a kind is, whichever icon it has.
+#[test]
+fn mermaid_outlines_go_with_the_kind() {
+    let src = "a = azure.sql_database \"A\"\nb = azure.recovery_vault \"B\"\nc = team \"C\"\nd = azure.mysql \"D\"\n";
+    let out = mermaid(&compile("t.mermarch", src, &|_: &str| None).model, &Theme::default());
+    for want in ["n1[(\"A\")]", "n2[(\"B\")]", "n3([\"C\"])", "n4[(\"D\")]"] {
+        assert!(out.contains(want), "{want} in {out}");
+    }
 }
 
 #[test]

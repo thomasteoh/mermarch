@@ -350,3 +350,14 @@ fn relations_follow_from_either_end() {
     assert_eq!(paths(0), ["a", "box1", "box1.b"]);
     assert_eq!(paths(1), ["a", "box1.b"]);
 }
+
+#[test]
+fn a_product_comes_from_the_element_or_its_kind() {
+    let src = "kind pg : database { icon relational; product \"PostgreSQL\" }\nkind pg.big : pg\na = pg \"A\" \"2 instances\"\nb = pg.big \"B\"\nc = pg \"C\" { product \"Aurora\" }\nd = database \"D\" \"Plain\"\nrule made \"Says what it runs\" {\n  for x in every database\n  needs x.product\n}\n";
+    let m = with(src, CompileOptions::default());
+    let says: Vec<String> = ["a", "b", "c", "d"].map(|n| at(&m.model, n).under().to_string()).to_vec();
+    assert_eq!(says, ["PostgreSQL, 2 instances", "PostgreSQL", "Aurora", "Plain"]);
+    let bad = say(&m.problems);
+    assert!(bad.contains("`d`") || bad.contains(" d "), "{bad}");
+    assert!(!bad.contains("`a`"), "{bad}");
+}

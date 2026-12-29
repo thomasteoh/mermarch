@@ -207,7 +207,9 @@ impl Mcp {
             .map(|&i| {
                 let e = &m[i];
                 let mut v = json!({ "id": e.path, "label": e.label.to_string(), "kind": e.kind, "at": format!("{}:{}", p.show(&e.at.file), e.at.line) });
-                for (k, x) in [("detail", e.detail.to_string()), ("layer", e.layer.clone()), ("domain", e.domain.clone()), ("owner", e.owner.clone())] {
+                for (k, x) in
+                    [("detail", e.detail.to_string()), ("product", e.product.clone()), ("layer", e.layer.clone()), ("domain", e.domain.clone()), ("owner", e.owner.clone())]
+                {
                     if !x.is_empty() {
                         v[k] = x.into();
                     }

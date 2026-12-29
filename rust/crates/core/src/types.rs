@@ -16,8 +16,8 @@ const DEEPEST: usize = 32;
 
 /// Settings every element has, so no property can take their name.
 pub(crate) const SETTINGS: &[&str] = &[
-    "label", "detail", "tip", "meta", "icon", "tone", "status", "domain", "owner", "layer", "tag", "grain", "formula", "means", "unit", "at", "look", "shape", "layout", "style",
-    "ref", "class", "picture", "alt",
+    "label", "detail", "tip", "meta", "product", "icon", "tone", "status", "domain", "owner", "layer", "tag", "grain", "formula", "means", "unit", "at", "look", "shape", "layout",
+    "style", "ref", "class", "picture", "alt",
 ];
 
 /// What a rule reads about every element besides its settings.
@@ -51,6 +51,7 @@ pub struct KindDef {
     pub name: String,
     pub parent: Option<String>,
     pub icon: String,
+    pub product: String,
     pub layer: String,
     /// Its own properties. `Kinds::prop` looks further up as well.
     pub props: BTreeMap<String, PropDef>,
@@ -88,7 +89,16 @@ fn core() -> &'static Kinds {
                 all.insert(name.clone(), def);
             }
         }
-        let open = KindDef { name: "box".into(), parent: Some("any".into()), icon: String::new(), layer: String::new(), props: BTreeMap::new(), core: true, at: Span::default() };
+        let open = KindDef {
+            name: "box".into(),
+            parent: Some("any".into()),
+            icon: String::new(),
+            product: String::new(),
+            layer: String::new(),
+            props: BTreeMap::new(),
+            core: true,
+            at: Span::default(),
+        };
         all.insert("box".into(), open);
         debug_assert!(bad.is_empty(), "{bad:?}");
         k
@@ -124,6 +134,9 @@ impl Kinds {
             "" => "application",
             base => layer_of(base),
         })
+    }
+    pub fn product(&self, name: &str) -> &str {
+        self.chain(name).find(|k| !k.product.is_empty()).map_or("", |k| &k.product)
     }
     pub fn icon(&self, name: &str) -> &str {
         self.chain(name).find(|k| !k.icon.is_empty()).map_or("", |k| &k.icon)
@@ -202,7 +215,7 @@ impl Kinds {
 pub(crate) fn define(name: &str, parent: Option<&str>, body: &[Stmt], at: &Span, cx: Cx, bad: &mut Vec<Diagnostic>) -> KindDef {
     // Everything is built on `any`, so what it can say goes for all of them.
     let parent = parent.or((name != "any").then_some("any")).map(String::from);
-    let mut k = KindDef { name: name.into(), parent, icon: String::new(), layer: String::new(), props: BTreeMap::new(), core: false, at: at.clone() };
+    let mut k = KindDef { name: name.into(), parent, icon: String::new(), product: String::new(), layer: String::new(), props: BTreeMap::new(), core: false, at: at.clone() };
     for s in body {
         if let Err(e) = line(&mut k, s, cx) {
             bad.push(*e);
@@ -224,17 +237,19 @@ fn line(k: &mut KindDef, s: &Stmt, cx: Cx) -> Result<()> {
             }
             k.props.insert(p.name.clone(), p);
         }
-        Node::Set { name, args, body: None } if name == "icon" || name == "layer" => {
+        Node::Set { name, args, body: None } if matches!(name.as_str(), "icon" | "product" | "layer") => {
             let [v] = &args[..] else { return fail("E214", at, format!("`{name}` takes one value")) };
             let v = flat(v, cx)?;
             if name == "icon" {
                 k.icon = v;
+            } else if name == "product" {
+                k.product = v;
             } else {
                 crate::eval::one_of(name, &v, at, LAYERS.contains(&v.as_str()).then_some(()), LAYERS)?;
                 k.layer = v;
             }
         }
-        _ => return fail("E601", at, "a kind holds `icon`, `layer` and properties such as `replication: one_of(LRS, GRS)`"),
+        _ => return fail("E601", at, "a kind holds `icon`, `product`, `layer` and properties such as `replication: one_of(LRS, GRS)`"),
     }
     Ok(())
 }

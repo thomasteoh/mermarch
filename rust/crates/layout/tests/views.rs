@@ -523,3 +523,38 @@ fn nothing_changes_the_model() {
     arrange(&m, &Faces::default(), false).unwrap();
     assert_eq!(serde_json::to_string(&m).unwrap(), before);
 }
+
+/// Every line at an icon with no box ends just outside it, whichever way the
+/// drawing flows, and none of them slants.
+#[test]
+fn lines_reach_an_icon_with_no_box() {
+    let body = "b1 -> hub\nb2 -> hub\nb3 -> hub \"label\"\nhub -[data]-> c1\nhub -[access]-> c2\nc1 -> c2\ng.in -> c2\nhub -> g.in\n";
+    let names = "b1 = app \"One\"\nb2 = app \"Two\" \"Some more words\"\nb3 = app \"Three\"\nhub = app \"Hub\" \"A detail that is long enough to wrap over two lines\"\nc1 = database \"C1\"\nc2 = app \"C2\"\ng = group \"G\" { in = app \"In\" }\n";
+    for head in ["direction right", "direction down", "layout grid 3", "view layers", "view board\ncolumns { a \"A\" }"] {
+        for small in [false, true] {
+            let mut m = model(&format!("{head}\n{names}{body}"));
+            for e in &mut m.elements {
+                if e.children.is_empty() {
+                    e.paint.look = Look::Icon;
+                }
+            }
+            let s = draw(&m, small);
+            for r in &s.routes {
+                for (id, p) in [(&r.from, r.points[0]), (&r.to, r.points[r.points.len() - 1])] {
+                    let b = s.boxes.iter().find(|b| b.id == *id).unwrap();
+                    let i = b.icon.as_ref().unwrap();
+                    let (across, up) = ((i.x..=i.x + i.wide).contains(&p.x), (i.y..=i.y + i.size).contains(&p.y));
+                    let near = |a: f64, b: f64| (a - b).abs() < 5.0;
+                    let side = up && (near(p.x, i.x) || near(p.x, i.x + i.wide));
+                    let low = b.texts.iter().fold(0.0f64, |y, t| y.max(t.y));
+                    let q = if p == r.points[0] { r.points[1] } else { r.points[r.points.len() - 2] };
+                    assert!(if side { near(p.y, q.y) } else { near(p.x, q.x) }, "{head} {small}: {} to {} meets its icon sideways {:?}", r.from, r.to, r.points);
+                    assert!(side || (across && near(p.y, i.y)) || (p.y > low && p.y <= b.rect.bottom() + 8.5), "{head} {small}: {} to {} ends at {p:?}, icon {i:?}", r.from, r.to);
+                }
+                for w in r.points.windows(2) {
+                    assert!((w[0].x - w[1].x).abs() < 0.5 || (w[0].y - w[1].y).abs() < 0.5, "{head}: a slanted line {:?}", r.points);
+                }
+            }
+        }
+    }
+}

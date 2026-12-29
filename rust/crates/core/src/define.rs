@@ -583,7 +583,7 @@ impl Eval<'_> {
             if let Err(e) = self.steps.spend(2 * defs.len(), &e.at) {
                 return self.note(Err(e));
             }
-            let icon = kinds.icon(&e.kind).to_string();
+            let (icon, product) = (kinds.icon(&e.kind).to_string(), kinds.product(&e.kind).to_string());
             let mut bad = Vec::new();
             let e = &mut self.m.elements[i];
             for d in defs.iter().filter(|d| !e.props.contains_key(&d.name)).collect::<Vec<_>>() {
@@ -594,6 +594,9 @@ impl Eval<'_> {
             }
             if e.icon.is_empty() {
                 e.icon = icon;
+            }
+            if e.product.is_empty() {
+                e.product = product;
             }
             self.bad.extend(bad);
         }

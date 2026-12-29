@@ -36,6 +36,8 @@ pub struct Frame {
     pub gap: f64,
     /// Icon above centred words.
     pub tile: bool,
+    /// No box, so what's spare goes under the words and the icon stays on top.
+    pub bare: bool,
 }
 
 impl Frame {
@@ -44,8 +46,11 @@ impl Frame {
         if small && e.paint.look == Look::Bar {
             pad += 2.0;
         }
-        let tile = e.paint.look == Look::Tile;
-        if tile {
+        let bare = e.paint.look == Look::Icon;
+        let tile = bare || e.paint.look == Look::Tile;
+        if bare {
+            (pad, icon, gap) = (4.0, icon + if small { 12.0 } else { 16.0 }, 4.0);
+        } else if tile {
             (icon, gap) = (icon + 6.0, 6.0);
         }
         if !has_icon(e) {
@@ -53,7 +58,7 @@ impl Frame {
         }
         // Words start below the rim of a cylinder.
         let top = pad + if e.paint.shape == Shape::Cylinder { 6.0 } else { 0.0 };
-        Self { pad, top, icon, wide: slot(measure, e, icon), gap, tile }
+        Self { pad, top, icon, wide: slot(measure, e, icon), gap, tile, bare }
     }
     /// The width a card needs beside its words.
     pub fn beside(&self) -> f64 {
@@ -161,7 +166,7 @@ pub fn words_width(measure: Measure, n: &Element, detail: f64) -> f64 {
         w = w.max(measure.width(Style::Mono, &n.meta));
     }
     if !n.paint.hides("detail") {
-        w = w.max(width(measure, Style::Text, &n.detail).min(detail));
+        w = w.max(width(measure, Style::Text, &n.under()).min(detail));
     }
     w
 }
@@ -184,7 +189,7 @@ impl Card {
             l
         };
         let title = lines(Style::Title, &e.label, 3, tw);
-        let detail = if e.paint.hides("detail") { vec![] } else { lines(Style::Text, &e.detail, 4, tw) };
+        let detail = if e.paint.hides("detail") { vec![] } else { lines(Style::Text, &e.under(), 4, tw) };
         let room = w - 2.0 * f.pad;
         let mut rows = Vec::new();
         for r in list(m, e) {
@@ -214,6 +219,12 @@ impl Card {
         c
     }
 
+    /// How wide a bare icon is and where it ends, less a little so lines meet
+    /// its side and not its corner.
+    pub fn icon_end(&self) -> (f64, f64) {
+        (self.frame.wide - 8.0, self.frame.top + self.frame.icon - 4.0)
+    }
+
     /// Without a list or a picture, which make a card taller than the others.
     pub fn is_plain(&self) -> bool {
         self.rows.is_empty() && self.art.is_none()
@@ -241,7 +252,10 @@ impl Card {
         let slack = (h - f.top - f.pad - self.head).max(0.0) / 2.0;
         let mut y = r.y + f.top + (h - f.top - f.pad - self.words()) / 2.0;
         if f.tile {
-            y = r.y + f.top + (h - f.top - f.pad - self.words() - f.icon - f.gap) / 2.0;
+            y = r.y + f.top;
+            if !f.bare {
+                y += (h - f.top - f.pad - self.words() - f.icon - f.gap) / 2.0;
+            }
             b.icon = icon(e, r.x + (r.w - f.wide) / 2.0, y, f.icon, f.wide);
             y += f.icon + f.gap;
             (x, anchor) = (r.x + r.w / 2.0, Anchor::Middle);
@@ -311,7 +325,7 @@ impl Header {
     pub fn new(measure: Measure, e: &Element) -> Self {
         let (title, mut cut) = fit(measure, Style::Head, &e.label, MAX_HEAD, 2);
         let meta = if e.paint.hides("meta") { String::new() } else { one_line(measure, Style::Mono, &e.meta, MAX_HEAD_META, true) };
-        let mut detail = if e.paint.hides("detail") { Rich::default() } else { e.detail.clone() };
+        let mut detail = if e.paint.hides("detail") { Rich::default() } else { e.under() };
         // A container's detail has one line to itself, so breaks become spaces.
         if detail.contains('\n') || width(measure, Style::Text, &detail) > MAX_HEAD {
             let (lines, more) = fit(measure, Style::Text, &flat(&detail), MAX_HEAD, 1);

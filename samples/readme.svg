@@ -49,7 +49,7 @@
 </g>
 <g class="el" data-id="sales">
 <rect class="face" x="789.5" y="44.5" width="135" height="47" rx="6" fill="#FFFFFF" stroke="#C5CED6"/>
-<g transform="translate(801 56) scale(1)" fill="none" stroke="#0A5C8F" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v16h16"/><path d="M8.5 16v-4M13 16V7.500M17.5 16v-6"/></g>
+<g transform="translate(801 56) scale(1)" fill="none" stroke="#0A5C8F" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H6.5A1.5 1.5 0 0 0 5 4.5v15A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5V8z"/><path d="M14 3v5h5"/><path d="M9 17.5v-3M12 17.5v-6M15 17.5V13"/></g>
 <text class="title" x="835" y="72.5" fill="#18242F">Sales report</text>
 </g>
 <g class="ln tag" data-line="Data" data-from="shop.db" data-to="sales"><rect x="712" y="58" width="47" height="18" rx="4" fill="#FFFFFF"/><text class="small" x="735.5" y="71" fill="#18242F" text-anchor="middle">Nightly</text>

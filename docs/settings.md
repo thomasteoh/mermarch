@@ -103,6 +103,7 @@ Any element takes these.
 | `label` | Text | The name | [Elements](elements.md) |
 | `detail` | Text | No second line | [Elements](elements.md) |
 | `meta` | Plain text, such as an ID | Nothing | [Elements](elements.md) |
+| `product` | Plain text, such as PostgreSQL | The kind's product, or nothing | [Elements](elements.md) |
 | `tip` | Text for the interactive page | Nothing | [Elements](elements.md) |
 | `owner` | Text | The container's owner | [Elements](elements.md) |
 | `domain` | Text | The container's domain | [Map](map.md) |
@@ -120,7 +121,7 @@ These change how it looks and where it goes.
 | `icon` | A built-in name, a file or a pack icon | The kind's icon | [Icons](icons.md) |
 | `picture` | A picture file | None | [Icons](icons.md) |
 | `alt` | Words for the picture | The label | [Icons](icons.md) |
-| `look` | `card`, `bar`, `solid`, `outline`, `plain`, `tile` | `card` | [Styles](styles.md) |
+| `look` | `card`, `bar`, `solid`, `outline`, `plain`, `tile`, `icon` | `card` | [Styles](styles.md) |
 | `shape` | `box`, `round`, `cylinder`, `cut`, `fold` | `box` | [Styles](styles.md) |
 | `style` | Names of styles | None | [Styles](styles.md) |
 | `layout` | `grid`, `grid 3`, `flow`, on a container | `flow` | [Positions](positions.md) |
