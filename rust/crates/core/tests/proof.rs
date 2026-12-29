@@ -327,3 +327,85 @@ fn order_never_changes_the_meaning() {
         }
     }
 }
+
+/// A pattern as a tree, to match in the plainest way there is.
+#[derive(Clone)]
+enum Pat {
+    /// What it's written as, and the letters it takes.
+    One(&'static str, &'static str),
+    Start,
+    End,
+    Then(Box<Pat>, Box<Pat>),
+    Or(Box<Pat>, Box<Pat>),
+    Times(Box<Pat>, &'static str, usize, usize),
+}
+
+impl Pat {
+    fn write(&self) -> String {
+        match self {
+            Pat::One(s, _) => s.to_string(),
+            Pat::Start => "^".into(),
+            Pat::End => "$".into(),
+            Pat::Then(a, b) => format!("{}{}", a.write(), b.write()),
+            Pat::Or(a, b) => format!("({}|{})", a.write(), b.write()),
+            Pat::Times(a, sign, ..) => format!("({}){sign}", a.write()),
+        }
+    }
+    /// Every place a match that starts here can end.
+    fn ends(&self, text: &[char], from: usize) -> std::collections::BTreeSet<usize> {
+        let one = |yes: bool, to: usize| yes.then_some(to).into_iter().collect();
+        match self {
+            Pat::One(_, set) => one(text.get(from).is_some_and(|c| set.contains(*c)), from + 1),
+            Pat::Start => one(from == 0, from),
+            Pat::End => one(from == text.len(), from),
+            Pat::Then(a, b) => a.ends(text, from).into_iter().flat_map(|i| b.ends(text, i)).collect(),
+            Pat::Or(a, b) => a.ends(text, from).into_iter().chain(b.ends(text, from)).collect(),
+            Pat::Times(a, _, least, most) => {
+                let (mut now, mut all) = (std::collections::BTreeSet::from([from]), std::collections::BTreeSet::new());
+                for n in 0..=*most {
+                    if n >= *least {
+                        all.extend(&now);
+                    }
+                    now = now.into_iter().flat_map(|i| a.ends(text, i)).collect();
+                }
+                all
+            }
+        }
+    }
+}
+
+#[test]
+fn the_matcher_is_right_for_every_small_pattern() {
+    let leaves = [Pat::One("a", "a"), Pat::One("[^a]", "bc"), Pat::One(".", "abc"), Pat::One("[ab]", "ab"), Pat::Start, Pat::End];
+    // More turns than there are letters change nothing.
+    let grow = |of: &[Pat], with: &[Pat]| {
+        let mut out = of.to_vec();
+        for a in of {
+            for (sign, least, most) in [("*", 0, 5), ("+", 1, 5), ("?", 0, 1), ("{2}", 2, 2), ("{1,2}", 1, 2), ("{2,}", 2, 5)] {
+                out.push(Pat::Times(Box::new(a.clone()), sign, least, most));
+            }
+            for b in with {
+                out.push(Pat::Then(Box::new(a.clone()), Box::new(b.clone())));
+                out.push(Pat::Or(Box::new(a.clone()), Box::new(b.clone())));
+            }
+        }
+        out
+    };
+    let all = grow(&grow(&leaves, &leaves), &leaves);
+    let mut texts = vec![String::new()];
+    for i in 0..40 {
+        texts.extend(["a", "b", "c"].map(|c| format!("{}{c}", texts[i])));
+    }
+    let mut checked = 0;
+    for p in &all {
+        let written = p.write();
+        let Ok(m) = mermarch_core::matcher::Matcher::new(&written) else { continue };
+        for t in &texts {
+            let cs: Vec<char> = t.chars().collect();
+            let want = (0..=cs.len()).any(|i| !p.ends(&cs, i).is_empty());
+            assert_eq!(m.matches(t), want, "`{written}` against `{t}`");
+            checked += 1;
+        }
+    }
+    assert!(checked > 150_000, "{checked} of {} patterns", all.len());
+}

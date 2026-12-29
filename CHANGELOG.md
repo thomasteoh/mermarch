@@ -20,6 +20,7 @@ Mermarch follows semantic versioning. Until 1.0, a minor version can change the 
   - In the pandoc filter, drawings can't add raw TeX or HTML to a document, and `dir` has to be a folder below the document's.
   - The language server reads included files only from the drawing's folder, as the other commands do.
   - `embed.js` asks only the page's own folder for files.
+- PNG export is about three times as fast, takes a tenth of the memory for a large drawing, and makes files about a quarter smaller.
 - Access lists every way a person gets in, not only the shortest.
 
 ## 0.2.0, 2026-12-29

@@ -1,11 +1,14 @@
 //! PNG and PDF, from the same SVG and only its own fonts.
 
 use crate::fonts;
+use crate::many::many;
 use base64::{Engine, prelude::BASE64_STANDARD};
+use flate2::{Compression, write::DeflateEncoder};
 use krilla::action::LinkAction;
 use krilla::annotation::{LinkAnnotation, Target};
 use krilla_svg::{SurfaceExt, SvgSettings};
 use resvg::{tiny_skia, usvg};
+use std::io::Write;
 use std::sync::Arc;
 
 fn tree(svg: &str) -> Result<usvg::Tree, String> {
@@ -55,16 +58,18 @@ fn embedded(svg: &str) -> Vec<fonts::File> {
 pub fn png(svg: &str, zoom: f32, scale: f32) -> Result<Vec<u8>, String> {
     let t = tree(svg)?;
     let size = t.size().to_int_size().scale_by(zoom).ok_or("the drawing is empty")?;
-    // Guards memory. 200 million pixels is 800 MB.
+    // Few programs open a picture larger than this.
     if size.width() as u64 * size.height() as u64 > 200_000_000 {
         return Err(format!("{} by {} pixels is too large for a PNG, use SVG or PDF", size.width(), size.height()));
     }
     if work(t.root(), zoom as f64) > MOST_WORK {
         return Err("a picture in it is too complicated for a PNG, use SVG or PDF".into());
     }
-    let mut p = tiny_skia::Pixmap::new(size.width(), size.height()).ok_or("the drawing is too large")?;
-    resvg::render(&t, tiny_skia::Transform::from_scale(zoom, zoom), &mut p.as_mut());
-    encode(&p, 96.0 * zoom / scale).map_err(|e| e.to_string())
+    encode(size.width(), size.height(), 96.0 * zoom / scale, |from, high| {
+        let mut p = tiny_skia::Pixmap::new(size.width(), high)?;
+        resvg::render(&t, tiny_skia::Transform::from_row(zoom, 0.0, 0.0, zoom, 0.0, -(from as f32)), &mut p.as_mut());
+        Some(p)
+    })
 }
 
 /// A few seconds of drawing.
@@ -144,20 +149,103 @@ fn links(svg: &str) -> Vec<([f32; 4], String)> {
         .collect()
 }
 
-/// The page is always opaque, so transparency is left out. Fast compression
-/// takes a tenth of the time of the default.
-fn encode(p: &tiny_skia::Pixmap, dpi: f32) -> Result<Vec<u8>, png::EncodingError> {
-    let rgb: Vec<u8> = p.data().as_chunks::<4>().0.iter().flat_map(|c| [c[0], c[1], c[2]]).collect();
+/// Rows drawn and packed together. Bands of a set height give the same file on
+/// a machine with any number of processors.
+const BAND: u32 = 512;
+
+/// Draws and packs a page in bands, several at once, so a large one is never
+/// all in memory. The page is always opaque, so transparency is left out.
+fn encode(wide: u32, high: u32, dpi: f32, draw: impl Fn(u32, u32) -> Option<tiny_skia::Pixmap> + Sync) -> Result<Vec<u8>, String> {
+    let count = high.div_ceil(BAND);
+    let bands = many(count as usize, |i| {
+        let from = i as u32 * BAND;
+        let p = draw(from, BAND.min(high - from)).ok_or("the drawing is too large")?;
+        let across = wide as usize * 4;
+        let none = vec![0; across];
+        let mut last = &none[..];
+        let mut line = vec![0u8; wide as usize * 3 + 1];
+        let mut out = DeflateEncoder::new(Vec::new(), Compression::fast());
+        let mut sum = Adler::default();
+        for row in p.data().chunks_exact(across) {
+            for ((to, now), was) in line[1..].as_chunks_mut::<3>().0.iter_mut().zip(row.as_chunks::<4>().0).zip(last.as_chunks::<4>().0) {
+                *to = [now[0].wrapping_sub(was[0]), now[1].wrapping_sub(was[1]), now[2].wrapping_sub(was[2])];
+            }
+            last = row;
+            sum.add(&line);
+            out.write_all(&line).map_err(|e| e.to_string())?;
+            // From here each row is what differs from the one above. The first
+            // stands alone, as no other band is there to compare with.
+            line[0] = 2;
+        }
+        // A flush ends on a whole byte and says more follows, so bands join up.
+        if i as u32 + 1 == count { out.try_finish() } else { out.flush() }.map_err(|e| e.to_string())?;
+        Ok::<_, String>((std::mem::take(out.get_mut()), sum))
+    });
+
     let mut out = Vec::new();
-    let mut e = png::Encoder::new(&mut out, p.width(), p.height());
+    let mut e = png::Encoder::new(&mut out, wide, high);
     e.set_color(png::ColorType::Rgb);
     e.set_depth(png::BitDepth::Eight);
-    e.set_compression(png::Compression::Fast);
     // Word needs the resolution to show the picture at the right size.
     let ppm = (dpi / 0.0254).round() as u32;
     e.set_pixel_dims(Some(png::PixelDimensions { xppu: ppm, yppu: ppm, unit: png::Unit::Meter }));
-    e.write_header()?.write_image_data(&rgb)?;
+    let mut w = e.write_header().map_err(|e| e.to_string())?;
+    let mut sum = Adler::default();
+    let last = bands.len() - 1;
+    for (i, band) in bands.into_iter().enumerate() {
+        let (mut data, part) = band?;
+        sum = sum.then(&part);
+        if i == 0 {
+            data.splice(0..0, [0x78, 0x01]);
+        }
+        if i == last {
+            data.extend(sum.value().to_be_bytes());
+        }
+        w.write_chunk(png::chunk::IDAT, &data).map_err(|e| e.to_string())?;
+    }
+    drop(w);
     Ok(out)
+}
+
+/// The checksum of a compressed stream. Two can be joined without reading
+/// either part again.
+#[derive(Clone, Copy)]
+struct Adler {
+    a: u32,
+    b: u32,
+    long: u64,
+}
+
+impl Default for Adler {
+    fn default() -> Self {
+        Self { a: 1, b: 0, long: 0 }
+    }
+}
+
+impl Adler {
+    const BASE: u32 = 65_521;
+
+    fn add(&mut self, data: &[u8]) {
+        // The most bytes that fit before either sum has to wrap.
+        for part in data.chunks(5552) {
+            for &x in part {
+                self.a += x as u32;
+                self.b += self.a;
+            }
+            (self.a, self.b) = (self.a % Self::BASE, self.b % Self::BASE);
+        }
+        self.long += data.len() as u64;
+    }
+
+    fn then(self, next: &Self) -> Self {
+        let base = Self::BASE as u64;
+        let (a, b, from) = (self.a as u64, self.b as u64, next.long % base);
+        Self { a: ((a + next.a as u64 + base - 1) % base) as u32, b: ((b + next.b as u64 + from * (a + base - 1)) % base) as u32, long: self.long + next.long }
+    }
+
+    fn value(self) -> u32 {
+        self.b << 16 | self.a
+    }
 }
 
 #[cfg(test)]
@@ -186,6 +274,29 @@ mod tests {
         let mut all = vec![];
         texts(t.root(), &mut all);
         all.iter().map(|t| t.layouted().iter().flat_map(|s| &s.positioned_glyphs).map(|g| (g.text.clone(), g.transform().tx as f64)).collect()).collect()
+    }
+
+    /// Bands are drawn and packed apart, and have to join into one picture.
+    #[test]
+    fn a_png_in_bands_is_the_picture_drawn_whole() {
+        let bars: String = (0..90).map(|i| format!(r##"<rect x="{}" y="{}" width="40" height="30" fill="#{:06x}"/>"##, i * 3, i * 20, i * 182_041 % 0xffffff)).collect();
+        let svg = format!(r##"<svg xmlns="http://www.w3.org/2000/svg" width="320" height="1810"><rect width="320" height="1810" fill="#fff"/>{bars}</svg>"##);
+        let t = tree(&svg).unwrap();
+        for high in [1, BAND - 1, BAND, BAND + 1, 1810] {
+            let draw = |from: u32, rows: u32| {
+                let mut p = tiny_skia::Pixmap::new(320, rows)?;
+                resvg::render(&t, tiny_skia::Transform::from_translate(0.0, -(from as f32)), &mut p.as_mut());
+                Some(p)
+            };
+            let file = encode(320, high, 96.0, draw).unwrap();
+            // Reading it checks every checksum.
+            let mut r = png::Decoder::new(std::io::Cursor::new(&file)).read_info().unwrap();
+            let mut got = vec![0; r.output_buffer_size().unwrap()];
+            r.next_frame(&mut got).unwrap();
+            r.finish().unwrap();
+            let want: Vec<u8> = draw(0, high).unwrap().data().as_chunks::<4>().0.iter().flat_map(|c| [c[0], c[1], c[2]]).collect();
+            assert!(got == want, "{high} rows");
+        }
     }
 
     #[test]
