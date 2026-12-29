@@ -269,15 +269,30 @@ words! { View { Flow "flow", Layers "layers", Map "map", Board "board", Entities
 words! { Labels { Inline "inline", Numbered "numbered" } }
 words! { Show { Columns "columns", Keys "keys", Formulas "formulas" } }
 
-/// The best spelling suggestion within two edits.
+/// The best spelling suggestion within two edits. A short word is allowed one,
+/// or two letters that swapped places, because half of it changed is another
+/// word.
 pub fn closest<'a>(s: &str, options: impl IntoIterator<Item = &'a str>) -> Option<String> {
     let s = s.to_lowercase();
     let len = s.chars().count();
     if len > 100 {
         return None;
     }
+    let sorted = |s: &str| {
+        let mut all: Vec<char> = s.chars().collect();
+        all.sort_unstable();
+        all
+    };
+    let letters = sorted(&s);
+    let far = |d: usize, o: &str| match len {
+        _ if d == 0 => false,
+        0 | 1 => true,
+        2..=4 => d > 1 && sorted(o) != letters,
+        _ => d > 2,
+    };
     let near = options.into_iter().filter(|o| o.chars().count().abs_diff(len) < 3);
-    near.map(|o| (distance(&s, &o.to_lowercase()), o)).filter(|d| d.0 < 3).min().map(|d| d.1.to_string())
+    let near = near.map(|o| (o.to_lowercase(), o)).map(|(low, o)| (distance(&s, &low), low, o));
+    near.filter(|(d, low, _)| *d < 3 && !far(*d, low)).map(|(d, _, o)| (d, o)).min().map(|d| d.1.to_string())
 }
 
 /// The best suggestion from `n` names, while there's time to look. `hunts`

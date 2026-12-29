@@ -120,7 +120,7 @@ fn a_view_goes_wrong_out_loud() {
         ("focus a\nwhy b", "W401"),
         ("show none, keys", "`show none` lists nothing on the cards"),
         ("lines all, data", "`lines all` already shows every line"),
-        ("view \"x\" { only a }", "a view's name is one word without quotes"),
+        ("view \"x\" { only a }", "the name of a view is one word without quotes"),
         ("extend a { layout grid 1 }", "`a` holds nothing"),
         ("d = decision \"D\" { addresses d; choose \"x\" }", "`d` can't address itself"),
     ] {

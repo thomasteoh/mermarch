@@ -288,7 +288,7 @@ fn arrows_and_relations_say_what_to_write() {
 fn a_kind_can_only_have_properties_that_work() {
     all_say(&[
         ("kind shop : app { stores: number }\ns = shop", "in rules, `stores` already gives the elements joined that way"),
-        ("kind shop : app { \"floor area\": number }\ns = shop", "a property needs a plain name, such as `floor_area`"),
+        ("kind shop : app { \"floor area\": number }\ns = shop", "has to be one word to be set, such as `floor_area`"),
         ("kind shop : app { layer data; layer platform }\ns = shop", "already sets `layer` to `data`"),
         ("kind shop : app { floor_area: number }\ns = shop { floor_area 3 }", ""),
     ]);

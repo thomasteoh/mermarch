@@ -219,7 +219,7 @@ impl<'a> Differ<'a> {
                 });
             }
             if a.kind != "box" && b.kind == "box" {
-                let why = format!("`{}` was a {} and nothing declares it now, but something still points at it", b.path, a.kind);
+                let why = format!("`{}` was `{}` and nothing declares it now, but something still points at it", b.path, a.kind);
                 self.out.breaks.push(Break { id: b.path.clone(), why, at: b.at.clone() });
             }
             self.columns(i, n);
@@ -640,7 +640,14 @@ fn ends(a: Id, b: Id, e: &Edge) -> (Option<Id>, Option<Id>) {
 fn line(e: &Edge) -> Facts {
     let amount = |v: String| if v == "0" { String::new() } else { v };
     let status = e.status.map_or("live", |s| s.word()).to_string();
-    let volume = if e.volume == 0.0 { String::new() } else { format!("{} {}", e.volume, e.unit).trim().to_string() };
+    // As people write it, unless that would round it.
+    let said = crate::eval::say_amount(e.volume, &e.unit);
+    let exact = crate::eval::amount(&said).is_some_and(|(v, _)| v == e.volume);
+    let volume = match e.volume {
+        0.0 => String::new(),
+        _ if exact => said,
+        v => format!("{v} {}", e.unit).trim().to_string(),
+    };
     [
         ("relation", e.relation.clone()),
         ("label", words(&e.label)),
@@ -659,13 +666,7 @@ fn line(e: &Edge) -> Facts {
 }
 
 fn join(m: &Model, e: &Edge, how: How, settings: Vec<Setting>) -> Change {
-    let arrow = match (e.both, e.relation.as_str()) {
-        (true, "") => "<->".into(),
-        (true, r) => format!("<-[{r}]->"),
-        (false, "") => "->".into(),
-        (false, r) => format!("-[{r}]->"),
-    };
-    Change { what: What::Connection, how, id: format!("{} {arrow} {}", m[e.from].path, m[e.to].path), was: None, label: words(&e.label), settings, at: e.at.clone() }
+    Change { what: What::Connection, how, id: format!("{} {} {}", m[e.from].path, e.arrow(), m[e.to].path), was: None, label: words(&e.label), settings, at: e.at.clone() }
 }
 
 fn borrowed<'n, 'm>(all: &'n BTreeMap<String, (&'m Span, Facts)>) -> BTreeMap<&'n str, (&'m Span, Facts)> {

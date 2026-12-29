@@ -47,8 +47,11 @@ fn uncited(s: &str) -> String {
         let Some(n) = rest[i..].find(']') else { break };
         let inner = &rest[i + 1..i + n];
         out += &rest[..i];
-        if inner.contains('@') {
-            out += &inner.replace('@', "");
+        // An email address has something in front of its `@`.
+        let cites = |i: usize| inner[..i].chars().next_back().is_none_or(|c| c.is_whitespace() || ";-(".contains(c)) && !inner[i + 1..].starts_with(char::is_whitespace);
+        let keys: Vec<usize> = inner.match_indices('@').map(|m| m.0).filter(|i| cites(*i)).collect();
+        if !keys.is_empty() {
+            out.extend(inner.char_indices().filter(|c| !keys.contains(&c.0)).map(|c| c.1));
         } else {
             out += &rest[i..=i + n];
         }

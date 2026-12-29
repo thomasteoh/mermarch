@@ -26,7 +26,7 @@ The plain arrow is a request: one thing asks another for something. The word in 
 | `a -[data]-> b` | From `a` to `b`, with a relation | By the relation |
 | `a <-[data]-> b` | Both ways, with a relation | By the relation |
 
-There's no `<-[data]-`. Turn it around instead.
+There's no `<-[data]-`. Turn it around instead. A long line can break before or after an arrow.
 
 ```mermarch
 direction right

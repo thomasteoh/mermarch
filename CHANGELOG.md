@@ -72,6 +72,18 @@ Mermarch follows semantic versioning. Until 1.0, a minor version can change the 
 - `view meaning` draws a file that holds only terms.
 - Arrows treat a kind built on `group` as they do a group, so they don't guess a relation or warn about its ends.
 - Problems with a style, an icon or a theme point at the line that set it.
+- `mermarch fmt` takes only `.mermarch` files. It used to rewrite any file you named, and could wreck a Markdown one. `-o` now writes the result there and leaves the original alone.
+- More files that used to pass now fail, because they said something other than what they seemed to:
+  - A setting written with a colon, as in `owner: finance`, was read as a column. It's an error, unless the word after the colon is a type of data.
+  - A comma before another setting, as in `tag web, owner "Shop team"`, made the setting's name a value.
+  - A record with the same field twice is an error, and `let`, `for` and `given` refuse names such as `yes`, `not` and `2x`.
+- `{order-id}`, `{ n }` and names in any script are filled in when they're in text. `{n + 1}` and `{count(x)}` still show as typed, and now there's a warning.
+- An arrow can start or end a line, so a long chain fits over several.
+- Signs and words from Mermaid and other tools, such as `-->`, `subgraph`, `&&` and curly quotes, get a message that says what to write.
+- Problems come in reading order, one mistake sets off fewer of them, and short names no longer get far-fetched suggestions.
+- `check` judges a theme file as a theme, and passes a file that holds only kinds, types or modules.
+- `mermarch md` warns about a misspelt block attribute, and the pandoc filter now follows `view`.
+- `explain` and `diff` show an arrow as it's written, and `diff` writes volumes the way people do.
 
 ## 0.2.0, 2026-12-29
 

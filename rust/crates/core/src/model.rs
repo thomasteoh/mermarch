@@ -410,6 +410,16 @@ impl Edge {
     pub fn rel(&self) -> Option<&'static Relation> {
         relation_named(&self.relation)
     }
+    /// The arrow as it's written.
+    pub fn arrow(&self) -> String {
+        match (self.both, self.relation.as_str()) {
+            (true, "") if (self.head, self.tail) == (End::None, End::None) => "--".into(),
+            (true, "") => "<->".into(),
+            (true, r) => format!("<-[{r}]->"),
+            (false, "") => "->".into(),
+            (false, r) => format!("-[{r}]->"),
+        }
+    }
     /// Which way things move. Data runs against the arrow of `reads`.
     pub fn flow(&self) -> (Id, Id) {
         if self.rel().is_some_and(|r| r.against) { (self.to, self.from) } else { (self.from, self.to) }

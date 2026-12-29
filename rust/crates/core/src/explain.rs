@@ -36,6 +36,9 @@ pub struct Fact {
     pub from: String,
     pub to: String,
     pub relation: String,
+    /// The arrow as it's written, for a reader.
+    #[serde(skip)]
+    pub arrow: String,
     pub label: String,
     pub origin: Source,
 }
@@ -137,8 +140,14 @@ impl Teller<'_> {
 /// Where an element came from. `show` names a file as the reader would.
 pub fn explain(m: &Model, i: Id, show: &dyn Fn(&str) -> String) -> Explained {
     let (t, e) = (Teller { m, show }, &m[i]);
-    let fact =
-        |x: &Edge| Fact { from: m[x.from].path.clone(), to: m[x.to].path.clone(), relation: x.relation.clone(), label: x.label.to_string(), origin: t.source(&x.origin, &x.at) };
+    let fact = |x: &Edge| Fact {
+        from: m[x.from].path.clone(),
+        to: m[x.to].path.clone(),
+        relation: x.relation.clone(),
+        arrow: x.arrow(),
+        label: x.label.to_string(),
+        origin: t.source(&x.origin, &x.at),
+    };
     let mark = |column: &str, c: &Mark| Marked { class: c.class.clone(), column: column.into(), origin: t.source(&c.origin, &c.at) };
     let own = e.classes.iter().map(|c| mark("", c));
     Explained {

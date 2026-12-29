@@ -536,6 +536,7 @@ fn governance_takes_one_line() {
         &["scene", "m.mermarch"],
         &["explain", "m.mermarch", "a"],
         &["access", "m.mermarch", "a"],
+        &["render", "m.mermarch"],
     ] {
         let r = run(&d.0, args);
         assert!(r.code == 0 && !r.out.is_empty() && r.err == note, "{args:?} {} {}", r.code, r.err);
@@ -681,4 +682,84 @@ fn drawing_says_what_went_missing() {
         assert_eq!(r.code, code, "{src}: {}", r.err);
         if says.is_empty() { assert_eq!(r.err, "", "{src}") } else { assert!(r.err.contains(says), "{src}: {}", r.err) }
     }
+}
+
+#[test]
+fn fmt_leaves_other_files_alone() {
+    let d = Dir::new("fmt-others");
+    let (notes, ugly) = ("# Notes\n\na = b\n", "a   = app\n");
+    d.put("notes.md", notes);
+    d.put("a.mermarch", ugly);
+    d.put("b.mermarch", ugly);
+    // Nothing is written when one of the files is wrong.
+    let r = run(&d.0, &["fmt", "a.mermarch", "notes.md"]);
+    assert!(r.code == 2 && r.err.contains("`notes.md` isn't one"), "{}", r.err);
+    let r = run(&d.0, &["fmt", "a.mermarch", "b.mermarch", "-o", "c.mermarch"]);
+    assert!(r.code == 2 && r.err.contains("takes one file"), "{}", r.err);
+    assert_eq!((d.get("notes.md"), d.get("a.mermarch"), d.list().len()), (notes.into(), ugly.into(), 3));
+
+    assert_eq!(run(&d.0, &["fmt", "a.mermarch", "-o", "c.mermarch"]).code, 0);
+    assert_eq!((d.get("a.mermarch"), d.get("c.mermarch")), (ugly.into(), "a = app\n".into()));
+
+    for text in ["a --> b\nc -.-> d\n", "a ==> b\n"] {
+        d.put("a.mermarch", text);
+        run(&d.0, &["fmt", "a.mermarch"]);
+        assert_eq!(d.get("a.mermarch"), text);
+    }
+    assert_eq!(pipe(&d.0, &["fmt", "-"], "a = app\r# x\rb = app\r").out, "a = app\n# x\nb = app\n");
+}
+
+#[test]
+fn a_file_in_another_encoding_says_so() {
+    let d = Dir::new("encoding");
+    let wide: Vec<u8> = "\u{feff}a = app\n".encode_utf16().flat_map(u16::to_le_bytes).collect();
+    std::fs::write(d.0.join("a.mermarch"), wide).unwrap();
+    let r = run(&d.0, &["check", "a.mermarch"]);
+    assert!(r.code == 2 && r.err.contains("`a.mermarch` isn't UTF-8 text"), "{}", r.err);
+}
+
+#[test]
+fn explain_takes_a_name_as_its_written() {
+    let d = Dir::new("explain-names");
+    d.put("a.mermarch", "d = dataset { x: int }\ns[\"a b\"] = app\nd -- s[\"a b\"]\nenvironment test { without d }\n");
+    for (args, code, says) in [
+        (&["s[\"a b\"]"][..], 0, "d -- s[a b], by a person"),
+        (&["d.x"], 2, "`d.x` is a column. `mermarch explain a.mermarch d` says why its table is there"),
+        (&["d.y"], 2, "`d` has no column called `y`"),
+        (&["d", "--env", "test"], 2, "the environment `test` leaves out `d`"),
+    ] {
+        let r = run(&d.0, &[&["explain", "a.mermarch"], args].concat());
+        assert!(r.code == code && (r.out + &r.err).contains(says), "{args:?}: {}", r.err);
+    }
+}
+
+#[test]
+fn a_name_nobody_has_is_said_where_it_was_asked_for() {
+    let d = Dir::new("asked");
+    d.put("a.mermarch", GOOD);
+    let r = run(&d.0, &["render", "a.mermarch", "--theme", "drak"]);
+    assert!(r.code == 1 && r.err.starts_with("--theme: there's no theme called `drak`, did you mean `dark`?"), "{}", r.err);
+    let r = run(&d.0, &["diff", "a.mermarch", "a.mermarch", "--env", "zz"]);
+    assert!(r.code == 1 && r.err.contains("there's no environment called `zz`"), "{}", r.err);
+    d.put("mermarch.json", "{ \"theme\": \"drak\" }");
+    let r = run(&d.0, &["check", "a.mermarch"]);
+    assert!(r.code == 1 && r.err.contains("mermarch.json: there's no theme called `drak`"), "{}", r.err);
+}
+
+#[test]
+fn a_theme_file_is_checked_as_a_theme() {
+    let d = Dir::new("theme-file");
+    d.put("brand.mermarch", "extends dark\npaper \"#101820\"\n");
+    assert_eq!(run(&d.0, &["check", "brand.mermarch"]).code, 0);
+    d.put("brand.mermarch", "extends dark\npapr \"#101820\"\n");
+    let r = run(&d.0, &["check", "brand.mermarch"]);
+    assert!(r.code == 1 && r.err.contains("brand.mermarch:2: a theme can't set `papr`, did you mean `paper`?"), "{}", r.err);
+}
+
+#[test]
+fn a_misspelt_attribute_on_a_block_is_pointed_out() {
+    let d = Dir::new("attributes");
+    d.put("a.md", "# Hi\n\n```mermarch {captoin=\"x\" lang=en}\na -> b\n```\n");
+    let r = run(&d.0, &["md", "a.md", "-o", "b.md"]);
+    assert_eq!((r.code, r.err.trim()), (0, "a.md:3: warning: a block has no `captoin` attribute, did you mean `caption`? [W102]"));
 }

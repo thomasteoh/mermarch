@@ -3,9 +3,9 @@
 
 use crate::args::Options;
 use crate::draw::{Piece, look};
-use crate::files::{Files, Folder, Packs, Unsaved, picture, real, say, show};
+use crate::files::{Files, Folder, NOT_UTF8, Packs, Unsaved, picture, real, say, show};
 use mermarch_core::theme::{choose, load};
-use mermarch_core::{CompileOptions, Compiled, Date, Diagnostic, Loader, Model, Theme, compile_with, parts};
+use mermarch_core::{CompileOptions, Compiled, Date, Diagnostic, Loader, Model, Span, Theme, compile_with, parts};
 use mermarch_render::{Icons, Picture};
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -57,7 +57,9 @@ impl Project {
         let path = Path::new(file);
         let (mut source, name, mut dir) = if file == "-" {
             let mut text = String::new();
-            std::io::stdin().read_to_string(&mut text).map_err(|e| format!("standard input: {e}"))?;
+            std::io::stdin()
+                .read_to_string(&mut text)
+                .map_err(|e| if e.kind() == std::io::ErrorKind::InvalidData { format!("standard input {NOT_UTF8}") } else { format!("standard input: {e}") })?;
             (text, o.name.clone().unwrap_or("input".into()), PathBuf::from("."))
         } else {
             let unsaved = s.unsaved.get(&real(path)).cloned();
@@ -185,7 +187,16 @@ impl Project {
     }
 
     pub fn theme(&self, m: &Model) -> Result<Theme, Vec<Diagnostic>> {
-        choose(m, self.theme.as_deref(), self.fallback.as_deref(), &self.files)
+        choose(m, self.theme.as_deref(), self.fallback.as_deref(), &self.files).map_err(|mut bad| {
+            // A name nobody has as a theme isn't a file to point into.
+            for d in bad.iter_mut().filter(|d| !is_file(&d.at.file)) {
+                let asked = self.theme.as_deref() == Some(&*d.at.file);
+                if asked || self.fallback.as_deref() == Some(&*d.at.file) {
+                    d.at = Span { file: if asked { "--theme".into() } else { format!("{CONFIG}/mermarch.json").into() }, ..Span::default() };
+                }
+            }
+            bad
+        })
     }
 
     /// The name of a file as the reader would write it.
