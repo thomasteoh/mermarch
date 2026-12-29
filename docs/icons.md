@@ -13,15 +13,79 @@ door -[writes]-> log
 
 ## Built-in icons
 
-There are twenty, drawn for this project as plain outlines so they take the theme's colour.
+There are 104, drawn for this project as plain outlines so they take the theme's colour. Each shows what something does, and none is a vendor's logo.
 
-```{.mermarch .wide caption="The built-in icons, by name"}
-layout grid 5
+### Compute and networking
+
+```{.mermarch .wide caption="Compute and networking, by name"}
+layout grid 6
 style all { look tile }
-for i in ["badge", "chart", "check", "cloud", "database", "flag", "folder", "gateway", "key", "network", "person", "pipeline", "pulse", "queue", "server", "shield", "source", "storage", "table", "window"] {
+for i in ["window", "server", "vm", "hypervisor", "cluster", "container", "image", "registry", "function", "gateway", "load_balancer", "network", "peering", "private_link", "route", "dns", "vpn", "region", "cloud"] {
   icon[i] = app "{i}" { icon i }
 }
 ```
+
+### Storage and databases
+
+```{.mermarch .wide caption="Storage and databases, by name"}
+layout grid 6
+style all { look tile }
+for i in ["storage", "disk", "folder", "file", "file_share", "backup", "cache", "database", "relational", "key_value", "document_db", "graph_db", "vector_db", "time_series", "replication"] {
+  icon[i] = app "{i}" { icon i }
+}
+```
+
+### Data and analytics
+
+```{.mermarch .wide caption="Data and analytics, by name"}
+layout grid 6
+style all { look tile }
+for i in ["source", "connector", "ingestion", "stream", "queue", "change_feed", "transform", "pipeline", "orchestration", "table", "file_table", "lakehouse", "warehouse", "medallion", "catalog", "semantic_model", "query", "notebook", "data_product", "share", "chart", "dashboard", "metric"] {
+  icon[i] = app "{i}" { icon i }
+}
+```
+
+### AI
+
+```{.mermarch .wide caption="AI, by name"}
+layout grid 6
+style all { look tile }
+for i in ["model", "language_model", "model_endpoint", "training", "experiment", "agent", "chat_bot"] {
+  icon[i] = app "{i}" { icon i }
+}
+```
+
+### Security and governance
+
+```{.mermarch .wide caption="Security and governance, by name"}
+layout grid 6
+style all { look tile }
+for i in ["shield", "key", "vault", "lock", "certificate", "policy", "role", "mask", "scan", "quality", "badge", "check", "tag", "flag"] {
+  icon[i] = app "{i}" { icon i }
+}
+```
+
+### Building and running
+
+```{.mermarch .wide caption="Building and running, by name"}
+layout grid 6
+style all { look tile }
+for i in ["repo", "branch", "code", "package", "module", "iac", "config", "stack", "runner", "automation", "deploy", "test", "tool", "search", "log", "trace", "alert", "pulse"] {
+  icon[i] = app "{i}" { icon i }
+}
+```
+
+### People
+
+```{.mermarch .wide caption="People, by name"}
+layout grid 6
+style all { look tile }
+for i in ["person", "people", "customer", "developer", "data_analyst", "admin", "steward", "executive"] {
+  icon[i] = app "{i}" { icon i }
+}
+```
+
+### Which one an element gets
 
 You rarely name one, because an element gets the icon of its kind: a `dataset` is a table, a `secret` is a key. [Every kind](kinds.md) lists them. A plain box, such as one you make by writing `a -> b`, and a `group` have none.
 
