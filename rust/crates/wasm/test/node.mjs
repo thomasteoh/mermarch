@@ -17,6 +17,7 @@ try {
   for (const { name, view, source } of sources) {
     // A file has the last word over what it includes, so this changes the view.
     const file = view ? `as-${view}-${name}` : name;
+    writeFileSync(`${dir}/${name}`, source);
     if (view) writeFileSync(`${dir}/${file}`, `include "${name}"\nview ${view}\n`);
     const run = (...more) => execFileSync(native, [more[0], file, ...more.slice(1)], { cwd: dir, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] });
     const got = draw(source, { files, view, name });

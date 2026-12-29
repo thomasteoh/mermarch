@@ -788,9 +788,6 @@ impl Eval<'_> {
         if name == "use" && self.within {
             return fail("E213", at, "`use` belongs outside the environment, because one environment can't bring in another");
         }
-        if name == "view" && body.is_some() {
-            return fail("E214", at, "a view's name is one word without quotes, such as `view overview \"The whole system\" { ... }`");
-        }
         if name == "class" && !top {
             return self.mark(at, v, body.is_some(), n);
         }

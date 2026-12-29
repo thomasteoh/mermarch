@@ -184,7 +184,7 @@ fn nothing_is_set_twice() {
     told(&[
         ("let r = { id 1; id 2 }\na = app", "test:1: expected `:`, found `1` [E103]"),
         ("let r = [{ id: 1, id: 2 }]\na = app", "test:1: `id` is in this record twice [E206]"),
-        ("let x = 1\nlet x = 2\na = app", "test:2: `x` already has a value [E206]"),
+        ("let x = 1\nlet x = 2\na = app", "test:2: `x` already has a value, from test:1 [E206]"),
     ]);
 }
 
