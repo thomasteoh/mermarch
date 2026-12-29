@@ -103,6 +103,23 @@ transfers = dataset "Transfers" "One row per box moved" {
 }
 ```
 
+### Kinds of an entity
+
+`entity junior : member` makes one entity a kind of another. It gets a line with a hollow arrow, and the parent's key.
+
+```mermarch
+view entities
+entity member "Member" { means "Anyone with a library card"; key member_id }
+entity junior : member "Junior member" { means "Under 16, with a parent's consent" }
+consents = dataset "Consents" "One row per junior" {
+  consent_id: string key
+  child: string -> junior
+}
+members = dataset "Members" { member_id: string key; name: string }
+```
+
+Arrows with a verb between entities belong to the [concepts view](concepts.md), and don't show here.
+
 ## Keys and grain
 
 `key` marks key columns. `grain` says what one row is, and wins when both are there. Use `grain` when a row is unique by several columns, or by an entity.
@@ -240,7 +257,8 @@ A column matched only by its name, such as `branch_id` here, gets no preference.
 | Setting | Where | What it does |
 |---|---|---|
 | `view entities` | Top. In a named view, `as entities` | Draws this view |
-| `entity name "Label" { means, key, owner }` | Top | Defines an entity |
+| `entity name "Label" { means, key, owner, domain }` | Top | Defines an entity |
+| `entity name : parent "Label" { }` | Top | Defines a kind of another entity |
 | `key` | After a column's type | Part of what makes a row unique |
 | `-> name` | After a column's type | Points to an entity |
 | `grain a, b` | In a table | What one row is, in place of the keys |
@@ -284,6 +302,7 @@ Too many tables. Past about 20, draw one subject at a time with `only`, and let 
 ## When to use another view
 
 - Where does this column come from? Use [lineage](lineage.md), or a [flow](flow.md) with `show columns`.
+- What does the business call these things, and how do they relate? Use [concepts](concepts.md).
 - What does this measure mean? Use [meaning](meaning.md).
 - You want the list and not the picture: `mermarch table entities` and `mermarch table columns` write Markdown. See [tables](tables.md).
 
@@ -291,4 +310,4 @@ Too many tables. Past about 20, draw one subject at a time with `only`, and let 
 
 - [Data](data.md), for types, units and classes
 - [Terms](terms.md), for the words behind the numbers
-- [Views](views.md), to compare all nine
+- [Views](views.md), to compare all ten

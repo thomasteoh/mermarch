@@ -26,6 +26,7 @@ A document that's typed by hand is right on the day it's typed. These come from 
 | [`columns`](#columns) | Column | A data dictionary |
 | [`glossary`](#glossary) | Term | A business glossary |
 | [`entities`](#entities) | Entity | A conceptual model |
+| [`relationships`](#relationships) | Relationship between entities | The verbs of that model |
 | [`metrics`](#metrics) | Metric | A metric catalogue |
 | [`requirements`](#requirements) | Requirement, goal or constraint | Traceability |
 | [`controls`](#controls) | Control | An audit |
@@ -50,6 +51,8 @@ class pii "Personal data" { owner "Privacy officer" }
 term loan "Loan" { means "One item borrowed once, renewals included"; owner "Lending"; also "issue" }
 term active "Active member" { means "A member with a loan in the last year"; owner "Lending" }
 entity member "Member" { means "Anyone with a card"; key member_id; owner "Front of house" }
+entity loan "Loan" { means "One item borrowed once"; key loan_id; owner "Lending" }
+member -["takes out" "one to many"]-> loan
 
 desk = source "Loans desk" {
   owner "Front of house"
@@ -135,6 +138,14 @@ mermarch table glossary library.mermarch
 
 ```{.run .result}
 mermarch table entities library.mermarch
+```
+
+In a file that says how entities relate, the table also has the domain, what each is a kind of, and the elements that hold it.
+
+### Relationships
+
+```{.run .result}
+mermarch table relationships library.mermarch
 ```
 
 ### Metrics

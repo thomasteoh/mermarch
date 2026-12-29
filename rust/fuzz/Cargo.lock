@@ -470,6 +470,7 @@ name = "mermarch-render"
 version = "0.2.0"
 dependencies = [
  "base64 0.23.1",
+ "flate2",
  "image-webp",
  "krilla",
  "krilla-svg",

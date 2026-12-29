@@ -79,7 +79,7 @@ A small drawing takes a few milliseconds to a tenth of a second. Large ones take
 |---|---|
 | `files` | Included files, themes, fonts and pictures, [below](#files-and-icons) |
 | `theme` | A theme's name, or the path of one in `files`. Wins over the source |
-| `view` | `flow`, `layers`, `map`, `board`, `entities`, `matrix`, `transit`, `meaning` or `focus`. Wins over the source |
+| `view` | `flow`, `layers`, `map`, `board`, `concepts`, `entities`, `matrix`, `transit`, `meaning` or `focus`. Wins over the source |
 | `name` | What to call the source in problems. It's `drawing.mermarch` if you leave it out |
 
 ```js

@@ -4,6 +4,12 @@ Mermarch follows semantic versioning. Until 1.0, a minor version can change the 
 
 ## Unreleased
 
+- A tenth view, `concepts`, draws what the business deals with, for people who don't read tables. `customer -[places "one to many"]-> order` says how two entities relate, `entity trade : customer` makes one a kind of another, and `domain` groups them.
+- `check` compares those ideas with the tables. It warns about an entity no table holds, and about "many" where a table only has room for one.
+- Rules can list entities with `every entity`, and ask a dataset for its `entities`.
+- `mermarch table relationships` is new, `diff` covers relationships, and editors complete, find and rename entities in arrows.
+- An arrow between two entities used to draw two plain boxes. It's now a relationship, and an arrow from an entity to anything else is an error.
+- `eject` writes out the entities, terms and classes a pattern made. It used to leave them out without saying so.
 - Programs and the browser package no longer carry the folder paths of the machine that built them. Building from source now needs Rust 1.101.
 - Some files that used to pass now fail, because they gave a wrong answer without saying so:
   - A setting written twice in one block is an error. The last one used to win.

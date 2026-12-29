@@ -201,6 +201,10 @@ fn completion() {
     has(&e.labels("ref policy \"P\"\nstyle quiet { look plain }\na = app { ref |"), &["policy"], &["quiet"]);
     has(&e.labels("style quiet { look plain }\na = app { style |"), &["quiet"], &["policy"]);
     has(&e.labels("entity customer \"C\"\nd = dataset { id: string key -> |"), &["customer"], &["d"]);
+    has(&e.labels("entity customer \"C\"\nentity buyer : |"), &["customer"], &["app"]);
+    has(&e.labels("entity customer \"C\"\na = app\ncustomer -> |"), &["customer", "a"], &["tone"]);
+    has(&e.labels("entity customer \"C\"\ncustomer -[places \"one to many\"]-> |"), &["customer"], &["tone"]);
+    has(&e.labels("rule r { for e in every |"), &["entity", "column", "app"], &[]);
     has(&e.labels("only a|\nalpha = app"), &["alpha"], &["title"]);
     has(&e.labels("kind acme.lake : storage { replication: text }\nc = acme.lake { |"), &["replication", "tone"], &[]);
     has(&e.labels("c = |\nkind acme.lake : storage { }"), &["acme.lake"], &[]);
@@ -261,6 +265,18 @@ fn renames_change_every_use_and_nothing_else() {
     }
     let r = e.at("textDocument/prepareRename", "parts/a.mermarch", &SRC.replacen("🛒 orders", "🛒 or|ders", 1), json!({}));
     assert!(r["error"].is_object());
+}
+
+#[test]
+fn entities_are_renamed_wherever_they_are() {
+    const SRC: &str = "entity customer \"Customer\" { key customer_id }\nentity buyer : customer\nentity order \"Order\"\ncustomer -[places \"one to many\"]-> order\norder -[\"is billed to\"]-> customer { means \"x\" }\nd = dataset { customer_id: string -> customer }\nrule r { for e in every entity\nneeds e.owner }\nwaive r on customer { because \"x\" }\n";
+    let mut e = Editor::new("entities", &[("a.mermarch", SRC)]);
+    let r = e.at("textDocument/rename", "a.mermarch", &SRC.replacen("-> customer {", "-> cust|omer {", 1), json!({ "newName": "client" }));
+    let uri = e.uri("a.mermarch");
+    let want = SRC.replace("customer", "client").replace("client_id", "customer_id");
+    assert_eq!(apply(SRC, &r["result"]["changes"][&uri]), want, "{r}");
+    let r = e.at("textDocument/definition", "a.mermarch", &SRC.replacen("buyer : customer", "buyer : cust|omer", 1), json!({}));
+    assert_eq!(r["result"][0]["range"]["start"], json!({ "line": 0, "character": 7 }));
 }
 
 const DESIGN: &str = "\

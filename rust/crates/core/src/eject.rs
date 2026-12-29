@@ -91,6 +91,11 @@ fn name(s: &str) -> String {
     quoted(s)
 }
 
+/// The name of a term or an entity, where brackets mean nothing special.
+fn idea(s: &str) -> String {
+    if s.contains('[') { quoted(s) } else { name(s) }
+}
+
 struct Writer<'a> {
     m: &'a Model,
     out: String,
@@ -268,6 +273,62 @@ impl Writer<'_> {
         }
     }
 
+    /// A block, or its first line alone when there's nothing in it.
+    fn block(&mut self, head: String, body: impl FnOnce(&mut Self)) {
+        let at = self.out.len();
+        self.line(&format!("{head} {{"));
+        let inside = self.out.len();
+        self.deep += 1;
+        body(self);
+        self.deep -= 1;
+        if self.out.len() == inside {
+            self.out.truncate(at);
+            self.line(&head);
+        } else {
+            self.line("}");
+        }
+    }
+
+    fn class(&mut self, c: &Class) {
+        self.block(format!("class {} {}", idea(&c.name), quoted(&c.label)), |w| {
+            w.set("means", &c.means);
+            w.set("owner", &c.owner);
+        });
+    }
+
+    fn term(&mut self, t: &Term) {
+        self.block(format!("term {} {}", idea(&t.name), quoted(&t.label)), |w| {
+            w.set("means", &t.means);
+            w.set("owner", &t.owner);
+            w.list("also", &t.also);
+        });
+    }
+
+    /// What its parent hands down needn't be said again.
+    fn entity(&mut self, n: &Entity) {
+        let up = self.m.entities.iter().find(|u| u.name == n.parent);
+        let parent = if n.parent.is_empty() { String::new() } else { format!(" : {}", idea(&n.parent)) };
+        self.block(format!("entity {}{parent} {}", idea(&n.name), quoted(&n.label)), |w| {
+            w.set("means", &n.means);
+            w.list("key", n.key.iter().filter(|_| n.own_key));
+            if up.is_none_or(|u| u.owner != n.owner) {
+                w.set("owner", &n.owner);
+            }
+            if up.is_none_or(|u| u.domain != n.domain) {
+                w.set("domain", &n.domain);
+            }
+        });
+    }
+
+    fn relationship(&mut self, r: &Relationship) {
+        let ratio = r.ratio.map_or(String::new(), |x| format!(" {}", quoted(x.word())));
+        // Without a verb, how many of each stands alone.
+        let inside = if r.verb.is_empty() { ratio.trim_start().to_string() } else { quoted(&r.verb) + &ratio };
+        let arrow = if inside.is_empty() { "->".into() } else { format!("-[{inside}]->") };
+        let means = if r.means.is_empty() { String::new() } else { format!(" {{ means {} }}", quoted(&r.means)) };
+        self.line(&format!("{} {arrow} {}{means}", idea(&r.from), idea(&r.to)));
+    }
+
     fn edge(&mut self, e: &Edge) {
         let usual = relation(&e.relation).unwrap_or(e.line).head();
         let (arrow, head, tail) = match (e.both, e.relation.as_str()) {
@@ -335,7 +396,13 @@ pub fn eject(m: &Model, pattern: &str) -> Result<String, String> {
     let ours = |o: &Origin| mine(o) || matches!(o, Origin::Generated { at, decision: Some(_), .. } if used.contains(at));
     // A decision says what it addresses itself.
     let edges: Vec<&Edge> = m.edges.iter().filter(|e| ours(&e.origin) && e.relation != "addresses").collect();
-    let chose: BTreeSet<&str> = whole.iter().map(|i| &m[*i].origin).chain(edges.iter().map(|e| &e.origin)).filter_map(Origin::decision).collect();
+    let terms: Vec<&Term> = m.terms.iter().filter(|t| ours(&t.origin)).collect();
+    let entities: Vec<&Entity> = m.entities.iter().filter(|n| ours(&n.origin)).collect();
+    let relationships: Vec<&Relationship> = m.relationships.iter().filter(|r| ours(&r.origin)).collect();
+    let classes: Vec<&Class> = m.classes.iter().filter(|c| ours(&c.origin)).collect();
+    let words = classes.iter().map(|c| &c.origin).chain(terms.iter().map(|t| &t.origin)).chain(entities.iter().map(|n| &n.origin)).chain(relationships.iter().map(|r| &r.origin));
+    let made = whole.iter().map(|i| &m[*i].origin).chain(edges.iter().map(|e| &e.origin)).chain(words);
+    let chose: BTreeSet<&str> = made.filter_map(Origin::decision).collect();
     if chose.is_empty() {
         return Err(format!("the pattern `{pattern}` hasn't made anything, because no decision that fits chooses it"));
     }
@@ -343,6 +410,9 @@ pub fn eject(m: &Model, pattern: &str) -> Result<String, String> {
     let chose: Vec<String> = chose.into_iter().map(|d| format!("`{}`", d.replace('\n', " "))).collect();
     w.line(&format!("# From the pattern `{pattern}`, which {} chose. Take the pattern out, and change", chose.join(", ")));
     w.line(&format!("# `choose {pattern}` to words, such as `choose {}`.", quoted(&format!("{}, written out", p.label.replace(['\n', '`'], " ")))));
+    classes.into_iter().for_each(|c| w.class(c));
+    terms.into_iter().for_each(|t| w.term(t));
+    entities.into_iter().for_each(|n| w.entity(n));
     for i in all {
         w.element(i)?;
     }
@@ -351,5 +421,6 @@ pub fn eject(m: &Model, pattern: &str) -> Result<String, String> {
         w.line(&format!("{} {}", if r.row { "row" } else { "column" }, names.join(", ")));
     }
     edges.into_iter().for_each(|e| w.edge(e));
+    relationships.into_iter().for_each(|r| w.relationship(r));
     Ok(w.out)
 }

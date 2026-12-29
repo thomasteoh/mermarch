@@ -160,7 +160,10 @@ fn ejected_source_makes_the_same_model() {
         \"let\" = group \"Let\" { layout grid 2; \"a.b\"[\"k y\"] = app; sum = metric { formula \"SUM( x )\"; means money; unit AUD }; row \"a.b\"[\"k y\"], sum }\n\
         free = box { anything \"x {d.name}\"; many [\"a\", \"b\"]; one [\"z\"] }\n\
         mod = box2 { of d; n 5; label \"Mod\" }\nif 1 < 2 { for i in [\"p\", \"q\"] { each[i] = app { public_name \"x\" } } }\nstore = azure.storage_account { replication GRS }\n\
-        copy[d] <-[writes]-> store \"~~both~~ *ways*\" { volume \"40 GB/day\"; tip t; status planned }\n\"let\".\"a.b\"[\"k y\"] -- free { head circle }\nd <- free { head none; tail bar; volume \"1.5 MB/day\" }\nfree <-> store\nbare_box -> store\n } }\n";
+        copy[d] <-[writes]-> store \"~~both~~ *ways*\" { volume \"40 GB/day\"; tip t; status planned }\n\"let\".\"a.b\"[\"k y\"] -- free { head circle }\nd <- free { head none; tail bar; volume \"1.5 MB/day\" }\nfree <-> store\nbare_box -> store\n\
+        term vip \"V \\{x}\" { means \"a \\\"b\\\"\"; owner me; also v, \"v i p\" }\nterm plain\nclass secret \"S\" { means \"Hush\"; owner me }\n\
+        entity \"trade buyer\" : client \"Trade\" { means \"On account\"; domain Sales }\nentity visit \"Visit\" { key \"visit no\", day; owner me }\nentity stay : visit\n\
+        client -[makes \"one to many\"]-> visit { means \"At the \\{gate}\" }\nvisit -> \"trade buyer\"\nstay <- client \"looks after\"\nvisit -[\"one to one\"]-> stay\n } }\n";
     let pattern = pattern.replace(" { public_name \"x\" }", "");
     let before = read_all(&[setup, &pattern, "adr = decision { addresses nfr; choose everything }\nafter = app\n"]);
     assert!(!before.failed(), "{}", say(&before.problems));

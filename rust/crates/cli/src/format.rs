@@ -131,6 +131,7 @@ mod tests {
             "kind a.b:app{size:one_of(S,L){default S};n:number}\nx=a.b{size L;n 3}\ny = a.b \"Y\"{ status planned }",
             "module m{given to:element;given n:number{default 2}\nfor i in [1,2]{a[i]=app \"A{i}\"{owner \"o\"}\na[i] ->to}\nif n==2{b=app}else{c=app}}\nq=app\nz=m \"Z\"{to q}\nmoved old to q",
             "a=app;b=app{status unconfirmed}\nenvironment p \"P\"{extend a{owner \"x\"}\nwithout b}\nview v \"V\"{use p;only a}\nview w{trace a down}\ntrace t \"T\"{a->b \"1\"->a}\nfollow t",
+            "entity a \"A\"{key k}\nentity b:a \"B\"{domain \"D\"}\na-[has \"one to many\"]->b{means \"x\"}\nb-[\"is part of\"]->a->b \"holds\"",
             "class pii{owner \"o\"}\nd=dataset{a:string key{class pii};b:decimal(18,2){from d.a;how \"x\";masks pii}}\nrule r \"R\"{for c in every column where c has pii and not(c.name==\"b\")\nneeds c.dataset governed_by policy}\nwaive r on d.a{because \"b\";until \"2027-01-01\"}\ncontrol k{evidence r,d}",
         ];
         let blocks = include_str!("../../core/tests/spec.md").split("```").skip(1).step_by(2);

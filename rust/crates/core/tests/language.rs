@@ -208,7 +208,7 @@ fn focus_on_a_container_joins_its_lines() {
 fn tables_match_the_go_version() {
     let m = model(&example("meaning.mermarch").unwrap());
     // Tables that came later have their own tests.
-    for t in register::TABLES.iter().filter(|t| !["requirements", "controls", "access"].contains(t)) {
+    for t in register::TABLES.iter().filter(|t| !["requirements", "controls", "access", "relationships"].contains(t)) {
         let want = std::fs::read_to_string(format!("{}/tests/tables/{t}.md", env!("CARGO_MANIFEST_DIR"))).unwrap();
         assert_eq!(register::table(&m, t).unwrap(), want, "{t}");
     }

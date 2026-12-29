@@ -331,7 +331,9 @@ impl Lsp {
         let tests = matches!(first, "for" | "if" | "needs") && q[kind_from..].last().is_none_or(|t| t.is(".")) && kind_from > 0 && matches!(q[kind_from - 1].text, "every" | "is");
         let builds = first == "kind" && place == Where::Top && kind_from > 0 && q[kind_from - 1].is(":");
 
-        if sign(last, &["-[", "<-["]) {
+        if first == "entity" && place == Where::Top && sign(last, &[":"]) {
+            of(Sort::Entity).for_each(|x| add(&x.path[0], 18, &x.label, from));
+        } else if sign(last, &["-[", "<-["]) {
             RELATIONS.iter().filter(|r| !matches!(r.name, "" | "addresses")).for_each(|r| add(r.name, 14, &about_relation(r.name).unwrap_or_default(), from));
         } else if let (Some(e), true) = (equals, first != "let") {
             // `azure.key` replaces the whole of the kind so far.
@@ -344,6 +346,9 @@ impl Lsp {
         } else if tests || builds {
             if q[kind_from..].last().is_none_or(|t| t.is(".")) {
                 kinds(&mut add, q.get(kind_from).map_or(from, |t| t.col));
+                if q.last().is_some_and(|t| t.text == "every") {
+                    [("column", "Each column of every element"), ("entity", "Each thing the business counts")].iter().for_each(|w| add(w.0, 14, w.1, from));
+                }
             }
         } else if matches!(first, "for" | "if" | "needs") && last.is_some_and(|t| t.text == "has") {
             of(Sort::Class).for_each(|x| add(&x.path[0], 18, &x.label, from));
@@ -372,6 +377,7 @@ impl Lsp {
             }
         } else if sign(last, &["->", "<-", "<->", "--", "]->"]) {
             elements(&mut add, &scope, true);
+            of(Sort::Entity).for_each(|x| add(&x.path[0], 18, &x.label, from));
         } else if !takes.is_empty() {
             // The one place a word follows a name, and not another name.
             if first == "trace" && q.len() > 1 {

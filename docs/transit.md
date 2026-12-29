@@ -245,4 +245,4 @@ If every line reaches every report, the map is true and useless. It usually mean
 
 - [Traces](traces.md), for named journeys and step notes
 - [Lakehouse](lakehouse.md), a worked example that uses this view
-- [Views](views.md), to compare all nine
+- [Views](views.md), to compare all ten

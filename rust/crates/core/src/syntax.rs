@@ -76,6 +76,11 @@ pub enum Arrow {
 pub struct Hop {
     pub arrow: Arrow,
     pub relation: String,
+    /// Words in the arrow that can't be a relation, because they're in quotes.
+    /// They're for entities.
+    pub verb: Option<Expr>,
+    /// How many of each, such as "one to many", which is for entities too.
+    pub ratio: Option<Expr>,
     pub to: Ref,
     pub label: Option<Expr>,
 }
@@ -130,6 +135,10 @@ impl Head {
         [Module, Environment, View, Trace, Rule, Pattern].into_iter().find(|h| h.word() == s)
     }
 }
+
+/// The setting that holds what an entity is a kind of. Nobody can write it,
+/// because a name can't be a sign.
+pub const PARENT: &str = ":";
 
 /// Bodies that run later, or more than once, are shared.
 pub type Body = Arc<Vec<Stmt>>;
@@ -790,6 +799,21 @@ impl Parser {
             let end = self.pairs[self.i + 1] as usize;
             matches!(self.toks.get(end.saturating_add(1)), Some((Tok::Nl | Tok::Eof | Tok::Id(_) | Tok::Str(_) | Tok::P("}" | "," | "{" | "["), _)))
         };
+        // `entity wholesale : customer "Wholesale buyer" { ... }`
+        if word == "entity" && takes && !self.look && *self.ahead(2) == Tok::P(":") {
+            self.next();
+            let name = self.name("a name")?;
+            self.next();
+            let at = self.at();
+            let parent = Stmt { at, node: Node::Set { name: PARENT.into(), args: vec![self.name("the entity it's a kind of")?], body: None } };
+            let mut args = vec![name];
+            while matches!(self.peek(), Tok::Str(_)) {
+                args.push(self.expr()?);
+            }
+            let mut body = if self.is("{") { self.look_body()? } else { Vec::new() };
+            body.push(parent);
+            return done(Node::Set { name: word, args, body: Some(body) });
+        }
         if self.look || takes || list || (after == Tok::P("{") && (word == "theme" || word == "interact")) {
             let s = self.setting()?;
             if !self.look && matches!(self.peek(), Tok::P("->" | "-[" | "<-" | "<->" | "<-[" | "--" | "=")) {
@@ -1066,14 +1090,21 @@ impl Parser {
                 _ => break,
             };
             self.next();
-            let mut relation = String::new();
+            let (mut relation, mut verb, mut ratio) = (String::new(), None, None);
             if named {
-                relation = self.id("a relation such as `writes`")?;
+                if matches!(self.peek(), Tok::Str(_)) {
+                    verb = Some(self.expr()?);
+                } else {
+                    relation = self.id("a relation such as `writes`")?;
+                }
+                if matches!(self.peek(), Tok::Str(_)) {
+                    ratio = Some(self.expr()?);
+                }
                 self.sign("]->")?;
             }
             let to = self.reference()?;
             let label = if matches!(self.peek(), Tok::Str(_)) { Some(self.expr()?) } else { None };
-            hops.push(Hop { arrow, relation, to, label });
+            hops.push(Hop { arrow, relation, verb, ratio, to, label });
         }
         let props = if self.is("{") { self.look_body()? } else { Vec::new() };
         Ok(Node::Edge(Arc::new(Link { from, start: None, hops, props })))

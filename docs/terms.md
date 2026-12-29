@@ -63,7 +63,7 @@ sales = dataset "Sales" {
 stores -[data]-> sales
 ```
 
-An entity takes `means`, `owner` and `key`, which names the columns that identify it. A [grain](data.md#keys-and-grain) can name an entity too. The [entities view](entities.md) explains the marks on the lines.
+An entity takes `means`, `owner`, `domain` and `key`, which names the columns that identify it. `buyer -[visits "many to many"]-> store` says how two of them relate, and the [concepts view](concepts.md) draws that for people who don't read tables. A [grain](data.md#keys-and-grain) can name an entity too. The [entities view](entities.md) explains the marks on the lines.
 
 ## Metrics
 

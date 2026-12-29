@@ -12,6 +12,9 @@ type Waived = BTreeMap<(Id, Option<String>), Vec<usize>>;
 
 /// Waivers that cover something: its own, then those of what holds it.
 fn covering(m: &Model, waived: &Waived, (i, k): (Id, Option<usize>)) -> Vec<usize> {
+    if let (ROOT, Some(n)) = (i, k) {
+        return waived.get(&(ROOT, m.entities.get(n).map(|e| e.name.clone()))).cloned().unwrap_or_default();
+    }
     let column = k.and_then(|k| m[i].fields.get(k)).map(|f| (i, Some(f.name.to_ascii_lowercase())));
     let around = std::iter::successors(Some(i), |i| m[*i].parent).map(|i| (i, None));
     column.into_iter().chain(around).filter_map(|key| waived.get(&key)).flatten().copied().collect()
@@ -22,6 +25,9 @@ fn missing(w: &Waiver) -> Vec<&'static str> {
 }
 
 fn target(m: &Model, (element, k): (Id, Option<usize>)) -> Target {
+    if let (ROOT, Some(n)) = (element, k.and_then(|k| m.entities.get(k))) {
+        return Target::entity(&n.name);
+    }
     match k.and_then(|k| m[element].fields.get(k)) {
         Some(f) => Target { element, column: Some(f.name.clone()), path: format!("{}.{}", m[element].path, path_part(&f.name)) },
         None => Target { element, column: None, path: m[element].path.clone() },
@@ -37,7 +43,7 @@ impl Stage<'_> {
         let mut waived: BTreeMap<&str, Waived> = BTreeMap::new();
         for (n, w) in waivers.iter().enumerate() {
             if let Some(on) = &w.on {
-                let key = (on.element, on.column.as_ref().map(|c| c.to_ascii_lowercase()));
+                let key = (on.element, on.column.as_ref().map(|c| if on.element == ROOT { c.clone() } else { c.to_ascii_lowercase() }));
                 waived.entry(&w.rule).or_default().entry(key).or_default().push(n);
             }
         }
@@ -85,6 +91,7 @@ impl Stage<'_> {
                 None => on.as_ref().map_or("this design".into(), |t| format!("`{}`", t.path)),
             };
             let at = match things.first() {
+                Some(&(ROOT, Some(n))) => self.model().entities.get(n).map_or(&r.at, |e| &e.at).clone(),
                 Some(&(i, k)) => k.and_then(|k| self.model()[i].fields.get(k)).map_or(&self.model()[i].at, |f| &f.at).clone(),
                 None => r.at.clone(),
             };

@@ -4,7 +4,7 @@
 
 use crate::diag::{Severity, Span};
 use crate::expr::{Env, Val};
-use crate::model::{Id, Origin};
+use crate::model::{Id, Origin, ROOT};
 use crate::rich::Rich;
 use crate::syntax::{Body, Expr};
 use serde::{Serialize, Serializer};
@@ -12,10 +12,18 @@ use serde::{Serialize, Serializer};
 /// An element, or one of its columns.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Target {
+    /// The root for an entity, as it isn't an element.
     pub element: Id,
+    /// A column, or the name of an entity.
     pub column: Option<String>,
     /// How it's written, such as `gold.contacts.email`.
     pub path: String,
+}
+
+impl Target {
+    pub(crate) fn entity(name: &str) -> Self {
+        Self { element: ROOT, column: Some(name.into()), path: crate::concepts::entity_id(name) }
+    }
 }
 
 impl Serialize for Target {
@@ -41,6 +49,8 @@ pub struct Class {
     pub label: String,
     pub means: String,
     pub owner: String,
+    #[serde(skip)]
+    pub origin: Origin,
     pub at: Span,
 }
 
@@ -78,11 +88,13 @@ impl Vars {
     pub fn with_text(&self, name: &str, text: &str) -> Self {
         self.with(name, text.into())
     }
-    /// The elements and columns that `for` lines found, in order.
+    /// The elements, columns and entities that `for` lines found, in order. An
+    /// entity has the root in place of an element, which has no columns.
     pub(crate) fn things(&self, each: &[Each]) -> Vec<(Id, Option<usize>)> {
         let thing = |e: &Each| match self.0.get(&e.var)? {
             Val::E(i) => Some((*i, None)),
             Val::C(i, k) => Some((*i, Some(*k))),
+            Val::N(n) => Some((ROOT, Some(*n))),
             _ => None,
         };
         each.iter().filter_map(thing).collect()

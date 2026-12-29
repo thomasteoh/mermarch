@@ -46,7 +46,7 @@ In HTML, write `<` in a label as `&lt;`. The arrows `->` need nothing special.
 | Attribute | What it does |
 |---|---|
 | `src` | The file to draw. Without it, the element draws the text inside itself |
-| `view` | The type of drawing: `flow`, `layers`, `map`, `entities`, `matrix`, `transit`, `meaning`, `board` or `focus` |
+| `view` | The type of drawing: `flow`, `layers`, `map`, `concepts`, `entities`, `matrix`, `transit`, `meaning`, `board` or `focus` |
 | `theme` | `clean`, `dark`, `print`, `blueprint`, `soft`, or a theme file beside the source |
 | `alt` | Words for people who can't see the drawing. Without it, Mermarch writes them from the design |
 | `interactive` | Shows the [interactive page](interactive.md) and not a still drawing |

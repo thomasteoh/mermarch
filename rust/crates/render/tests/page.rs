@@ -201,6 +201,22 @@ fn views_with_nothing_to_show_are_left_out() {
     assert_eq!(kinds("a = app\nb = app\n"), ["flow", "layers", "map"]);
     assert_eq!(kinds("a = app\nb = app\na -> b\n"), ["flow", "layers", "map", "matrix"]);
     assert_eq!(kinds("a = app\nb = app\na -[data]-> b\nview entities\n"), ["flow", "layers", "map", "entities", "matrix", "transit"]);
+    // Ideas alone have nothing for the views of a system.
+    let ideas = "entity a \"A\" { domain \"D\" }\nentity b \"B\"\na -[has]-> b\n";
+    assert_eq!(kinds(ideas), ["entities", "concepts"]);
+    assert_eq!(kinds(&format!("{ideas}view map\n")), ["map", "entities", "concepts"]);
+    assert_eq!(kinds(&format!("{ideas}c = app\n")), ["flow", "layers", "map", "entities", "concepts"]);
+}
+
+#[test]
+fn an_entity_is_inside_its_domain() {
+    let d = data(&page("x = app\nterm t \"T\"\nentity a \"A\" { domain \"D\" }\nentity b \"B\" { domain \"E\" }\nentity c \"C\"\na -[has]-> b\n"));
+    let v = d["views"].as_array().unwrap().iter().find(|v| v["k"] == "concepts").unwrap();
+    let w = &d["worlds"][v["e"].as_u64().unwrap() as usize];
+    let base = d["worlds"][w["base"].as_u64().unwrap() as usize]["elements"].as_array().unwrap().len();
+    let all = w["elements"].as_array().unwrap();
+    let up = |i: usize| all[i]["parent"].as_u64().map(|p| all[p as usize - base]["id"].as_str().unwrap());
+    assert_eq!([up(0), up(1), up(2)], [Some("domain:D"), Some("domain:E"), None]);
 }
 
 #[test]

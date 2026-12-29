@@ -2,6 +2,7 @@
 //! `dress` works out the paint for each element.
 
 use crate::Loader;
+use crate::concepts::ENTITY;
 use crate::diag::{Diagnostic, Result, Span, fail};
 use crate::eval::{join, one_of};
 use crate::expr::{Cx, Env, Steps, bind, lets, text, truth};
@@ -854,6 +855,10 @@ pub fn dress(m: &mut Model, t: &Theme) -> Vec<Diagnostic> {
         look_up("status", e.status.map_or("", |s| s.word()));
         e.tags.iter().for_each(|t| look_up("tag", t));
         e.style.names.iter().for_each(|n| look_up("name", n));
+        // `entity` is a word of the language and not a kind, so it reads as a name.
+        if e.path.starts_with(ENTITY) {
+            look_up("name", ENTITY.trim_end_matches(':'));
+        }
         hits.sort_unstable();
         hits.dedup();
         let key = (inside, hits, e.style.look, e.style.shape);
@@ -890,7 +895,7 @@ pub fn dress(m: &mut Model, t: &Theme) -> Vec<Diagnostic> {
             bad.extend(wrong.map(|w| Diagnostic::error("E503", &r.at, w)));
             m.keys.push(Key { label: r.key.clone(), paint });
         }
-        if !used && field == "name" {
+        if !used && field == "name" && !(r.value == "entity" && !m.entities.is_empty()) {
             let near = closest(&r.value, m.kinds.names());
             if near.is_some() {
                 bad.push(Diagnostic::warning("W501", &r.at, format!("nothing uses the style `{}`", r.value)).suggest(near));

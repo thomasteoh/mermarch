@@ -1,5 +1,6 @@
 //! What the page says about each element, apart from its drawing.
 
+use mermarch_core::concepts;
 use mermarch_core::eval::say_amount;
 use mermarch_core::kinds::{End, Status};
 use mermarch_core::{Id, Model, Reference, Rich, Run};
@@ -196,33 +197,32 @@ pub fn elements<'a>(m: &'a Model, order: &[Id], at: &BTreeMap<Id, usize>, refs: 
     order.iter().map(element).collect()
 }
 
-/// What a drawing of tables calls an entity. A colon can't be in an element's
-/// own path.
-pub fn entity(name: &str) -> String {
-    format!("entity:{name}")
-}
-
 /// What a drawing of meanings calls a term.
 pub fn term(name: &str) -> String {
     format!("term:{name}")
 }
 
-/// The entities and then the terms, as more elements for the views that draw
-/// them.
-pub fn extras(m: &Model) -> Vec<Element<'_>> {
+/// The entities, terms and domains, as more elements for the views that draw
+/// them. They follow the `base` elements, and an entity is inside its domain.
+pub fn extras(m: &Model, base: usize) -> Vec<Element<'_>> {
+    let domains = concepts::domains(m);
+    let first = base + m.entities.len() + m.terms.len();
     let terms = m.terms.iter().map(|t| Element { id: term(&t.name).into(), label: &t.label, kind: "term", detail: &t.means, owner: &t.owner, ..Element::default() });
     m.entities
         .iter()
         .map(|n| Element {
-            id: entity(&n.name).into(),
+            id: concepts::entity_id(&n.name).into(),
             label: &n.label,
             kind: "entity",
             detail: &n.means,
             owner: &n.owner,
+            domain: &n.domain,
+            parent: domains.iter().position(|d| **d == *n.domain).map(|i| first + i),
             fields: n.key.iter().map(|k| Column { name: k, kind: "", unit: "", means: String::new(), key: true }).collect(),
             ..Element::default()
         })
         .chain(terms)
+        .chain(domains.iter().map(|d| Element { id: concepts::domain_id(d).into(), label: d, kind: "domain", ..Element::default() }))
         .collect()
 }
 
@@ -242,7 +242,8 @@ pub fn relations<'a>(list: Vec<Relation>) -> Vec<Link<'a>> {
                 End::Circle => "none or one",
                 _ => "one",
             };
-            let plain = r.ends.0 == End::None;
+            // Two ideas have words between them, which say how many.
+            let plain = r.ends.0 == End::None || matches!(r.ends.1, End::Arrow | End::Hollow);
             let label = if plain { r.columns.into() } else { format!("{}, {} to {}", r.columns, word(r.ends.0), word(r.ends.1)).into() };
             Link { from: r.from, to: r.to, line: 0, label, both: false, none: false, tip: None, volume: String::new() }
         })

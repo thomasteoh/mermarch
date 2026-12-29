@@ -237,4 +237,4 @@ Too many lines. Past about 25 the curves start to cross names. Draw one style wi
 
 - [Layers](layers.md), the same model with cards
 - [Themes](themes.md), for `regions` and other colours
-- [Views](views.md), to compare all nine
+- [Views](views.md), to compare all ten

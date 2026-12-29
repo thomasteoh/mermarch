@@ -49,6 +49,10 @@ pub fn element(m: &Model, id: &str) -> Result<Id, String> {
         Some([one]) => Ok(*one),
         Some(many) => Err(format!("`{id}` could be {}", many.iter().take(10).map(|&i| format!("`{}`", m[i].path)).collect::<Vec<_>>().join(", "))),
         None => {
+            // An entity is an idea, so nothing flows into it or reads it.
+            if m.entities.iter().any(|n| n.name == id) {
+                return Err(format!("`{id}` is an entity, and this takes an element. Try a table that holds it"));
+            }
             let near = closest(id, m.elements[1..].iter().map(|e| e.path.as_str())).map_or(String::new(), |c| format!(", did you mean `{c}`?"));
             Err(format!("nothing here is called `{id}`{near}"))
         }

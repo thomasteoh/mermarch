@@ -325,13 +325,13 @@ impl Reader<'_, '_> {
             return Some((Block::In { scope: scope.clone(), declared: None, place }, next));
         }
         // A kind's own kind is what it's built on.
-        let parent = (sort == Kind && self.sign(next, ":")).then(|| self.dotted(next + 1)).flatten();
+        let parent = (matches!(sort, Kind | Entity) && self.sign(next, ":")).then(|| self.dotted(next + 1)).flatten();
         let next = match &parent {
-            Some(_) => self.mention(Kind, next + 1, Seen::Plain).map_or(next, |m| m.1),
+            Some(_) => self.mention(sort, next + 1, Seen::Plain).map_or(next, |m| m.1),
             None => next,
         };
         let label = self.text(next);
-        let d = self.declare(sort, vec![name.clone()], at, parent.map_or(word.to_string(), |p| p.0), label);
+        let d = self.declare(sort, vec![name.clone()], at, parent.filter(|_| sort == Kind).map_or(word.to_string(), |p| p.0), label);
         let scope = if sort == Module { vec![format!("{MODULE}{name}")] } else { scope.clone() };
         Some((Block::In { scope, declared: Some(d), place }, next))
     }
@@ -485,7 +485,10 @@ impl Reader<'_, '_> {
             i = next;
             while is_arrow(self.t.get(i)) {
                 if !["->", "<-", "<->", "--"].iter().any(|s| self.sign(i, s)) {
-                    i += 2; // the relation and its bracket
+                    // The relation, or a verb and how many, and the bracket.
+                    while !self.over(i + 1) && !self.sign(i, "]->") {
+                        i += 1;
+                    }
                 }
                 i = self.mention(Sort::Element, i + 1, how.clone()).map_or(i + 1, |m| m.1);
                 i += usize::from(self.t.get(i).is_some_and(|t| t.kind == Kind::Text));
@@ -569,6 +572,11 @@ impl Outline {
                 Some(p) => p,
                 None if has(Sort::Value, std::slice::from_ref(first)) => {
                     self.used.push(Use { sort: Sort::Value, path: vec![first.clone()], at: x.at[0] });
+                    continue;
+                }
+                // The language never makes a box for a name that's an entity's.
+                None if x.path.len() == 1 && has(Sort::Entity, &x.path) => {
+                    self.used.push(Use { sort: Sort::Entity, path: x.path, at: x.at[0] });
                     continue;
                 }
                 None if x.how == Seen::Makes && x.path.len() == 1 => {

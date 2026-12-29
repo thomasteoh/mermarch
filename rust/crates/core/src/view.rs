@@ -1,6 +1,6 @@
 //! Picks what a drawing shows. The full model stays as it was.
 
-use crate::kinds::{End, Line};
+use crate::kinds::{End, Line, View};
 use crate::lineage;
 use crate::model::*;
 use crate::rich::Rich;
@@ -9,6 +9,15 @@ use std::collections::BTreeMap;
 /// Applies `trace`, `why`, `lines`, `only` and `depth`. Connections to folded elements move up to the
 /// nearest one still showing, so a summary never loses a connection.
 pub fn view(full: &Model, depth: usize) -> Model {
+    if full.ask.view == Some(View::Concepts) {
+        let mut d = crate::concepts::drawing(full);
+        if depth > 0 {
+            d.ask.view = None;
+            d = view(&d, depth);
+            d.ask.view = full.ask.view;
+        }
+        return d;
+    }
     let mut m = full.clone();
     let on = lineage::shown(full);
     if let Some(on) = &on {

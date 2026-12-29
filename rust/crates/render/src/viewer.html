@@ -99,7 +99,7 @@ aside .cols small{color:%MUTED%;display:block}
 <header>
 %LOGO%<h1>%TITLE%</h1>
 <div class="tabs" role="group" aria-label="View">
-<button data-view="board">Board</button><button data-view="flow">Flow</button><button data-view="layers">Layers</button><button data-view="map">Map</button><button data-view="entities">Entities</button><button data-view="matrix">Matrix</button><button data-view="transit">Transit</button><button data-view="meaning">Meaning</button><button data-view="focus">Focus</button>
+<button data-view="board">Board</button><button data-view="flow">Flow</button><button data-view="layers">Layers</button><button data-view="map">Map</button><button data-view="concepts">Concepts</button><button data-view="entities">Entities</button><button data-view="matrix">Matrix</button><button data-view="transit">Transit</button><button data-view="meaning">Meaning</button><button data-view="focus">Focus</button>
 </div>
 <label id="named-row" hidden>Show <select id="named"><option value="">Everything</option></select></label>
 <label id="detail-row">Detail <select id="detail"></select></label>
@@ -757,6 +757,7 @@ aside .cols small{color:%MUTED%;display:block}
     document.querySelector("[data-view=focus]").hidden = !canFocus;
     $("detail-row").hidden = state.view !== "flow" || $("detail").options.length < 2;
     $("steps").hidden = !walking();
+    document.querySelectorAll("[data-show]").forEach(function (b) { b.hidden = !!here.apart; }); // they are only for a system's lines
     if (place.has(v)) move(); else fit();
     document.querySelectorAll("[data-view]").forEach(function (b) { b.hidden = !views.some(function (x) { return x.kind === b.dataset.view; }); });
     near = null; tip.hidden = true;
@@ -781,7 +782,7 @@ aside .cols small{color:%MUTED%;display:block}
   });
 
   var q = new URLSearchParams(location.hash.slice(1));
-  if (["board", "flow", "layers", "map", "entities", "matrix", "transit", "meaning", "focus"].includes(q.get("view"))) state.view = q.get("view");
+  if (["board", "flow", "layers", "map", "concepts", "entities", "matrix", "transit", "meaning", "focus"].includes(q.get("view"))) state.view = q.get("view");
   if (named.some(function (n) { return q.get("view") === "named" && n.name === q.get("name"); })) { state.view = "named"; state.name = q.get("name"); }
   hidden = new Set(state.view === "named" ? [] : asked);
   state.walk = q.has("view") ? q.get("walk") || "" : data.walk || "";

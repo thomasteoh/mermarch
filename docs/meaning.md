@@ -224,10 +224,11 @@ A big glossary gets long before it gets wide. Draw one team or one report at a t
 ## When to use another view
 
 - How is the number put together, step by step? [Lineage](lineage.md), or a [flow](flow.md) with `show formulas`.
+- What does the business deal with, and how do those things relate? [Concepts](concepts.md).
 - What is one row of this table? [Entities](entities.md).
 
 ## See also
 
 - [Terms](terms.md), for terms, metrics and formulas in full
 - [Tables](tables.md), for the glossary and metrics as Markdown
-- [Views](views.md), to compare all nine
+- [Views](views.md), to compare all ten

@@ -977,7 +977,7 @@ impl Eval<'_> {
 
     fn steps_of(&mut self, s: &Stmt, env: &Env, out: &mut Vec<Step>) -> Result<()> {
         let Node::Edge(l) = &s.node else { return fail("E214", &s.at, "a trace holds a path, such as `shop -> raw \"Pulled hourly\" -> gold`") };
-        if !l.props.is_empty() || l.hops.iter().any(|h| h.arrow != Arrow::Right || !h.relation.is_empty()) {
+        if !l.props.is_empty() || l.hops.iter().any(|h| h.arrow != Arrow::Right || !h.relation.is_empty() || h.verb.is_some() || h.ratio.is_some()) {
             return fail("E214", &s.at, "a trace is written with plain `->` arrows, because it follows connections the file already has");
         }
         let mut from = self.target(&l.from, ROOT, env)?;
@@ -1016,6 +1016,11 @@ impl Eval<'_> {
         let place = match found {
             Some((n, used)) if used == all => Some((n, None)),
             Some((n, used)) if used + 1 == all && self.m[n].field(&last).is_some() => Some((n, Some(last))),
+            // Nothing drawn has this name, but an entity might.
+            _ if all == 1 && self.is_entity(&last) => {
+                self.m.waivers.push(Waiver { rule, on: Some(Target::entity(&last)), path, because, by, until, left_out: false, at });
+                return Ok(());
+            }
             _ => {
                 let up: Vec<String> = names[..all - 1].iter().map(|n| path_part(n)).collect();
                 let column = |i: Id| self.m[i].field(&last).map(|_| (i, Some(last.clone())));

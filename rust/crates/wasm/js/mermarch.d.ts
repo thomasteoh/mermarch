@@ -8,7 +8,7 @@ export interface Options {
    * theme in the source. */
   theme?: string;
   /** It wins over the view in the source. */
-  view?: "flow" | "layers" | "map" | "board" | "entities" | "matrix" | "transit" | "meaning" | "focus";
+  view?: "flow" | "layers" | "map" | "board" | "concepts" | "entities" | "matrix" | "transit" | "meaning" | "focus";
   /** What to call the source in problems. */
   name?: string;
 }

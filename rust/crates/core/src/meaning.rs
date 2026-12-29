@@ -54,6 +54,7 @@ pub fn review(m: &Model) -> Vec<Diagnostic> {
             _ => {}
         }
     }
+    out.extend(crate::concepts::review(m));
     out.extend(crate::checks::review(m));
     out
 }

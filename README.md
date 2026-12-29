@@ -3,7 +3,7 @@
   <img src="brand/logo.svg" alt="Mermarch" height="56">
 </picture>
 
-Architecture diagrams as code. You describe a system once, as text. Mermarch draws it nine ways, follows its data from source to report, and checks the design against your rules.
+Architecture diagrams as code. You describe a system once, as text. Mermarch draws it ten ways, follows its data from source to report, and checks the design against your rules.
 
 **[Documentation](https://thomasteoh.github.io/mermarch/docs/start.html)** · **[Playground](https://thomasteoh.github.io/mermarch/play/index.html)** · **[Releases](https://github.com/thomasteoh/mermarch/releases)** · **[Worked examples](https://thomasteoh.github.io/mermarch/docs/examples.html)**
 
@@ -73,7 +73,7 @@ The Linux program carries its own C library, so it runs on any distribution, inc
 
 ## What it does
 
-- **Nine views of one file.** Flow, layers, map, board, focus, entities, matrix, transit and meaning. You write no coordinates.
+- **Ten views of one file.** Flow, layers, map, board, focus, concepts, entities, matrix, transit and meaning. You write no coordinates.
 - **Real language features.** Loops, modules, includes, your own kinds, and environments such as dev and prod.
 - **Data lineage by column.** Mark a column as personal data, and Mermarch reports every place it ends up.
 - **Rules that fail a build.** Write "every dataset has an owner" as a rule, and `mermarch check` exits with an error when one doesn't.

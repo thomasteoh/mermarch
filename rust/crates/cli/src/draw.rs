@@ -94,7 +94,7 @@ fn attempt(p: &Project, c: &Compiled, what: Piece, how: How, problems: &mut Vec<
     if c.failed() {
         return Err(vec![]);
     }
-    if c.model[mermarch_core::ROOT].is_leaf() {
+    if c.model[mermarch_core::ROOT].is_leaf() && c.model.entities.is_empty() {
         return Err(vec![whole("E401", "nothing to draw".into())]);
     }
     let theme = p.theme(&c.model)?;

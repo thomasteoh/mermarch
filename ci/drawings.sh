@@ -7,7 +7,7 @@ bin=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 cd "$(dirname "$0")/../examples"
 sum() { if command -v sha256sum >/dev/null; then sha256sum; else shasum -a 256; fi | cut -d' ' -f1; }
 for f in *.mermarch; do
-    for view in "" flow layers map board entities matrix transit meaning; do
+    for view in "" flow layers map board concepts entities matrix transit meaning; do
         extra=
         [ -z "$view" ] || extra="view $view"
         if [ "$view" = board ] && ! grep -q '^columns ' "$f"; then

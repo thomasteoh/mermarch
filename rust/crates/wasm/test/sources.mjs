@@ -11,7 +11,7 @@ export const files = Object.fromEntries(readdirSync(dir, { recursive: true, with
 
 export const sources = Object.entries(files).filter(([n]) => /^[^/.]+\.mermarch$/.test(n)).flatMap(([name, data]) => {
   const source = data.toString();
-  return [undefined, "flow", "layers", "map", "board", "entities", "matrix", "transit", "meaning"].map((view) => {
+  return [undefined, "flow", "layers", "map", "board", "concepts", "entities", "matrix", "transit", "meaning"].map((view) => {
     const columns = view === "board" && !/^columns /m.test(source) ? '\ncolumns "Now", "Next"\n' : "";
     return { name, view, source: source + columns };
   });

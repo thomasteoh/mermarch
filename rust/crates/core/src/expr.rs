@@ -1,5 +1,6 @@
 //! Works out what expressions are worth. Nothing here changes the model.
 
+use crate::concepts::Held;
 use crate::diag::{Diagnostic, Result, Span, fail};
 use crate::kinds::{LAYERS, Status, Tone, closest, relation_word};
 use crate::model::*;
@@ -30,6 +31,8 @@ pub(crate) enum Val {
     E(Id),
     /// A column, by its position in the element's `fields`.
     C(Id, usize),
+    /// An entity, by its position in the model's.
+    N(usize),
     /// A setting that nobody gave. It's equal to nothing.
     Unset,
 }
@@ -55,6 +58,7 @@ impl Val {
             Val::R(..) => "a record",
             Val::E(_) => "an element",
             Val::C(..) => "a column",
+            Val::N(_) => "an entity",
             Val::Unset => "a setting that isn't there",
         }
     }
@@ -221,7 +225,7 @@ fn is_set(v: &Val, p: &[String], e: &Expr, cx: Cx) -> Result<bool> {
         Val::S(s) => !s.trim().is_empty(),
         Val::L(l, _) => !l.is_empty(),
         Val::R(r, _) => !r.is_empty(),
-        Val::E(_) | Val::C(..) => true,
+        Val::E(_) | Val::C(..) | Val::N(_) => true,
         Val::Unset => false,
     })
 }
@@ -247,7 +251,7 @@ fn test(a: &Expr, op: &Op, b: &Expr, at: &Span, cx: Cx) -> Result<bool> {
     let (s, t) = match (&x, &y) {
         // Nobody said, so nothing about it holds.
         (Val::Unset, _) | (_, Val::Unset) => return Ok(*op == Op::Ne),
-        (Val::E(_) | Val::C(..), _) | (_, Val::E(_) | Val::C(..)) if matches!(op, Op::Eq | Op::Ne) => {
+        (Val::E(_) | Val::C(..) | Val::N(_), _) | (_, Val::E(_) | Val::C(..) | Val::N(_)) if matches!(op, Op::Eq | Op::Ne) => {
             return Ok((show(&x, a, cx)? == show(&y, b, cx)?) == (*op == Op::Eq));
         }
         (Val::S(s), Val::S(t)) => (s, t),
@@ -304,6 +308,7 @@ fn sort(e: &Expr, cx: Cx) -> Result<Sort> {
             (_, Some(PropType::Text)) | ("name" | "label" | "path" | "detail" | "meta" | "tip" | "icon" | "owner" | "domain", _) => Sort::Text,
             _ => Sort::Other,
         },
+        Some(Val::N(_)) => Sort::Text,
         Some(Val::C(..)) if !matches!(name.as_str(), "key" | "balance" | "watermark") => Sort::Text,
         _ => Sort::Other,
     })
@@ -330,6 +335,7 @@ fn stated(v: &Val, name: &str, at: &Span, cx: Cx) -> Result<bool> {
         (Val::E(i), Some(m)) if name == "status" => return Ok(m[*i].status.is_some()),
         (Val::E(_), _) => STATED.contains(&name),
         (Val::C(..), _) => ["key", "unit", "means", "entity", "null", "values", "balance", "watermark", "how", "masks"].contains(&name),
+        (Val::N(_), _) => ["means", "owner", "domain", "key", "parent"].contains(&name),
         _ => false,
     };
     Ok(known
@@ -347,6 +353,7 @@ fn has(x: &Val, y: &Val, at: &Span, cx: Cx) -> Result<bool> {
     let want = match (y, cx.m) {
         (Val::S(s), _) => s.to_string(),
         (Val::E(i), Some(m)) => m[*i].path.clone(),
+        (Val::N(n), Some(m)) => entity(m, *n).to_string(),
         _ => return fail("E227", at, format!("`has` needs a name after it, not {}", y.what())),
     };
     let marked = |l: &[Mark]| l.iter().any(|c| c.class == want);
@@ -356,6 +363,7 @@ fn has(x: &Val, y: &Val, at: &Span, cx: Cx) -> Result<bool> {
             l.iter().any(|v| match v {
                 Val::S(s) => **s == *want,
                 Val::E(i) => m.is_some_and(|m| m[*i].path == want),
+                Val::N(n) => m.is_some_and(|m| entity(m, *n) == want),
                 Val::C(i, k) => m.is_some_and(|m| m[*i].fields.get(*k).is_some_and(|f| f.name == want) || column_path(m, *i, *k) == want),
                 _ => false,
             })
@@ -366,6 +374,7 @@ fn has(x: &Val, y: &Val, at: &Span, cx: Cx) -> Result<bool> {
             marked(&e.classes) || e.tags.contains(&want) || e.props.contains_key(&want) || e.fields.iter().any(|f| f.name == want) || stated(x, &want, at, cx)?
         }
         (Val::C(i, k), Some(m)) => m[*i].fields.get(*k).is_some_and(|f| marked(&f.classes)) || stated(x, &want, at, cx)?,
+        (Val::N(_), _) => stated(x, &want, at, cx)?,
         (Val::Unset, _) => false,
         _ => return fail("E227", at, "`has` works on lists, elements and columns"),
     })
@@ -509,7 +518,7 @@ fn lookup<'b>(mut path: impl Iterator<Item = &'b str>, cx: Cx, at: &Span) -> Res
                 Some(v) => v.clone(),
                 None => return Ok(None),
             },
-            Val::E(_) | Val::C(..) => fact(&v, p, at, cx)?,
+            Val::E(_) | Val::C(..) | Val::N(_) => fact(&v, p, at, cx)?,
             Val::Unset => Val::Unset,
             _ => return Ok(None),
         };
@@ -522,10 +531,15 @@ pub(crate) fn show(v: &Val, e: &Expr, cx: Cx) -> Result<String> {
     Ok(match (v, cx.m) {
         (Val::S(s), _) => s.to_string(),
         (Val::E(i), Some(m)) => m[*i].path.clone(),
+        (Val::N(n), Some(m)) => entity(m, *n).to_string(),
         (Val::C(i, k), Some(m)) => column_path(m, *i, *k),
         (Val::Unset, _) => String::new(),
         _ => return fail("E203", &e.at, "expected text here, found a list or record"),
     })
+}
+
+fn entity(m: &Model, n: usize) -> &str {
+    m.entities.get(n).map_or("", |e| &e.name)
 }
 
 pub(crate) fn column_path(m: &Model, i: Id, k: usize) -> String {
@@ -638,6 +652,7 @@ fn fact(v: &Val, name: &str, at: &Span, cx: Cx) -> Result<Val> {
                 }
             });
         }
+        Val::N(n) => return about_entity(m, *n, name, at, cx),
         Val::E(i) => *i,
         _ => return Ok(Val::Unset),
     };
@@ -692,15 +707,58 @@ fn fact(v: &Val, name: &str, at: &Span, cx: Cx) -> Result<Val> {
             if let Some(d) = m.kinds.prop(&e.kind, name) {
                 return Ok(d.default.as_ref().map_or(Val::Unset, prop));
             }
+            if name == "entities" {
+                cx.steps.part(m.entities.len() + e.fields.len(), at)?;
+                return Ok(Val::list(Held::new(m).of(e).into_iter().map(|h| Val::N(h.0)).collect()));
+            }
             if relation_word(name).is_some() {
                 return Ok(Val::list(leads(i, name, at, cx)?.into_iter().map(Val::E).collect()));
             }
             if e.kind == "box" || m.kinds.any_prop(name) {
                 return Ok(Val::Unset);
             }
-            let words = ["label", "kind", "detail", "owner", "domain", "layer", "tone", "status", "tags", "class", "columns", "inside", "parent"];
+            let words = ["label", "kind", "detail", "owner", "domain", "layer", "tone", "status", "tags", "class", "columns", "entities", "inside", "parent"];
             return unknown(&format!("`{}`", e.kind), name, at, words.into_iter().chain(m.kinds.props(&e.kind).into_iter().map(|p| p.name.as_str())));
         }
+    })
+}
+
+/// A setting or fact about an entity, by name.
+fn about_entity(m: &Model, n: usize, name: &str, at: &Span, cx: Cx) -> Result<Val> {
+    let Some(e) = m.entities.get(n) else { return Ok(Val::Unset) };
+    let some = |s: &str| if s.is_empty() { Val::Unset } else { s.into() };
+    let find = |name: &str| m.entities.iter().position(|x| x.name == name);
+    Ok(match name {
+        "name" => e.name.as_str().into(),
+        "label" => e.label.as_str().into(),
+        "means" => some(&e.means),
+        "owner" => some(&e.owner),
+        "domain" => some(&e.domain),
+        "key" => Val::texts(&e.key),
+        "parent" => {
+            cx.steps.part(m.entities.len(), at)?;
+            find(&e.parent).map_or(Val::Unset, Val::N)
+        }
+        // Either way round, as both are about it.
+        "related" => {
+            cx.steps.part(m.relationships.len() + m.entities.len(), at)?;
+            let other = |r: &Relationship| if r.from == e.name { Some(r.to.clone()) } else { (r.to == e.name).then(|| r.from.clone()) };
+            let near: BTreeSet<String> = m.relationships.iter().filter_map(other).collect();
+            Val::list(m.entities.iter().enumerate().filter(|(_, x)| near.contains(&x.name)).map(|(i, _)| Val::N(i)).collect())
+        }
+        "tables" => {
+            cx.steps.part(m.entities.len(), at)?;
+            let held = Held::new(m);
+            let mut out = Vec::new();
+            for i in m.walk(ROOT) {
+                cx.steps.part(1 + m[i].fields.len(), at)?;
+                if held.of(&m[i]).iter().any(|h| h.0 == n) {
+                    out.push(Val::E(i));
+                }
+            }
+            Val::list(out)
+        }
+        _ => return unknown("an entity", name, at, ["name", "label", "means", "owner", "domain", "key", "parent", "related", "tables"].into_iter()),
     })
 }
 
