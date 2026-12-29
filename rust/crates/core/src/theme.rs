@@ -547,7 +547,7 @@ impl Files<'_> {
     }
 
     fn run(&mut self, stmts: &[Stmt], env: &Env, dir: &str, top: bool) {
-        let env = lets(stmts, Cx { env, steps: &self.steps, m: None, links: None }, &mut self.bad);
+        let env = lets(stmts, Cx { env, steps: &self.steps, m: None, links: None, walls: None }, &mut self.bad);
         let mut first = top;
         for s in stmts {
             if let Err(e) = self.steps.spend(1, &s.at) {
@@ -569,14 +569,14 @@ impl Files<'_> {
     }
 
     fn stmt(&mut self, s: &Stmt, env: &Env, dir: &str, first: bool) -> Result<()> {
-        let cx = Cx { env, steps: &self.steps, m: None, links: None };
+        let cx = Cx { env, steps: &self.steps, m: None, links: None, walls: None };
         match &s.node {
             Node::Let { .. } => Ok(()),
             Node::For { var, list, cond, body } => {
                 for inner in bind(var, list, cx, &s.at)? {
                     self.steps.spend(1 + env.len() / 32, &s.at)?;
                     if let Some(c) = cond
-                        && !truth(c, Cx { env: &inner, steps: &self.steps, m: None, links: None })?
+                        && !truth(c, Cx { env: &inner, steps: &self.steps, m: None, links: None, walls: None })?
                     {
                         continue;
                     }

@@ -162,16 +162,17 @@ pub fn compare(a: &str, b: &str) -> Result<Ordering, String> {
     })
 }
 
+/// What `yes`, `no`, `true` and `false` mean, in any capitals.
+pub fn yes_no(s: &str) -> Option<bool> {
+    let is = |w: &str| s.eq_ignore_ascii_case(w);
+    if is("yes") || is("true") { Some(true) } else { (is("no") || is("false")).then_some(false) }
+}
+
 /// Whether two values are the same. Text is only ever equal to the same text,
 /// but a duration and a size can't be weighed against each other at all.
 pub fn same(a: &str, b: &str) -> Result<bool, String> {
     // `true` is another way to write `yes`.
-    let word = |s: &str| match s {
-        "yes" | "true" => Some(true),
-        "no" | "false" => Some(false),
-        _ => None,
-    };
-    if a == b || (word(a).is_some() && word(a) == word(b)) {
+    if a == b || (yes_no(a).is_some() && yes_no(a) == yes_no(b)) {
         return Ok(true);
     }
     match (worth(a), worth(b)) {

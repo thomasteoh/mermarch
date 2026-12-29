@@ -229,6 +229,15 @@ impl Eval<'_> {
                 given.push(g);
             }
         }
+        let mut bad = None;
+        every(body, &mut |s| {
+            if matches!(s.node, Node::Given(_)) && !body.iter().any(|b| b.at == s.at) {
+                bad.get_or_insert(s.at.clone());
+            }
+        });
+        if let Some(at) = bad {
+            return fail("E213", &at, "`given` belongs at the top of a module, outside loops and tests");
+        }
         let m = Module { name: name.into(), given, body: body.clone(), dir: dir.into(), circular: false, at: at.clone() };
         self.modules.insert(name.into(), m.into());
         Ok(())
@@ -413,12 +422,16 @@ impl Eval<'_> {
                 },
             },
             GivenType::List(default) => {
-                let (e, at) = match (got, default) {
-                    (Some(v), _) => one(v)?,
-                    (None, Some(d)) => (d.clone(), g.at.clone()),
+                // A default can use what's above the module, not where it's called.
+                let (e, at, env) = match (got, default) {
+                    (Some(v), _) => {
+                        let (e, at) = one(v)?;
+                        (e, at, c.env.clone())
+                    }
+                    (None, Some(d)) => (d.clone(), g.at.clone(), self.shared_env(&c.module).unwrap_or_default()),
                     (None, None) => return Ok(None),
                 };
-                match eval(&e, self.cx(&c.env))? {
+                match eval(&e, self.cx(&env))? {
                     v @ Val::L(..) => v,
                     _ => return fail("E225", &at, format!("`{}` needs a list, such as `{} [\"a\", \"b\"]`", g.name, g.name)),
                 }
@@ -433,12 +446,22 @@ impl Eval<'_> {
                 match &e.value {
                     Value::List(l) => Val::list(l.iter().map(|e| self.element(e, c.scope, &c.env)).collect::<Result<_>>()?),
                     _ => match eval(&e, self.cx(&c.env))? {
-                        v @ Val::L(..) => v,
+                        Val::L(l, _) => Val::list(l.iter().map(|v| self.held_element(v, &at, c)).collect::<Result<_>>()?),
                         _ => return fail("E225", &at, format!("`{}` needs a list of elements, such as `{} [web, api]`", g.name, g.name)),
                     },
                 }
             }
         }))
+    }
+
+    /// An element from a list that a variable holds, which can be its name.
+    fn held_element(&mut self, v: &Val, at: &Span, c: &Call) -> Result<Val> {
+        let env = Env::from(BTreeMap::from([("it".to_string(), v.clone())]));
+        match v {
+            Val::E(_) => Ok(v.clone()),
+            Val::S(_) => self.element(&Expr { at: at.clone(), value: Value::Path(vec!["it".into()]) }, c.scope, &env),
+            _ => fail("E225", at, format!("this needs the names of elements, and it has {}", v.what())),
+        }
     }
 
     fn element(&mut self, e: &Expr, scope: Id, env: &Env) -> Result<Val> {
@@ -620,6 +643,7 @@ impl Eval<'_> {
         }
         let mut vals = Vec::new();
         for a in args {
+            self.note_dotted(a, n, env);
             vals.push(match (&def, eval(a, self.cx(env))?) {
                 (None, Val::L(l, _)) => PropValue::List(l.iter().map(|v| free(v, a, self)).collect::<Result<_>>()?),
                 (None, v) => free(&v, a, self)?,
@@ -665,6 +689,9 @@ impl Eval<'_> {
         // An environment decides again, so its choice takes the place of the
         // shared one. Anywhere else a list only grows.
         let fresh = self.adding == Some(true) && self.swapped.insert((n, name.into()));
+        // Words in quotes needn't be a pattern, even when there's only one.
+        let quoted = args.iter().zip(&v).filter(|(a, _)| matches!(a.value, Value::Str(_))).map(|(_, v)| v.clone());
+        self.quoted.extend(quoted);
         let d = &mut self.m.decisions[i];
         let list = if name == "choose" { &mut d.choose } else { &mut d.over };
         if fresh {
@@ -760,6 +787,9 @@ impl Eval<'_> {
         let rule = head == Head::Rule;
         let holds = if rule { "a rule holds `for`, `needs`, `says` and `severity`" } else { "a pattern holds `for`, `cost`, `downside` and `make`" };
         let (mut each, mut needs, mut says, mut make): (Vec<Each>, _, _, _) = (Vec::new(), Vec::new(), None, None);
+        if let Some(d) = crate::eval::twice(body, |_| true).into_iter().next() {
+            return Err(Box::new(d));
+        }
         let (mut cost, mut downside, mut severity) = (String::new(), String::new(), Severity::Error);
         for s in body {
             match &s.node {
@@ -828,7 +858,7 @@ impl Eval<'_> {
         let (names, found) = self.follow(r, scope, env)?;
         if let Some((n, used)) = found
             && used + 1 == names.len()
-            && r.segs[used].index.is_empty()
+            && r.segs.last().is_some_and(|s| s.index.is_empty())
         {
             if let Some(f) = self.m[n].field(&names[used]) {
                 return Ok(Target { element: n, column: Some(f.name.clone()), path: format!("{}.{}", self.m[n].path, path_part(&f.name)) });
@@ -918,7 +948,11 @@ impl Eval<'_> {
                 for e in &of {
                     let Some(r) = as_ref(e) else { return fail("E214", &e.at, "`evidence` takes the names of rules and elements") };
                     let name = crate::expr::written(&r, self.cx(&env))?;
-                    let it = if self.m.checks.iter().any(|c| c.name == name) {
+                    let rule = self.m.checks.iter().any(|c| c.name == name);
+                    if rule && matches!(self.follow(&r, scope, &env), Ok((n, Some((_, used)))) if used == n.len()) {
+                        return fail("E214", &e.at, format!("`{name}` is a rule and an element as well, so this could mean either. Rename one"));
+                    }
+                    let it = if rule {
                         Evidence::Rule(name)
                     } else {
                         let t = self.target(&r, scope, &env)?;
@@ -966,6 +1000,7 @@ impl Eval<'_> {
             }
             What::View { name, label, body, dir } => {
                 let label = label.map(|e| flat(&e, self.cx(&env))).transpose()?.unwrap_or_else(|| name.clone());
+                self.bad.extend(crate::eval::twice(&body, |n| crate::eval::ONCE.contains(&n)));
                 self.view(name, label, &body, at, &env, &dir);
             }
         }
@@ -1011,10 +1046,10 @@ impl Eval<'_> {
         if !until.is_empty() && values::date(&until).is_none() {
             return fail("E602", &at, format!("`until` needs a date, such as \"2027-06-30\", not `{until}`"));
         }
-        let path = crate::expr::written(on, self.cx(env))?;
         // A name that's gone, or has moved, isn't a fault here. A waiver with
         // nothing left to match gets a warning when the rules run.
         let (names, found) = self.follow(on, ROOT, env)?;
+        let path = names.iter().map(|n| path_part(n)).collect::<Vec<_>>().join(".");
         let (all, last) = (names.len(), names.last().cloned().unwrap_or_default());
         let place = match found {
             Some((n, used)) if used == all => Some((n, None)),

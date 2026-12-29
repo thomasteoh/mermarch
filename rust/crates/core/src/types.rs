@@ -79,7 +79,7 @@ fn core() -> &'static Kinds {
         let (stmts, _) = syntax::parse("core kinds", include_str!("../kinds/core.mermarch"));
         let mut k = Kinds { all: Arc::default() };
         let (env, steps) = (Env::default(), Steps::default());
-        let cx = Cx { env: &env, steps: &steps, m: None, links: None };
+        let cx = Cx { env: &env, steps: &steps, m: None, links: None, walls: None };
         let mut bad = Vec::new();
         let all = Arc::make_mut(&mut k.all);
         for s in &stmts {

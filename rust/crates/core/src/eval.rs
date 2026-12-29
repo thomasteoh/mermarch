@@ -3,7 +3,7 @@
 use crate::board::{Seats, seat};
 use crate::define::{Call, Extending, Held, Module, Shared};
 use crate::diag::{Diagnostic, Result, Span, fail};
-use crate::expr::{Cx, Env, Links, Steps, Val, bind, flat, lets, seg_name, text, truth};
+use crate::expr::{Cx, Env, Links, Steps, Val, bind, flat, lets, seg_name, text, truth, vet};
 use crate::kinds::*;
 use crate::model::*;
 use crate::refs::Refs;
@@ -82,7 +82,14 @@ pub(crate) struct Eval<'a> {
     /// The rule each element is in, and where that was set.
     ruled: BTreeMap<Id, (usize, Span)>,
     picks: Vec<Picking>,
-    loaded: BTreeSet<String>,
+    /// Files that have been read, with the container each went into.
+    loaded: BTreeMap<String, Id>,
+    /// What the main file sets for the drawing, which beats an included file.
+    own: BTreeSet<String>,
+    /// Options of decisions that were written in quotes.
+    pub quoted: BTreeSet<String>,
+    /// Dotted names that values read, to see whether they meant an element.
+    dotted: Vec<(Vec<String>, Span, Id)>,
     pub loader: &'a dyn Loader,
     pub steps: Steps,
     pub hunts: usize,
@@ -144,7 +151,10 @@ pub(crate) fn begin<'a>(name: &str, source: &str, loader: &'a dyn Loader, option
         rules: vec![],
         ruled: BTreeMap::new(),
         picks: vec![],
-        loaded: BTreeSet::new(),
+        loaded: BTreeMap::new(),
+        own: stmts.iter().filter_map(|s| if let Node::Set { name, .. } = &s.node { Some(name.clone()) } else { None }).collect(),
+        dotted: vec![],
+        quoted: BTreeSet::new(),
         loader,
         steps: Steps::default(),
         hunts: 0,
@@ -177,6 +187,7 @@ pub(crate) fn begin<'a>(name: &str, source: &str, loader: &'a dyn Loader, option
         pairs: BTreeMap::new(),
         options,
     };
+    ev.bad.extend(twice(&stmts, |n| ONCE.contains(&n)));
     ev.hoist(&stmts, folder(name), 0);
     ev.settle_kinds();
     ev.run(&stmts, ROOT, &Env::default(), folder(name));
@@ -195,6 +206,78 @@ pub(crate) fn path_part(name: &str) -> String {
     };
     let ok = !plain.is_empty() && !plain.starts_with('-') && !plain.ends_with('-') && !plain.contains("--") && plain.chars().all(|c| word(c) || c == '-');
     if ok { name.into() } else { format!("\"{}\"", name.replace('\\', "\\\\").replace('"', "\\\"")) }
+}
+
+/// Takes a path apart, as `path_part` wrote it.
+fn path_parts(path: &str) -> Vec<String> {
+    let (mut out, mut one, mut quoted, mut keys) = (Vec::new(), String::new(), false, 0);
+    let mut cs = path.chars();
+    while let Some(c) = cs.next() {
+        match c {
+            '\\' if quoted => one.extend(cs.next()),
+            '"' if keys == 0 => quoted = !quoted,
+            '.' if !quoted && keys == 0 => out.push(std::mem::take(&mut one)),
+            c => {
+                if !quoted {
+                    keys = (keys + i32::from(c == '[') - i32::from(c == ']')).max(0);
+                }
+                one.push(c);
+            }
+        }
+    }
+    out.push(one);
+    out
+}
+
+/// A dotted name that a value or test reads outside rules, in its parts.
+fn dotted(e: &Expr, env: &Env, out: &mut Vec<(Vec<String>, Span)>) {
+    use crate::syntax::Value;
+    match &e.value {
+        Value::Path(p) if p.len() > 1 && !env.contains_key(&p[0]) => out.push((p.clone(), e.at.clone())),
+        Value::List(l) | Value::Call(_, l) | Value::All(l) | Value::Any(l) => l.iter().for_each(|x| dotted(x, env, out)),
+        Value::Record(r) => r.values().for_each(|x| dotted(x, env, out)),
+        Value::Not(x) => dotted(x, env, out),
+        Value::Test(t) => [&t.0, &t.2].into_iter().for_each(|x| dotted(x, env, out)),
+        _ => {}
+    }
+}
+
+/// Settings whose words are fixed, so a variable never stands in for one.
+fn fixed(name: &str, word: &str) -> bool {
+    match name {
+        "direction" => matches!(word, "LR" | "TB" | "TD") || Direction::read(word).is_some(),
+        "view" | "as" => word == "focus" || View::read(word).is_some(),
+        "labels" => Labels::read(word).is_some(),
+        "lines" => word == "all" || line(word).is_some(),
+        "show" => Show::read(word).is_some(),
+        "look" => Look::read(word).is_some(),
+        "shape" => Shape::read(word).is_some(),
+        "layout" => Arrange::read(word).is_some(),
+        "status" => Status::read(word).is_some(),
+        "tone" => Tone::read(word).is_some(),
+        "layer" => LAYERS.contains(&word),
+        "head" | "tail" => End::read(word).is_some(),
+        _ => false,
+    }
+}
+
+/// Settings of a drawing that hold one value, so a second line is a mistake.
+pub(crate) const ONCE: &[&str] =
+    &["title", "direction", "depth", "labels", "show", "view", "as", "hops", "columns", "bands", "lines", "min_text", "use", "follow", "logo", "alt", "layout"];
+
+/// A setting that one block gives twice. The last one would win quietly.
+pub(crate) fn twice(body: &[Stmt], once: impl Fn(&str) -> bool) -> Vec<Diagnostic> {
+    let mut seen: BTreeMap<&str, &Span> = BTreeMap::new();
+    let mut bad = Vec::new();
+    for s in body {
+        if let Node::Set { name, .. } = &s.node
+            && once(name)
+            && let Some(old) = seen.insert(name, &s.at)
+        {
+            bad.push(Diagnostic::error("E206", &s.at, format!("`{name}` is already set at {old}")));
+        }
+    }
+    bad
 }
 
 /// Whether this could name a source, and isn't the source itself.
@@ -257,7 +340,7 @@ impl Eval<'_> {
 
     /// What expressions can see right now.
     pub fn cx<'b>(&'b self, env: &'b Env) -> Cx<'b> {
-        Cx { env, steps: &self.steps, m: Some(&self.m), links: self.links.as_ref() }
+        Cx { env, steps: &self.steps, m: Some(&self.m), links: self.links.as_ref(), walls: Some(&self.walls) }
     }
 
     /// Joins, places and settles whatever is new. It can run again after a
@@ -274,6 +357,7 @@ impl Eval<'_> {
             self.note(r);
         }
         self.maker = Origin::Declared;
+        self.reads();
         let bad = crate::concepts::hand_down(&mut self.m);
         self.bad.extend(bad);
         self.place();
@@ -283,6 +367,34 @@ impl Eval<'_> {
         self.properties();
         self.links = Some(Links::new(&self.m));
         self.steps.renew();
+    }
+
+    /// Reports values such as `web.owner` that would be kept as those words.
+    fn reads(&mut self) {
+        for (p, at, scope) in std::mem::take(&mut self.dotted) {
+            let Some(mut n) = self.first(&p[0], false, scope, &Env::default()) else { continue };
+            let mut rest = &p[1..];
+            while let [name, more @ ..] = rest
+                && let Some(&c) = self.names[n.0 as usize].get(name)
+            {
+                (n, rest) = (c, more);
+            }
+            if let [name] = rest
+                && (self.m[n].field(name).is_some() || crate::expr::is_fact(&self.m, n, name))
+            {
+                let say = format!("`{}` can be read only in patterns and rules. Put the value in a `let` that both can use, or put it in quotes if it's text", p.join("."));
+                self.bad.push(Diagnostic::error("E228", &at, say));
+            }
+        }
+    }
+
+    pub fn note_dotted(&mut self, e: &Expr, scope: Id, env: &Env) {
+        // Text inside a pattern has the whole model to read from.
+        if self.links.is_none() {
+            let mut all = Vec::new();
+            dotted(e, env, &mut all);
+            self.dotted.extend(all.into_iter().map(|(p, at)| (p, at, scope)));
+        }
     }
 
     /// Looks up names that can be anywhere in the finished model.
@@ -326,6 +438,11 @@ impl Eval<'_> {
         let vars = lets(stmts, self.cx(env), &mut bad);
         self.bad.extend(bad);
         for s in stmts {
+            if let Node::Let { value, .. } = &s.node {
+                self.note_dotted(value, scope, &vars);
+            }
+        }
+        for s in stmts {
             if !self.spend(1, &s.at) {
                 return;
             }
@@ -351,7 +468,13 @@ impl Eval<'_> {
                             format!("`{a}` makes `{name}` more than once, so give it a key for each match, such as `{}[x]`", name.split('[').next().unwrap_or(&name)),
                         );
                     }
+                    if self.m[old].at == s.at {
+                        return fail("E208", &s.at, format!("this line makes `{name}` more than once, so give it a key for each turn of the loop, such as `{name}[x]`"));
+                    }
                     return fail("E208", &s.at, format!("`{name}` is already declared at {}", self.m[old].at));
+                }
+                if let Some(Val::E(i)) = env.get(&name) {
+                    return fail("E206", &s.at, format!("`{name}` already stands for `{}` here, so this needs another name", self.m[*i].path));
                 }
                 let module = self.modules.get(kind).cloned();
                 let known = kind != "any" && self.m.kinds.get(kind).is_some();
@@ -437,6 +560,12 @@ impl Eval<'_> {
             Node::If { arms, other } => {
                 let mut body = other;
                 for (test, then) in arms {
+                    self.note_dotted(test, scope, env);
+                    let mut bad = Vec::new();
+                    vet(test, &BTreeMap::new(), self.cx(env), &mut bad);
+                    if let Some(d) = bad.into_iter().find(|d| d.code == "E202") {
+                        return Err(Box::new(d));
+                    }
                     if truth(test, self.cx(env))? {
                         body = then;
                         break;
@@ -448,9 +577,15 @@ impl Eval<'_> {
                 let Some(full) = join(dir, path) else {
                     return fail("E211", &s.at, format!("`{path}` is outside the project folder"));
                 };
-                if !self.loaded.insert(full.clone()) {
+                if let Some(old) = self.loaded.get(&full) {
+                    let makes = |b: &Body| b.iter().any(|s| matches!(s.node, Node::Decl { .. } | Node::Edge(_) | Node::For { .. }));
+                    if *old != scope && self.hoisted.get(&full).is_some_and(makes) {
+                        let into = if *old == ROOT { "the top level".into() } else { format!("`{}`", self.m[*old].path) };
+                        return fail("E213", &s.at, format!("`{path}` is already read into {into}, and a file is read once. To use its contents twice, make them a `module`"));
+                    }
                     return Ok(());
                 }
+                self.loaded.insert(full.clone(), scope);
                 if !self.maker.is_declared() || self.within {
                     return fail("E213", &s.at, "`include` belongs outside modules, patterns and environments");
                 }
@@ -461,6 +596,7 @@ impl Eval<'_> {
                 let Some(stmts) = self.hoisted.get(&full).cloned() else {
                     return fail("E212", &s.at, format!("can't find `{path}`"));
                 };
+                self.bad.extend(twice(&stmts, |n| ONCE.contains(&n)));
                 self.including += 1;
                 self.run(&stmts, scope, &Env::default(), folder(&full));
                 self.including -= 1;
@@ -524,7 +660,18 @@ impl Eval<'_> {
         if !top && self.property(at, name, args, body.is_some(), n, env)? {
             return Ok(());
         }
-        let v: Vec<String> = args.iter().map(|a| flat(a, self.cx(env))).collect::<Result<_>>()?;
+        // The main file has the last word, wherever its `include` is.
+        if top && self.including > 0 && !self.viewing && ONCE.contains(&name) && self.own.contains(name) {
+            return Ok(());
+        }
+        if !matches!(name, "style" | "theme" | "icon" | "picture" | "logo" | "ref" | "tag" | "evidence") {
+            args.iter().for_each(|a| self.note_dotted(a, n, env));
+        }
+        let word = |a: &Expr| match &a.value {
+            syntax::Value::Path(p) if p.len() == 1 && fixed(name, &p[0]) => Some(p[0].clone()),
+            _ => None,
+        };
+        let v: Vec<String> = args.iter().map(|a| word(a).map_or_else(|| flat(a, self.cx(env)), Ok)).collect::<Result<_>>()?;
         self.spend(v.iter().map(String::len).sum::<usize>() / 100, at);
         const INSIDE: &[&str] = &[
             "label", "detail", "tip", "meta", "product", "icon", "tone", "status", "domain", "owner", "layer", "tag", "grain", "formula", "means", "unit", "at", "look", "shape",
@@ -789,7 +936,7 @@ impl Eval<'_> {
         }
         let ask = &mut self.m.ask;
         let mut read = theme::Read { changes: vec![], styles: std::mem::take(Arc::make_mut(&mut ask.styles)) };
-        let r = theme::setting(s, Cx { env, steps: &self.steps, m: None, links: None }, dir, &mut read);
+        let r = theme::setting(s, Cx { env, steps: &self.steps, m: None, links: None, walls: None }, dir, &mut read);
         ask.styles = read.styles.into();
         for c in &read.changes {
             if let Change::Interact(k, v) = c {
@@ -946,9 +1093,32 @@ impl Eval<'_> {
     /// Follows a name as far as it goes, and gives what's left of it.
     #[allow(clippy::type_complexity)]
     pub fn follow(&self, r: &Ref, scope: Id, env: &Env) -> Result<(Vec<String>, Option<(Id, usize)>)> {
-        let names: Vec<String> = r.segs.iter().map(|s| seg_name(s, self.cx(env))).collect::<Result<_>>()?;
-        let Some(mut n) = self.first(&names[0], r.segs[0].index.is_empty(), scope, env) else { return Ok((names, None)) };
-        for (i, name) in names.iter().enumerate().skip(1) {
+        let mut names: Vec<String> = r.segs.iter().map(|s| seg_name(s, self.cx(env))).collect::<Result<_>>()?;
+        let plain = r.segs[0].index.is_empty();
+        let (mut start, mut done) = (self.first(&names[0], plain, scope, env), 1);
+        // A variable with an element's name in it works as that name would.
+        if let (None, true, Some(v)) = (start, plain, env.get(&names[0])) {
+            let mut v = v;
+            while let Val::R(fields, _) = v
+                && let Some(x) = names.get(done).and_then(|n| fields.get(n))
+            {
+                (v, done) = (x, done + 1);
+            }
+            match v {
+                Val::E(i) => start = Some(*i),
+                Val::S(s) => {
+                    let mut all = path_parts(s);
+                    if all.iter().all(|p| !p.trim().is_empty()) {
+                        all.extend(names.drain(done..));
+                        (names, done) = (all, 1);
+                        start = self.first(&names[0], false, scope, env);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let Some(mut n) = start else { return Ok((names, None)) };
+        for (i, name) in names.iter().enumerate().skip(done) {
             match self.names[n.0 as usize].get(name) {
                 Some(&c) => n = c,
                 None => return Ok((names, Some((n, i)))),
@@ -958,11 +1128,34 @@ impl Eval<'_> {
         Ok((names, Some((n, all))))
     }
 
+    /// Something from outside the module that's running, by the same name.
+    fn outside(&self, name: &str, scope: Id) -> bool {
+        let up = |s: &Id| self.m[*s].parent;
+        !self.maker.is_declared() && std::iter::successors(Some(scope), up).any(|s| self.names[s.0 as usize].contains_key(name))
+    }
+
+    /// One of the elements that a loop made with this name and a key.
+    fn keyed(&self, name: &str, scope: Id) -> Option<&str> {
+        let start = format!("{name}[");
+        let one = |s: Id| self.names[s.0 as usize].range(start.clone()..).next().map(|x| x.0.as_str()).filter(|n| n.starts_with(&start));
+        std::iter::successors(Some(scope), |s| self.m[*s].parent).find_map(one)
+    }
+
+    /// Whether an arrow that hasn't been drawn yet will make a box for this.
+    pub fn arrowed(&self, name: &str) -> bool {
+        use crate::syntax::{Part, Value};
+        let is = |r: &Ref| matches!(&r.segs[..], [s] if s.index.is_empty() && matches!(&s.name.value, Value::Str(p) if matches!(&p[..], [Part::Text(t)] if t == name)));
+        self.edges.iter().any(|p| is(&p.link.from) || p.link.hops.iter().any(|h| is(&h.to)))
+    }
+
     pub fn resolve(&mut self, r: &Ref, scope: Id, env: &Env, create: bool) -> Result<Id> {
         let (names, found) = self.follow(r, scope, env)?;
         if let Some((n, used)) = found {
             if used == names.len() {
                 return Ok(n);
+            }
+            if let Some(one) = self.keyed(&names[used], n) {
+                return fail("E217", &r.at, format!("`{}` was made by a loop, so say which one, such as `{}.{one}`", names[used], self.m[n].path));
             }
             let (e, name) = (&self.m[n], &names[used]);
             let near = near(&mut self.hunts, name, e.children.len(), e.children.iter().map(|&c| self.m[c].name.as_str()));
@@ -971,17 +1164,41 @@ impl Eval<'_> {
         if names.len() == 1 && self.is_entity(&names[0]) {
             return fail("E217", &r.at, format!("`{}` is an entity, and this needs the name of an element", names[0]));
         }
+        if let Some(one) = self.keyed(&names[0], scope) {
+            return fail("E217", &r.at, format!("`{}` was made by a loop, so say which one, such as `{one}`", names[0]));
+        }
+        // What the variable holds, when it isn't a name.
+        let var = seg_name(&r.segs[0], self.cx(env))?;
+        if let Some(v) = env.get(&var).filter(|v| r.segs[0].index.is_empty() && names[0] == var && !matches!(v, Val::S(s) if **s == *var)) {
+            return fail("E217", &r.at, format!("`{var}` is {}, and this needs the name of an element", v.what()));
+        }
+        let out = self.outside(&names[0], scope);
         let near = near(&mut self.hunts, &names[0], self.m.elements.len(), self.m.elements[1..].iter().map(|e| e.name.as_str()));
+        let same = near.as_ref().is_some_and(|n| n.to_lowercase() == names[0].to_lowercase());
+        // The same name again is no help, so say how to reach it instead.
+        let near = near.filter(|_| !out);
         // The name exists, but inside something that has to be named too.
         let near = near.map(|n| self.m.elements[1..].iter().find(|e| n == names[0] && e.name == n).map_or(n, |e| e.path.clone()));
-        if create && names.len() == 1 && r.segs[0].index.is_empty() {
-            if near.is_some() && names[0].chars().count() > 3 {
+        const REACH: &str = "A module sees only what it makes and what it's given";
+        if create && names.len() == 1 && !names[0].contains('[') {
+            if out {
+                let say = format!("`{0}` is new here, because the other `{0}` is outside this module. {REACH}, so add `given {0}: element` and pass it in", names[0]);
+                self.bad.push(Diagnostic::warning("W201", &r.at, say));
+            } else if near.is_some() && (same || names[0].chars().count() > 3) {
                 self.bad.push(Diagnostic::warning("W201", &r.at, format!("`{}` is new here", names[0])).suggest(near));
             }
             return self.add(scope, &names[0], "box", &r.at);
         }
         let inside = !self.maker.is_declared() && scope != ROOT;
-        let why = if inside { ". A module sees only what it makes and what it's given" } else { "" };
+        let why = if out {
+            format!(". {REACH}, so add `given {}: element` and pass it in", names[0])
+        } else if inside {
+            format!(". {REACH}")
+        } else if names.len() == 1 && self.arrowed(&names[0]) {
+            format!(". An arrow names it, and its box comes later, so declare it first, as in `{} = app`", names[0])
+        } else {
+            String::new()
+        };
         Err(Box::new(Diagnostic::error("E217", &r.at, format!("nothing here is called `{}`{why}", names.join("."))).suggest(near)))
     }
 
@@ -1082,6 +1299,9 @@ impl Eval<'_> {
         }
         let (mut head, mut tail, mut status) = (None, None, None);
         let (mut tip, mut weight, mut volume) = (Rich::default(), 0, (0.0, String::new()));
+        if let Some(d) = twice(&link.props, |_| true).into_iter().next() {
+            return Err(Box::new(d));
+        }
         const ONLY: &str = "a connection can only set `head`, `tail`, `tip`, `status`, `weight` and `volume`";
         for s in &link.props {
             let Node::Set { name, args, body: None } = &s.node else {

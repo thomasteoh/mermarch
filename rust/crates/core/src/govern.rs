@@ -52,7 +52,7 @@ impl Stage<'_> {
         for r in &rules {
             let before = self.ev.bad.len();
             let own = waived.get(r.name.as_str());
-            if !self.rule(r, own, &waivers, &mut used) || self.ev.bad[before..].iter().any(|b| !b.code.ends_with("810")) {
+            if !self.rule(r, own, &waivers, &mut used) || self.ev.bad[before..].iter().any(|b| !b.code.ends_with("810") && b.code != "W811") {
                 faulty.push(r.name.as_str());
             }
         }
@@ -69,6 +69,10 @@ impl Stage<'_> {
 
     /// Runs one rule. False when it couldn't be worked out.
     fn rule(&mut self, r: &RuleDef, waived: Option<&Waived>, waivers: &[Waiver], used: &mut [bool]) -> bool {
+        let tests: Vec<&crate::syntax::Expr> = r.needs.iter().chain(&r.says).collect();
+        if !self.sound(&r.each, &tests, &r.vars) {
+            return false;
+        }
         for v in self.matches(&r.each, &r.vars) {
             let mut fine = !r.needs.is_empty();
             for n in &r.needs {
@@ -127,7 +131,10 @@ impl Stage<'_> {
         if !lacks.is_empty() {
             self.report(Diagnostic::error("E811", &w.at, format!("the waiver of `{}` on `{}` needs {}", w.rule, w.path, lacks.join(" and "))));
         }
-        if !used && !w.left_out {
+        if !used && !w.left_out && w.on.is_none() {
+            let near = self.ev.links.as_ref().and_then(|l| l.near(&self.ev.m, &w.path));
+            self.report(Diagnostic::warning("W813", &w.at, format!("nothing here is called `{}`, so this waiver of `{}` allows nothing", w.path, w.rule)).suggest(near));
+        } else if !used && !w.left_out {
             self.report(Diagnostic::warning("W813", &w.at, format!("nothing on `{}` breaks the rule `{}`, so take this waiver out", w.path, w.rule)));
         } else if used && self.ended(w) {
             self.report(Diagnostic::error("E812", &w.at, format!("the waiver of `{}` on `{}` ended on {}. Fix what it allowed, or agree a new date", w.rule, w.path, w.until)));
