@@ -219,7 +219,7 @@ orders = dataset "Orders"
 mermarch check orders.mermarch
 ```
 
-Two elements can share a name when they're in different containers. The same code covers terms, classes, kinds, modules, references and the columns of one dataset. In a loop, give each turn its own key, as in `shop[city]`.
+Two elements can share a name when they're in different containers. The same code covers terms, classes, kinds, modules, references and the columns of one dataset. A column can't share a name with an element in the same container either. In a loop, give each turn its own key, as in `shop[city]`.
 
 ### E209: there's no such kind
 
@@ -333,6 +333,8 @@ core -> core.api
 
 Connect to the element that does the work, or move it out of the container.
 
+The same code covers a column that comes from itself. It happens when a dataset has the same name as its source outside, because the nearest name wins. Give one of them another name.
+
 ### E221: listed twice, or in two places
 
 ```{.mermarch .part file="rows.mermarch"}
@@ -438,7 +440,7 @@ orders -> stock
 web -> ordes
 ```
 
-Declaring your elements and using `--strict` catches the rest.
+Declaring your elements and using `--strict` catches the rest. A column's type that's nearly one of [your own types](data.md#types) gives this too.
 
 ### W202: an element with no band on a board
 
@@ -528,13 +530,15 @@ Agree on one formula, or define a second term.
 term net_sales "Net sales"
 ```
 
-### W303: a formula uses a column that isn't there
+### W303: a formula uses a column that isn't there, or could be two
 
 ```{.mermarch .fails}
 sales = dataset "Sales" { amount: decimal(18, 2) }
 total = metric "Total sales" { formula "sum(ammount)" }
 sales -[data]-> total
 ```
+
+When two datasets that feed the metric have the column, write which, as in `sum(sales.amount)`.
 
 ### W304: a metric with no term
 
@@ -559,7 +563,9 @@ Say how they relate, such as `member -[takes_out "one to many"]-> loan`.
 
 ### W306: an entity that no table holds
 
-This only appears once some table holds an entity. Point a column at it, or leave the warning as a note of what isn't built.
+This appears once some table holds an entity. Point a column at it, or leave the warning as a note of what isn't built.
+
+A table holds an entity when it has the entity's key. A key such as `id` or `code` is in too many tables to say that, so when more than one has it, a column has to point.
 
 ```{.mermarch .fails}
 entity member "Member" { means "Anyone with a card"; key member_id }
@@ -764,7 +770,7 @@ kind bakery.oven : compute {
 main = bakery.oven "Main oven"
 ```
 
-Properties can be `text`, `number`, `yes_no`, `duration`, `size`, `date` or `one_of(...)`. They can't share a name with a setting every element has.
+Properties can be `text`, `number`, `yes_no`, `duration`, `size`, `date` or `one_of(...)`. They can't share a name with a setting every element has, and the name is one word, such as `floor_area`.
 
 ### E602: the wrong sort of value
 
@@ -820,6 +826,17 @@ orders -> lake
 ```{.run status=1}
 mermarch check hosting.mermarch --strict
 ```
+
+### W603: a property with the name of a relation
+
+In a rule, `s.stores` gives everything stored in `s`. A property called `stores` would hide that for this kind.
+
+```{.mermarch .fails}
+kind shop : app { stores: number }
+main = shop "Main shop" { stores 3 }
+```
+
+Give the property another name, such as `store_count`.
 
 ## Data
 
@@ -897,6 +914,22 @@ Columns come from so many datasets that the lines between them were cut short. T
 ### W708: an environment leaves out a column's source
 
 The column still says where it comes from, and that place isn't in this environment, so the lineage stops there. Give it another source in the same environment, or leave the column's dataset out too.
+
+### W709: a name that means the nearer of two
+
+A dataset and one outside it have the same name, and a column names it. The nearest wins, so the column comes from its own dataset.
+
+```{.mermarch .fails}
+orders = dataset "Orders from the shop" { email: string }
+lake = group "Lake" {
+  orders = dataset "Orders" {
+    email: string
+    contact: string { from orders.email }
+  }
+}
+```
+
+If that's right, write the whole path, `lake.orders.email`. If not, give one dataset another name.
 
 ## Governance
 

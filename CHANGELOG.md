@@ -33,6 +33,20 @@ Mermarch follows semantic versioning. Until 1.0, a minor version can change the 
   - `embed.js` asks only the page's own folder for files.
 - PNG export is about three times as fast, takes a tenth of the memory for a large drawing, and makes files about a quarter smaller.
 - Access lists every way a person gets in, not only the shortest.
+- Data and classes:
+  - A class on an element now covers every column that doesn't mask it. Putting a class on one column used to take the element's class off the others.
+  - A type's classes add to the column's own. The column's used to replace them. A class on a column that also masks it is an error.
+  - `null no` means a column is never empty. It used to draw as one that can be.
+  - An environment can change a column: write it again inside `extend` with what differs.
+  - A column that comes from itself is an error, often because its dataset has the same name as the source. Listing a name twice in `from`, `grain` or `class` is one too, and so are a column and an element with one name.
+  - Formulas match the whole path of a table, or its `meta`, and know quoted names, casts, and columns called `day` or `order`. `check` warns about an unknown table, and about a column that two sources have.
+  - A metric whose formula names all its columns no longer gets the classes of the others.
+  - `trace` and `impact` list columns that might be touched after `perhaps`, and as `maybe` in JSON. They used to be left out.
+  - The table of columns also says which are keys, balances and watermarks, and a metric is built only from data, not from people or rules.
+  - An entity with a key such as `id` is found in a table only when one table has it. `grain` can name an entity whose key is in the table.
+  - Mistakes in a `type` nobody uses are reported, and so is a type name close to one of yours.
+  - `-["one to many"]->` between entities says how many, and asks for a verb.
+  - `check` warns about `<->` on a relation that goes one way, and about a property with the name of a relation, such as `stores`.
 
 ## 0.2.0, 2026-12-29
 

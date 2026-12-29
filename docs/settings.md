@@ -220,7 +220,7 @@ show columns
 | `means` | A term | [Terms](terms.md) |
 | `unit` | Text | [Terms](terms.md) |
 | `balance` | `yes`, `no`. A balance can't be added up over time | [Terms](terms.md) |
-| `null` | `yes`, `no` | [Data](data.md) |
+| `null` | What an empty value means. `yes` if it can be empty, `no` if it never is | [Data](data.md) |
 | `values` | The values it can hold | [Data](data.md) |
 
 A `type` takes all of these except `key`, `->` and `from`, and every column of that type gets them.

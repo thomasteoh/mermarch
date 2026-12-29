@@ -38,7 +38,7 @@ Connections you drew with arrows don't appear. They say where data moves, which 
 |---|---|---|
 | Three prongs | Many | Any number of rows |
 | A short bar | One | Exactly one |
-| A circle | None or one | The column can be empty, because it has `null` |
+| A circle | None or one | The column can be empty, because it has `null`, and not `null no` |
 
 The legend names the ones a drawing uses.
 
