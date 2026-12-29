@@ -41,8 +41,13 @@ pub fn by_name(m: &Model) -> BTreeMap<Vec<String>, Vec<Id>> {
 
 /// An element by its id, or by its name in the source when that's only one.
 pub fn element(m: &Model, id: &str) -> Result<Id, String> {
-    if let Some(i) = m.find_moved(id) {
+    // `site["a b"]` is how the source writes `site[a b]`.
+    let keyed = id.replace("[\"", "[").replace("\"]", "]");
+    if let Some(i) = m.find_moved(id).or_else(|| m.find_moved(&keyed)) {
         return Ok(i);
+    }
+    if let (Some(env), true) = (&m.env, m.elements[1..].iter().any(|e| e.path == id)) {
+        return Err(format!("the environment `{env}` leaves out `{id}`"));
     }
     let all = by_name(m);
     match all.get(&bare(id)).map(|v| &v[..]) {

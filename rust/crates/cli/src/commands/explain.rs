@@ -1,7 +1,7 @@
 use super::{Command, Outcome};
 use crate::args::Options;
 use crate::files::write;
-use crate::names::element;
+use crate::names::target;
 use crate::project::Project;
 use crate::report::Report;
 use mermarch_core::explain::{Cause, Explained, explain};
@@ -19,7 +19,12 @@ fn run(o: &Options) -> Outcome {
     if !report.tell(&p, o, "explain") {
         return Ok(false);
     }
-    let e = explain(&c.model, element(&c.model, name)?, &|f| p.show(f));
+    let t = target(&c.model, name)?;
+    if t.column.is_some() {
+        let of = &c.model[t.element].path;
+        return Err(format!("`{name}` is a column. `mermarch explain {file} {of}` says why its table is there, and `mermarch trace {file} {name} up` where its data comes from"));
+    }
+    let e = explain(&c.model, t.element, &|f| p.show(f));
     let text = match o.facts.then_some("json").or(o.format.as_deref()) {
         Some("json") => serde_json::to_string_pretty(&e).map_err(|e| e.to_string())? + "\n",
         None | Some("text") => text(&e),
@@ -53,9 +58,8 @@ fn text(e: &Explained) -> String {
         s += &format!("  class {}{on}, by {}{why} ({})\n", c.class, c.origin.by, c.origin.at);
     }
     for c in &e.connections {
-        let relation = if c.relation.is_empty() { "->".into() } else { format!("-[{}]->", c.relation) };
         let why = if c.origin.why.is_empty() { String::new() } else { format!(", {}", c.origin.why) };
-        s += &format!("  {} {relation} {}, by {}{why} ({})\n", c.from, c.to, c.origin.by, c.origin.at);
+        s += &format!("  {} {} {}, by {}{why} ({})\n", c.from, c.arrow, c.to, c.origin.by, c.origin.at);
     }
     s
 }

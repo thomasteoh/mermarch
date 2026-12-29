@@ -17,10 +17,15 @@ fn run(o: &Options) -> Outcome {
         let mut report = Report::default();
         report.add(c.problems.clone());
         // One side can have a fault that the other mends, so both are compared.
+        let known = env.is_none() || c.model.env.is_some();
         fine &= report.tell(&p, &Options { env, ..o.clone() }, "diff");
-        Ok((p, c.model))
+        Ok((p, c.model, known))
     };
-    let ((p, a), (q, b)) = (read(old)?, read(new)?);
+    let ((p, a, one), (q, b, two)) = (read(old)?, read(new)?);
+    // Without its environment, a side is another design.
+    if !(one && two) {
+        return Ok(false);
+    }
     let d = placed(diff(&a, &b), &p, &q);
     let out = if o.facts { json!(d).to_string() + "\n" } else { d.to_string() };
     write(o.out.as_deref(), out.as_bytes())?;

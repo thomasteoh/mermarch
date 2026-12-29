@@ -4,7 +4,7 @@ use crate::draw::{Format, How, Piece, picture, shown};
 use crate::files::{Folder, relative, write, write_here};
 use crate::project::Project;
 use crate::report::Report;
-use mermarch_core::{Diagnostic, Span, register, theme::dress};
+use mermarch_core::{Diagnostic, Span, kinds::closest, register, theme::dress};
 use mermarch_markdown::{Block, Cited, Settings, frame, mermaid, picture as image, read, sources};
 use mermarch_render::many::many;
 use std::collections::BTreeMap;
@@ -106,6 +106,13 @@ impl Job<'_> {
         let above = |d: &Diagnostic| d.at.line == 0 || (d.at.line < at.line && self.p.show(&d.at.file) == self.p.shown);
         let place = |list: Vec<Diagnostic>| list.into_iter().map(|d| if above(&d) { Diagnostic { at: at.clone(), ..d } } else { d }).collect::<Vec<_>>();
         let mut out = Done { problems: place(c.problems.clone()), ..Default::default() };
+        const KNOWN: [&str; 6] = ["caption", "width", "height", "view", "table", "interactive"];
+        for name in b.attrs.keys().filter(|n| !KNOWN.contains(&n.as_str())) {
+            // Other tools have attributes of their own.
+            if let Some(near) = closest(name, KNOWN) {
+                out.problems.push(Diagnostic::warning("W102", &at, format!("a block has no `{name}` attribute")).suggest(Some(near)));
+            }
+        }
         if c.failed() {
             return out;
         }
