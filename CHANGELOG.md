@@ -33,6 +33,21 @@ Mermarch follows semantic versioning. Until 1.0, a minor version can change the 
   - `embed.js` asks only the page's own folder for files.
 - PNG export is about three times as fast, takes a tenth of the memory for a large drawing, and makes files about a quarter smaller.
 - Access lists every way a person gets in, not only the shortest.
+- `check` looks at every named view, and at environments that aren't in use, for wrong names, settings and themes. It used to read only the file's own drawing.
+- `depth all`, `only all`, `show none` and `follow none` undo what a file or an included file asks for. A view with `use` can name elements its environment adds.
+- Named views and environments keep to themselves:
+  - `layout` in a named view arranges that view only. It used to change every drawing in the file.
+  - `theme` in a view starts without the changes the file makes to its own theme.
+  - An environment that removes everything in `only` is an error. It used to draw the whole design. One that removes what a view is about no longer stops the other views.
+  - `focus` beside `view flow` or `as flow` is a focus view. It used to do nothing.
+- These are errors now, because one of the lines did nothing: a setting twice in a `style`, `theme`, `interact` or `view` block, a style for a status, tone or layer that doesn't exist, `use` inside an environment, `as board` in a file without `columns`, and a needed property given as `""`.
+- New warnings for a style that nothing uses, `focus` beside another type of view, settings that leave nothing to draw, `layout` on an element that holds nothing, and a `depth` that hides tables or terms.
+- In the entities and meaning views, the cards for entities and terms no longer copy the colours of the first table. `style entity` and `style term` set them.
+- `style containers` also colours a container that `depth` or `focus` draws as a card, and an `icon` in a style takes the place of one from a kind of your own.
+- `owner ""` and `domain ""` on an element clear what its container hands down.
+- `view meaning` draws a file that holds only terms.
+- Arrows treat a kind built on `group` as they do a group, so they don't guess a relation or warn about its ends.
+- Problems with a style, an icon or a theme point at the line that set it.
 
 ## 0.2.0, 2026-12-29
 

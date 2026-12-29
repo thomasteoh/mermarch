@@ -130,7 +130,7 @@ web -> back.apii
 
 ### What containers hand down
 
-Two facts pass to everything inside: `owner` and `domain`. An element's own setting wins.
+Two facts pass to everything inside: `owner` and `domain`. An element's own setting wins, and `owner ""` says it has none.
 
 ```{.mermarch file="owners.mermarch"}
 layout grid 1

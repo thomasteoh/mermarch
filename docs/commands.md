@@ -172,7 +172,7 @@ mermarch check stock.mermarch --strict
 | `--problems json` | Get the problems as one JSON list, on standard error |
 | `--json` | Get `{"ok": ..., "problems": [...]}` on standard output |
 
-`check` tests one view and one environment at a time. [CI](ci.md) shows how to cover them all, and [problems](problems.md) lists every code.
+`check` reads every named view and environment for wrong names, settings and themes. Rules and the size on paper are checked for one view and one environment at a time. [CI](ci.md) shows how to cover them all, and [problems](problems.md) lists every code.
 
 ### fmt
 

@@ -76,7 +76,7 @@ mermarch check orders-new.mermarch --strict
 
 If you're bringing in an older design with many warnings, start without `--strict`, fix what's there, then turn it on. Notes, such as [W405](problems.md#w405-a-note-about-lines-left-out), never fail a check.
 
-`check` takes one file, and tests one view and one environment. To cover more, call it more than once:
+`check` takes one file. It reads every view and environment for wrong names and settings, but checks the rules and the size on paper for one of each. To cover more, call it more than once:
 
 ```sh
 mermarch check design/orders.mermarch --strict

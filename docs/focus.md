@@ -185,7 +185,9 @@ An element can be on both sides at once if there's a loop. It's drawn once, and 
 | `labels`, `show` | Top, or in a view | As in a flow |
 | `--hops` | On the command line | Steps in the interactive page's own focus drawings |
 
-`only`, `depth`, `row`, `column` and `layout` don't apply. The focus and the hops already decide what's shown and where.
+`only`, `depth`, `trace` and `why` don't apply, because the focus and the hops already decide what's shown. Nor does a `layout` inside a container, as the containers are gone. `row` and `column` only change which names come first.
+
+`focus` doesn't go with another type of view. Beside `view layers`, for example, it does nothing and you're warned. The exception is `view flow`, the usual type, which `focus` replaces.
 
 ## What goes wrong
 
