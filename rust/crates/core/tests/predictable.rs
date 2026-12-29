@@ -35,6 +35,7 @@ fn names_in_rules_mean_elements() {
         ("for w in every app; needs w.owner != \"\"", 0),
         ("for p in every policy; needs p.owner != \"\"", 1),
         ("for c in every column where c has pii; needs no", 1),
+        ("for c in every column where c.type == varchar; needs no", 2),
         ("for d in every database where d has governed_by; needs no", 1),
     ] {
         let src = format!("{SHOP}rule r \"R\" {{ {rule} }}\n");

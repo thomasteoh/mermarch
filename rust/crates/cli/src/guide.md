@@ -122,10 +122,11 @@ shop -[data]-> raw -[derives]-> daily -[data]-> net -[serves]-> sales
 
 - A column is `name: type`, then `key` if it is one, then `-> entity` for the business thing it identifies, then `{ settings }`.
 - `from` follows data by column. Its value is one or more `dataset.column`. The two datasets still need an arrow between them, usually `derives`. A pipeline that does the work can run beside it: `nightly -[writes]-> daily`.
-- A `class` follows data downstream until a column says `masks`. Put it on the column. On a whole element it covers every column.
+- A `class` follows data downstream until a column says `masks`. Put it on the column. On a whole element it covers every column that doesn't mask it.
 - A `database`, `source` or `storage` can list columns too, so `from` can reach back to where data starts.
-- Other column settings: `values`, `null no`, `balance yes`, `watermark yes`.
-- `type money: decimal(18, 2) { unit "AUD" }` names a type to use again.
+- Other column settings: `values`, `null "still open"` (what empty means, or `null no` for never empty), `balance yes`, `watermark yes`.
+- `type money: decimal(18, 2) { unit "AUD" }` names a type to use again. Its classes and the column's own add up.
+- A `formula` names columns of what feeds the metric. If two sources have the column, write `orders.amount`.
 
 What the business deals with, apart from any system. A file with only this in it is drawn with `view concepts`:
 
@@ -197,7 +198,7 @@ trace order "An order" { web -> db "Saved" -> copy "Copied at once" }
 view steps "Step by step" { follow order }
 ```
 
-- An environment holds only what differs: `extend NAME { }`, `without NAMES`, which takes their connections too, and new elements and connections.
+- An environment holds only what differs: `extend NAME { }`, `without NAMES`, which takes their connections too, and new elements and connections. To change a column, write it again inside `extend` with what differs.
 - `as layers` and `as map` leave out connection labels. A crowded drawing numbers its labels and lists them below. `labels inline` stops that.
 - `as` is one of `flow`, `layers`, `map`, `board`, `concepts`, `entities`, `matrix`, `transit`, `meaning` or `focus`. The same word after `view` at the top of a file, with no braces, sets the type for the whole file.
 - A view also takes `only`, `depth 1`, `lines data, access`, `show columns`, `focus NAME`, `hops 2`, `trace NAME up`, `why NAME`, `direction` and `theme`.

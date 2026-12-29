@@ -64,8 +64,10 @@ fn metrics_see_into_containers() {
     assert_eq!(judge(&metric("sum(x)")), "");
     expect(&judge(&metric("sum(x) + sum(y)")), "adds AUD to USD", "");
     expect(&judge(&metric("sum(t.x)")), "uses `t.x`", "");
-    // Two datasets have it, so nothing is assumed.
-    assert_eq!(judge(&metric("count(id)")), "");
+    // Two datasets have it, so it has to say which.
+    expect(&judge(&metric("count(id)")), "could be `gold.s.id` or `gold.t.id`. Write which", "");
+    assert_eq!(judge(&metric("count(s.id)")), "");
+    assert_eq!(judge(&metric("count(gold.s.id)")), "");
     // The table names the container that feeds the metric, once.
     let t = mermarch_core::register::table(&model(&format!("{SALES}{}", metric("sum(x)"))), "metrics").unwrap();
     expect(&t, "| AUD | gold |", "");

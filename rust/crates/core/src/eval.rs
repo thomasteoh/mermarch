@@ -123,6 +123,11 @@ pub(crate) struct Eval<'a> {
     pub fresh: Vec<KindDef>,
     /// Column types, by name, with where they are.
     pub types: BTreeMap<String, (syntax::Column, Span)>,
+    /// Columns that point at an entity by a name that's also a variable, with
+    /// what the variable holds.
+    pointed: Vec<(Id, usize, String)>,
+    /// Types read as columns, to check the names in them.
+    pub spare: Vec<Field>,
     pub defined: BTreeSet<Span>,
     pub defs: BTreeMap<(&'static str, String), Span>,
     pub viewing: bool,
@@ -183,6 +188,8 @@ pub(crate) fn begin<'a>(name: &str, source: &str, loader: &'a dyn Loader, option
         including: 0,
         fresh: vec![],
         types: BTreeMap::new(),
+        pointed: vec![],
+        spare: vec![],
         defined: BTreeSet::new(),
         defs: BTreeMap::new(),
         viewing: false,
@@ -297,6 +304,37 @@ fn unique(name: &str, v: Vec<String>, at: &Span) -> Result<Vec<String>> {
     }
 }
 
+/// A column as an environment changes it. It says only what differs, so the
+/// rest stays.
+fn changed(old: Field, new: Field, said: &BTreeSet<&str>) -> Field {
+    let mut f = Field { name: old.name.clone(), kind: new.kind.clone(), key: old.key || new.key, at: new.at.clone(), ..old };
+    if !new.entity.is_empty() {
+        f.entity = new.entity;
+    }
+    for word in said {
+        match *word {
+            "unit" => f.unit = new.unit.clone(),
+            "means" => f.term = new.term.clone(),
+            "null" => f.null = new.null.clone(),
+            "values" => f.values = new.values.clone(),
+            "balance" => f.balance = new.balance,
+            "watermark" => f.watermark = new.watermark,
+            "how" => f.how = new.how.clone(),
+            "class" => f.classes = new.classes.clone(),
+            "masks" => f.masks = new.masks.clone(),
+            "from" => (f.from, f.lost, f.made) = (vec![], vec![], new.made),
+            _ => {}
+        }
+    }
+    // Hiding a class here takes it off, and saying it again puts it back.
+    if !said.contains("class") {
+        f.classes.retain(|c| !f.masks.contains(&c.class));
+    } else if !said.contains("masks") {
+        f.masks.retain(|m| f.classes.iter().all(|c| c.class != *m));
+    }
+    f
+}
+
 fn whole(v: &str, at: &Span, name: &str) -> Result<usize> {
     match v.parse() {
         Ok(n) if n >= 1 => Ok(n),
@@ -366,6 +404,13 @@ impl Eval<'_> {
         self.bad.extend(bad);
         self.place();
         self.remove();
+        for (i, k, name) in std::mem::take(&mut self.pointed) {
+            // An entity with the variable's own name is what was meant.
+            if !self.is_entity(&self.m[i].fields[k].entity) {
+                self.m[i].fields[k].entity = name;
+            }
+        }
+        crate::concepts::mark_vague(&mut self.m);
         self.early();
         self.inherit(ROOT);
         self.properties();
@@ -825,7 +870,8 @@ impl Eval<'_> {
                     }
                 }
             }
-            "grain" => (self.m[n].grain, self.m[n].grain_at) = (v, at.clone()),
+            "grain" => (self.m[n].grain, self.m[n].grain_at) = (unique(name, v, at)?, at.clone()),
+            "formula" if one.trim().is_empty() => return fail("E214", at, "`formula` needs some words or SQL, such as `formula \"sum(amount)\"`"),
             "formula" => self.m[n].formula = one.split_whitespace().collect::<Vec<_>>().join(" "),
             "means" => (self.m[n].term, self.m[n].term_at) = (one, at.clone()),
             "unit" => self.m[n].unit = one,
@@ -929,7 +975,7 @@ impl Eval<'_> {
         if block || v.is_empty() {
             return fail("E214", at, "`class` in an element takes names, such as `class pii`. Define the class once at the top level");
         }
-        for class in v {
+        for class in unique("class", v, at)? {
             if self.once.insert((n, "class", class.clone())) {
                 let origin = self.maker.clone();
                 self.m[n].classes.push(Mark { class, origin, at: at.clone() });
@@ -1006,7 +1052,7 @@ impl Eval<'_> {
             "term" => self.m.terms.push(Term { name, label, means, owner, also, origin, at }),
             "entity" => {
                 let (domain, parent) = (take("domain").join(" "), take(syntax::PARENT).concat());
-                self.m.entities.push(Entity { name, label, means, owner, own_key: !key.is_empty(), key, parent, domain, origin, at });
+                self.m.entities.push(Entity { name, label, means, owner, own_key: !key.is_empty(), vague: false, key, parent, domain, origin, at });
             }
             _ => self.m.classes.push(Class { name, label, means, owner, origin, at }),
         }
@@ -1023,48 +1069,106 @@ impl Eval<'_> {
     }
 
     fn field(&mut self, s: &Stmt, f: &syntax::Column, n: Id, env: &Env) -> Result<()> {
-        let f = &self.typed(f, &s.at)?;
+        let f = &self.typed(f, &s.at, env)?;
         let name = flat(&f.name, self.cx(env))?;
-        let entity = f.entity.as_ref().map(|e| flat(e, self.cx(env))).transpose()?.unwrap_or_default();
         if n == ROOT {
             return fail("E213", &s.at, format!("the column `{name}` needs to be inside a dataset"));
         }
-        if !self.once.insert((n, "column", name.to_ascii_lowercase())) {
-            return fail("E208", &s.at, format!("`{}` already has a column called `{name}`", self.m[n].path));
+        if name.trim().is_empty() {
+            return fail("E107", &s.at, "a column needs a name");
+        }
+        let key = name.to_lowercase();
+        // An environment can change a column, once.
+        let old = (!self.once.insert((n, "column", key.clone()))).then(|| self.m[n].fields.iter().position(|f| f.name.to_lowercase() == key)).flatten();
+        if let Some(k) = old
+            && !(self.adding == Some(true) && self.m[n].fields[k].at != s.at && self.swapped.insert((n, format!("column {key}"))))
+        {
+            return fail("E208", &s.at, format!("`{}` already has a column called `{}`, at {}", self.m[n].path, self.m[n].fields[k].name, self.m[n].fields[k].at));
         }
         // These name other columns, which may come later.
         let (from, body): (Vec<&Stmt>, Vec<&Stmt>) = f.body.iter().partition(|s| matches!(&s.node, Node::Set { name, .. } if name == "from"));
         // `from none` says the pipeline makes it, so nothing upstream reaches it.
-        let none = |s: &Stmt| matches!(&s.node, Node::Set { args, .. } if matches!(&args[..], [Expr { value: syntax::Value::Path(p), .. }] if p.len() == 1 && p[0] == "none"));
-        let (made, from): (Vec<&Stmt>, Vec<&Stmt>) = from.into_iter().partition(|s| none(s));
-        if let (Some(s), false) = (made.first(), from.is_empty()) {
+        let none = |e: &Expr| matches!(&e.value, syntax::Value::Path(p) if p.len() == 1 && p[0] == "none");
+        let (made, from): (Vec<&Stmt>, Vec<&Stmt>) = from.into_iter().partition(|s| matches!(&s.node, Node::Set { args, .. } if args.iter().any(none)));
+        if let (Some(s), false) = (made.first(), from.is_empty() && made.iter().all(|s| matches!(&s.node, Node::Set { args, .. } if args.iter().all(none)))) {
             return fail("E214", &s.at, format!("`{name}` can't come from nothing and from something"));
         }
         let made = !made.is_empty();
         let body: Vec<Stmt> = body.into_iter().cloned().collect();
+        let mut field = self.column(f, name, &body, env, &s.at)?;
+        field.made = made;
+        let k = old.unwrap_or(self.m[n].fields.len());
+        if let Some(e) = &f.entity
+            && let syntax::Value::Str(p) = &e.value
+            && let [syntax::Part::Text(t)] = &p[..]
+            && let Some(Val::S(v)) = env.get(t.as_str())
+        {
+            self.pointed.push((n, k, v.to_string()));
+        }
+        if old.is_some() {
+            let now = std::mem::take(&mut self.m[n].fields[k]);
+            let said: BTreeSet<&str> = f.body.iter().filter_map(|s| if let Node::Set { name, .. } = &s.node { Some(name.as_str()) } else { None }).collect();
+            if said.contains("from") {
+                self.unhold(n, k);
+            }
+            self.m[n].fields[k] = changed(now, field, &said);
+        } else {
+            self.m[n].fields.push(field);
+        }
+        for f in from {
+            let Node::Set { args, body: None, .. } = &f.node else { return fail("E214", &f.at, "`from` takes the names of columns, such as `from erp.invoices.id`") };
+            self.hold_in(&f.at, n, env, crate::define::What::From { field: k, of: args.clone() });
+        }
+        Ok(())
+    }
+
+    /// Reads what a column's braces say, apart from where it comes from.
+    pub fn column(&mut self, f: &syntax::Column, name: String, body: &[Stmt], env: &Env, at: &Span) -> Result<Field> {
+        let entity = f.entity.as_ref().map(|e| flat(e, self.cx(env))).transpose()?.unwrap_or_default();
+        if let Some(s) = body.iter().find(|s| matches!(&s.node, Node::Set { name, .. } if name == "key")) {
+            return fail("E216", &s.at, format!("`key` goes after the type and not in braces, as in `{}: {} key`", crate::eval::path_part(&name), f.kind));
+        }
+        // Any word can be a type, so only one close to a declared one is odd.
+        if !self.types.contains_key(&f.word) && !crate::checks::usual(&f.word) && f.word.chars().count() > 3 {
+            let near = closest(&f.word, self.types.keys().map(String::as_str).filter(|t| t.chars().next() == f.word.chars().next()));
+            if near.is_some() {
+                self.bad.push(Diagnostic::warning("W201", at, format!("no type is called `{}`, so it's read as it stands", f.word)).suggest(near));
+            }
+        }
         const WORDS: &[&str] = &["unit", "means", "null", "values", "balance", "class", "from", "how", "masks", "watermark"];
-        let mut got = self.settings(&body, env, "a column", WORDS, &["values", "class", "masks"])?;
+        let mut got = self.settings(body, env, "a column", WORDS, &["values", "class", "masks"])?;
         let class_at = got.get("class").map(|x| x.0.clone());
+        for (word, (at, v)) in &mut got {
+            *v = unique(word, std::mem::take(v), at)?;
+        }
+        if let (Some((at, classes)), Some((_, masks))) = (got.get("class"), got.get("masks"))
+            && let Some(x) = classes.iter().find(|c| masks.contains(c))
+        {
+            return fail("E214", at, format!("`{name}` has the class `{x}` and masks it. Keep `masks {x}` if the data is hidden here, or `class {x}` if it isn't"));
+        }
         let mut take = |k: &str| got.remove(k).map(|x| x.1).unwrap_or_default();
         let mut yes = [false; 2];
         for (y, word) in yes.iter_mut().zip(["balance", "watermark"]) {
             let v = take(word).join("");
             if !matches!(v.as_str(), "" | "yes" | "no") {
-                return fail("E205", &s.at, format!("`{word}` can be yes or no"));
+                return fail("E205", at, format!("`{word}` can be yes or no"));
             }
             *y = v == "yes";
         }
         let class_at = class_at.unwrap_or_default();
         let origin = &self.maker;
         let classes = take("class").into_iter().map(|class| Mark { class, origin: origin.clone(), at: class_at.clone() }).collect();
-        let field = Field {
+        // `null no` says it's never empty, which is how a column starts out.
+        let null = take("null").join("");
+        let null = if null.eq_ignore_ascii_case("no") { String::new() } else { null };
+        Ok(Field {
             name,
             kind: f.kind.clone(),
             key: f.key,
             entity,
             unit: take("unit").join(""),
             term: take("means").join(""),
-            null: take("null").join(""),
+            null,
             values: take("values"),
             balance: yes[0],
             watermark: yes[1],
@@ -1072,16 +1176,10 @@ impl Eval<'_> {
             how: take("how").join(""),
             masks: take("masks"),
             from: vec![],
-            made,
+            made: false,
             lost: vec![],
-            at: s.at.clone(),
-        };
-        self.m[n].fields.push(field);
-        for f in from {
-            let Node::Set { args, body: None, .. } = &f.node else { return fail("E214", &f.at, "`from` takes the names of columns, such as `from erp.invoices.id`") };
-            self.hold_in(&f.at, n, env, crate::define::What::From { field: self.m[n].fields.len() - 1, of: args.clone() });
-        }
-        Ok(())
+            at: at.clone(),
+        })
     }
 
     /// Where a name starts: a variable that holds an element, or the first
@@ -1140,7 +1238,7 @@ impl Eval<'_> {
     }
 
     /// Something from outside the module that's running, by the same name.
-    fn outside(&self, name: &str, scope: Id) -> bool {
+    fn beyond(&self, name: &str, scope: Id) -> bool {
         let up = |s: &Id| self.m[*s].parent;
         !self.maker.is_declared() && std::iter::successors(Some(scope), up).any(|s| self.names[s.0 as usize].contains_key(name))
     }
@@ -1183,7 +1281,7 @@ impl Eval<'_> {
         if let Some(v) = env.get(&var).filter(|v| r.segs[0].index.is_empty() && names[0] == var && !matches!(v, Val::S(s) if **s == *var)) {
             return fail("E217", &r.at, format!("`{var}` is {}, and this needs the name of an element", v.what()));
         }
-        let out = self.outside(&names[0], scope);
+        let out = self.beyond(&names[0], scope);
         let near = near(&mut self.hunts, &names[0], self.m.elements.len(), self.m.elements[1..].iter().map(|e| e.name.as_str()));
         let same = near.as_ref().is_some_and(|n| n.to_lowercase() == names[0].to_lowercase());
         // The same name again is no help, so say how to reach it instead.
@@ -1274,6 +1372,9 @@ impl Eval<'_> {
                 Some(v) => flat(v, self.cx(&p.env))?,
                 None => h.relation.replace('_', " "),
             };
+            // How many can stand alone, and the review then asks for a verb.
+            let alone = Ratio::read(&inside).filter(|_| h.verb.is_some() && h.ratio.is_none());
+            let inside = if alone.is_some() { String::new() } else { inside };
             let label = h.label.as_ref().map(|l| flat(l, self.cx(&p.env))).transpose()?.unwrap_or_default();
             if !inside.is_empty() && !label.is_empty() {
                 return fail("E214", &p.at, format!("this says both `{inside}` and `{label}`. Keep the verb in the arrow, and put the rest in `means`"));
@@ -1284,7 +1385,7 @@ impl Eval<'_> {
                     let v = flat(r, self.cx(&p.env))?;
                     Some(one_of("how many", &v, &r.at, Ratio::read(&v), Ratio::WORDS)?)
                 }
-                None => None,
+                None => alone,
             };
             let old = (from.clone(), to.clone(), verb.clone());
             let (from, to) = (from.clone(), to.clone());
@@ -1341,10 +1442,15 @@ impl Eval<'_> {
                 _ => return fail("E216", &s.at, ONLY),
             }
         }
+        self.not_columns(p)?;
         let mut from = self.resolve(&link.from, p.scope, &p.env, true)?;
         for (i, h) in link.hops.iter().enumerate() {
             let to = self.resolve(&h.to, p.scope, &p.env, true)?;
             let Some(mut line) = relation(&h.relation) else {
+                if let Some((r, true)) = relation_word(&h.relation) {
+                    let (a, b) = (&self.m[from].path, &self.m[to].path);
+                    return fail("E219", &p.at, format!("`{}` is `{}` read from the other end, so turn it round: `{b} -[{}]-> {a}`", h.relation, r.name, r.name));
+                }
                 let near = closest(&h.relation, RELATIONS.iter().map(|r| r.name).filter(|r| !r.is_empty()));
                 return Err(Box::new(Diagnostic::error("E219", &p.at, format!("there's no relation called `{}`", h.relation)).suggest(near)));
             };
@@ -1365,7 +1471,7 @@ impl Eval<'_> {
             let mut relation = h.relation.clone();
             let (start, end) = if h.arrow == Arrow::Left { (to, from) } else { (from, to) };
             if !relation.is_empty() {
-                self.check_ends(&relation, start, end, &p.at);
+                self.check_ends(&relation, start, end, h.arrow == Arrow::Both, &p.at);
             } else if matches!(h.arrow, Arrow::Left | Arrow::Right)
                 && let Some(r) = self.meant(start, end, &p.at)
             {
@@ -1428,8 +1534,35 @@ impl Eval<'_> {
         }
     }
 
-    fn check_ends(&mut self, name: &str, from: Id, to: Id, at: &Span) {
+    /// Two columns can't be joined by an arrow, because `from` says that.
+    fn not_columns(&self, p: &Pending) -> Result<()> {
+        let mut found = Vec::new();
+        for r in std::iter::once(&p.link.from).chain(p.link.hops.iter().map(|h| &h.to)) {
+            let (names, at) = self.follow(r, p.scope, &p.env)?;
+            let column = at.filter(|(_, used)| used + 1 == names.len()).and_then(|(i, used)| self.m[i].field(&names[used]).map(|f| (i, f)));
+            found.push((column, &r.at));
+        }
+        let Some(((i, f), at)) = found.iter().find_map(|(c, at)| c.map(|c| (c, *at))) else { return Ok(()) };
+        let path = |i: Id, f: &Field| format!("{}.{}", self.m[i].path, path_part(&f.name));
+        let how = match &found[..] {
+            [(Some((a, x)), _), (Some((b, y)), _)] => {
+                let ((a, x), (b, y)) = if p.link.hops[0].arrow == Arrow::Left { ((b, y), (a, x)) } else { ((a, x), (b, y)) };
+                format!(". In `{}`, write `{}: {} {{ from {} }}`", self.m[*b].path, path_part(&y.name), y.kind, path(*a, x))
+            }
+            _ => format!(". Connect `{}`, and say which columns with `from`", self.m[i].path),
+        };
+        fail("E217", at, format!("`{}` is a column, and an arrow joins elements{how}", path(i, f)))
+    }
+
+    fn check_ends(&mut self, name: &str, from: Id, to: Id, both: bool, at: &Span) {
         let Some(r) = relation_named(name).filter(|r| r.tight) else { return };
+        let fits = |i: Id, ends| self.m.kinds.fits(&self.m[i].kind, ends);
+        if both && fits(from, r.from) && fits(to, r.to) && !(fits(to, r.from) && fits(from, r.to)) {
+            let (a, b) = (&self.m[from].path, &self.m[to].path);
+            let say = format!("`{name}` goes one way, and `{b}` can't start it. Write `{a} -[{name}]-> {b}`");
+            self.bad.push(Diagnostic::warning("W601", at, say));
+            return;
+        }
         for (i, ends, word) in [(from, r.from, "start"), (to, r.to, "end")] {
             let e = &self.m[i];
             if !self.m.kinds.fits(&e.kind, ends) {
@@ -1553,7 +1686,8 @@ impl Eval<'_> {
             bad.extend(wrong(&mut self.hunts, &entities, "entity", &n.parent, &n.at));
         }
         let classes: BTreeSet<&str> = m.classes.iter().map(|t| t.name.as_str()).collect();
-        for n in m.walk(ROOT).into_iter().map(|i| &m[i]) {
+        for i in m.walk(ROOT) {
+            let (n, none) = (&m[i], self.first("none", false, i, &Env::default()));
             for c in n.classes.iter().chain(n.fields.iter().flat_map(|f| &f.classes)) {
                 bad.extend(wrong(&mut self.hunts, &classes, "class", &c.class, &c.at));
             }
@@ -1562,19 +1696,42 @@ impl Eval<'_> {
             }
             bad.extend(wrong(&mut self.hunts, &terms, "term", &n.term, &n.term_at));
             for f in &n.fields {
+                if !f.from.is_empty() && f.from.iter().all(|t| m[t.element].path == n.path && t.column.as_ref() == Some(&f.name)) {
+                    let name = path_part(&f.name);
+                    bad.push(Diagnostic::error("E220", &f.at, format!("`{}.{name}` can't come from itself. Name its source, or write `from none` if it's made here", n.path)));
+                }
+                if f.made && none.is_some() {
+                    let say = "`from none` says a column has no source, but something here is called `none`. Give that another name";
+                    bad.push(Diagnostic::error("E214", &f.at, say));
+                }
                 bad.extend(wrong(&mut self.hunts, &terms, "term", &f.term, &f.at));
                 bad.extend(wrong(&mut self.hunts, &entities, "entity", &f.entity, &f.at));
             }
-            if n.grain.is_empty() || n.fields.is_empty() {
+            if n.fields.is_empty() {
                 continue;
             }
-            let known: BTreeSet<String> = n.fields.iter().map(|f| f.name.to_ascii_lowercase()).collect();
-            let about: BTreeSet<&str> = n.fields.iter().map(|f| f.entity.as_str()).collect();
+            let held: BTreeMap<&str, Id> = n.children.iter().map(|&c| (m[c].name.as_str(), c)).collect();
+            for (f, c) in n.fields.iter().filter_map(|f| Some((f, *held.get(f.name.as_str())?))) {
+                bad.push(Diagnostic::error(
+                    "E208",
+                    &f.at,
+                    format!("`{}` has a column and an element that are both called `{}`, at {}. Give one another name", n.path, f.name, m[c].at),
+                ));
+            }
+            let known: BTreeSet<String> = n.fields.iter().map(|f| f.name.to_lowercase()).collect();
             for g in &n.grain {
-                if !known.contains(&g.to_ascii_lowercase()) && !about.contains(g.as_str()) {
+                if !known.contains(&g.to_lowercase()) && crate::concepts::stands_for(m, n, g).is_empty() {
                     let near = near(&mut self.hunts, g, n.fields.len(), n.fields.iter().map(|f| f.name.as_str()));
                     bad.push(Diagnostic::error("E222", &n.grain_at, format!("`{}` has no column or entity called `{g}`", n.path)).suggest(near));
                 }
+            }
+        }
+        // A type nothing uses has nobody else to say it.
+        for f in &self.spare {
+            let marks = f.classes.iter().map(|c| (&classes, "class", c.class.as_str())).chain(f.masks.iter().map(|c| (&classes, "class", c.as_str())));
+            for (all, what, name) in marks.chain([(&terms, "term", f.term.as_str()), (&entities, "entity", f.entity.as_str())]) {
+                let e = wrong(&mut self.hunts, all, what, name, &f.at);
+                bad.extend(e.filter(|e| bad.iter().all(|b: &Diagnostic| b.message != e.message)));
             }
         }
         self.bad.extend(bad);

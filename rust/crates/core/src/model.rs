@@ -226,6 +226,10 @@ pub struct Entity {
     /// Whether the key is its own, and not its parent's.
     #[serde(skip)]
     pub own_key: bool,
+    /// Whether several tables or entities have its key, because it's a name
+    /// such as `id`, so having it says nothing.
+    #[serde(skip)]
+    pub vague: bool,
     #[serde(skip)]
     pub origin: Origin,
     pub at: Span,
@@ -407,7 +411,8 @@ impl Element {
         self.children.is_empty()
     }
     pub fn field(&self, name: &str) -> Option<&Field> {
-        self.fields.iter().find(|f| f.name.eq_ignore_ascii_case(name))
+        let low = name.to_lowercase();
+        self.fields.iter().find(|f| f.name.eq_ignore_ascii_case(name) || (!f.name.is_ascii() && f.name.to_lowercase() == low))
     }
     /// The line under the name: what it's made with, then the detail.
     pub fn under(&self) -> Rich {

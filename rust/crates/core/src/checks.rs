@@ -272,8 +272,15 @@ fn time(minutes: f64) -> String {
 }
 
 /// Types that are the same thing under two names.
-fn plain_type(t: &str) -> String {
+pub(crate) fn plain_type(t: &str) -> String {
     let t: String = t.to_lowercase().split_whitespace().collect();
+    // What a list or a record holds has two names as well.
+    if let Some((name, rest)) = t.split_once('(')
+        && let Some(inside) = rest.strip_suffix(')')
+        && matches!(name, "array" | "list" | "map" | "struct" | "set")
+    {
+        return format!("{name}({})", inside.split(',').map(plain_type).collect::<Vec<_>>().join(","));
+    }
     let name = t.split('(').next().unwrap_or("");
     match name {
         "string" | "text" | "varchar" | "nvarchar" | "char" | "nchar" | "str" => "string".into(),
@@ -285,6 +292,14 @@ fn plain_type(t: &str) -> String {
         "numeric" => t.replacen("numeric", "decimal", 1),
         _ => t,
     }
+}
+
+/// Whether a word is a type that everyone knows.
+pub(crate) fn usual(t: &str) -> bool {
+    const REST: &[&str] = &["date", "time", "decimal", "float", "float32", "real", "array", "list", "map", "struct", "json", "variant", "binary", "bytes", "blob", "uuid", "short"];
+    REST.contains(&t.to_lowercase().as_str())
+        || plain_type(t) != t.to_lowercase()
+        || matches!(plain_type(t).as_str(), "string" | "int" | "bigint" | "bool" | "double" | "timestamp")
 }
 
 /// Finds columns a contract promises that what's behind it no longer has, or

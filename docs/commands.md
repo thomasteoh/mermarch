@@ -271,7 +271,7 @@ mermarch trace bakery.mermarch daily.total up
 mermarch trace bakery.mermarch tills.orders.email down
 ```
 
-The number is how many steps away it is. `coarse` means Mermarch only knows that data goes from one dataset to the other, not which columns. [Lineage](lineage.md) shows how to get rid of it.
+The number is how many steps away it is. `coarse` means Mermarch only knows that data goes from one dataset to the other, not which columns. `perhaps` lists columns that could be reached too, because they don't say where they come from. With `--json` those are in `maybe`. [Lineage](lineage.md) shows how to get rid of it.
 
 ### impact
 

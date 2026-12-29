@@ -4,7 +4,7 @@
 
 use crate::diag::{Diagnostic, Result, Span, fail};
 use crate::expr::{Cx, Env, Steps, flat};
-use crate::kinds::{KINDS, LAYERS, Relation, closest, layer_of};
+use crate::kinds::{KINDS, LAYERS, Relation, closest, layer_of, relation_word};
 use crate::matcher::Matcher;
 use crate::model::PropValue;
 use crate::syntax::{self, Column, Node, RESERVED, Stmt};
@@ -235,11 +235,24 @@ fn line(k: &mut KindDef, s: &Stmt, cx: Cx) -> Result<()> {
             if let Some(old) = k.props.get(&p.name) {
                 return fail("E208", at, format!("`{}` already has a property called `{}` at {}", k.name, p.name, old.at));
             }
-            k.props.insert(p.name.clone(), p);
+            let plain = p.name.starts_with(|c: char| c == '_' || c.is_alphabetic()) && !p.name.contains(|c: char| !(c == '_' || c == '-' || c.is_alphanumeric()));
+            if !plain {
+                return fail("E601", at, format!("a property needs a plain name, such as `{}`, or nothing can set it", plainer(&p.name)));
+            }
+            let name = p.name.clone();
+            k.props.insert(name.clone(), p);
+            if name == "entities" || relation_word(&name).is_some() {
+                let say = format!("in rules, `{name}` already gives the elements joined that way, and this property hides them. Another name is safer, such as `{name}_note`");
+                return Err(Box::new(Diagnostic::warning("W603", at, say)));
+            }
         }
         Node::Set { name, args, body: None } if matches!(name.as_str(), "icon" | "product" | "layer") => {
             let [v] = &args[..] else { return fail("E214", at, format!("`{name}` takes one value")) };
             let v = flat(v, cx)?;
+            let old = [&k.icon, &k.product, &k.layer][["icon", "product", "layer"].iter().position(|w| w == name).unwrap_or(0)];
+            if !old.is_empty() {
+                return fail("E206", at, format!("the kind `{}` already sets `{name}` to `{old}`", k.name));
+            }
             if name == "icon" {
                 k.icon = v;
             } else if name == "product" {
@@ -274,6 +287,12 @@ pub(crate) fn prop_type(f: &Column, at: &Span) -> Result<PropType> {
             return Err(Box::new(Diagnostic::error("E601", at, say).suggest(closest(w, TYPES.iter().copied()))));
         }
     })
+}
+
+/// A name with everything that can't be in a word made into `_`.
+fn plainer(name: &str) -> String {
+    let s: String = name.trim().chars().map(|c| if c.is_alphanumeric() { c } else { '_' }).collect();
+    if s.starts_with(|c: char| c.is_alphabetic()) { s } else { format!("p_{s}") }
 }
 
 /// Reads a property, or something a module is given.

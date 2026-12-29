@@ -543,6 +543,9 @@ fn test(a: &Expr, op: &Op, b: &Expr, at: &Span, cx: Cx) -> Result<bool> {
     {
         return Ok(o.is_eq() == (*op == Op::Eq));
     }
+    if matches!(op, Op::Eq | Op::Ne) && (matches!(left, Sort::Type) || matches!(right, Sort::Type)) {
+        return Ok((crate::checks::plain_type(s) == crate::checks::plain_type(t)) == (*op == Op::Eq));
+    }
     // What's declared as text isn't weighed up as a number.
     let text = version || matches!(left, Sort::Text) || matches!(right, Sort::Text);
     if text && matches!(op, Op::Eq | Op::Ne) {
@@ -568,6 +571,8 @@ enum Sort {
     Text,
     /// Text that has an order of its own.
     Version,
+    /// The type of a column, which can be spelt more than one way.
+    Type,
     /// One of a few words.
     Words(Vec<String>),
     /// By what it's worth.
@@ -592,6 +597,7 @@ fn sort(e: &Expr, cx: Cx) -> Result<Sort> {
             _ => Sort::Other,
         },
         Some(Val::N(_)) => Sort::Text,
+        Some(Val::C(..)) if name == "type" => Sort::Type,
         Some(Val::C(..)) if !matches!(name.as_str(), "key" | "balance" | "watermark") => Sort::Text,
         _ => Sort::Other,
     })
