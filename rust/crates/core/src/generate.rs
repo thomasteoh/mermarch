@@ -73,6 +73,10 @@ impl Stage<'_> {
         let (mut met, mut faulty) = (BTreeSet::new(), BTreeSet::new());
         for (p, pattern) in patterns.iter().enumerate() {
             let before = self.ev.bad.len();
+            if !self.sound(&pattern.each, &[], &pattern.vars) {
+                faulty.insert(p);
+                continue;
+            }
             for v in self.matches(&pattern.each, &pattern.vars) {
                 let things = v.things(&pattern.each);
                 let on = choices.on(self.model(), &things);
@@ -142,10 +146,10 @@ impl Stage<'_> {
         for (n, d) in decisions.iter().enumerate() {
             let mut unknown = false;
             for (word, name) in d.choose.iter().map(|c| ("chooses", c)).chain(d.over.iter().map(|c| ("turns down", c))) {
-                if !known.contains_key(name.as_str()) && !in_words(name) {
+                if !known.contains_key(name.as_str()) && !in_words(name) && !self.ev.quoted.contains(name) {
                     unknown |= word == "chooses";
                     let near = closest(name, known.keys().copied());
-                    let hint = if near.is_none() { ". An option that isn't a pattern goes in quotes, in a few words" } else { "" };
+                    let hint = if near.is_none() { ". An option that isn't a pattern goes in quotes" } else { "" };
                     bad.push(Diagnostic::error("E803", &d.at, format!("the decision `{}` {word} `{name}`, and there's no pattern called that{hint}", d.id)).suggest(near));
                 }
             }
@@ -172,7 +176,7 @@ impl Stage<'_> {
                 }
             }
             // One requirement can change while the others still fit.
-            if unknown || chosen.is_empty() || chosen.iter().any(|p| faulty.contains(p)) || d.choose.iter().any(|c| in_words(c)) {
+            if unknown || chosen.is_empty() || chosen.iter().any(|p| faulty.contains(p)) || d.choose.iter().any(|c| in_words(c) || !known.contains_key(c.as_str())) {
                 continue;
             }
             let fits = |t: &Target| chosen.iter().any(|p| met.contains(&(n, *p, t.element)));

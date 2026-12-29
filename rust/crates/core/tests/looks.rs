@@ -83,7 +83,7 @@ fn style_errors() {
     let plain = STYLED.replace("OWN", "");
     for (add, want) in [
         ("style app { fill \"#FFFF00\"; ink \"#FFFFFF\" }", "contrast"),
-        ("style app { fill #FF0000 }", "Colours go in quotes"),
+        ("style app { fill #FF0000 }", "Put the colour in quotes"),
         ("style app { shpe cut }", "did you mean `shape`"),
         ("theme drk", "test:4: there's no theme called `drk`, did you mean `dark`"),
         ("theme zebra", "Use clean, blueprint"),

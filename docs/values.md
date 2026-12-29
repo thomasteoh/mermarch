@@ -44,9 +44,9 @@ store = database "Loans" "Kept {days} days"
 
 ## Putting values in text
 
-`{name}` in quotes is replaced by the value, and `{main.id}` reaches into a record. It works in labels, settings, quoted names and line labels.
+`{name}` in quotes is replaced by the value, spaces inside the braces make no difference, and `{main.id}` reaches into a record. It works in labels, settings, quoted names and line labels.
 
-The braces hold a name and nothing more. There's no sum, function or condition inside them. Work the value out first:
+The braces hold a name and nothing more. There's no sum, function or condition inside them. If you write one, it's shown as you typed it, with a warning. Work the value out first:
 
 ```mermarch
 let branches = ["central", "harbour", "hill"]
@@ -66,6 +66,19 @@ let team = "Front desk"
 a = app "Desk" { owner team }     # Front desk
 b = app "Kiosk" { owner "team" }  # the word team
 ```
+
+Words that a setting is limited to always mean themselves, so `status planned` is planned whatever a value is called.
+
+A value can hold the name of an element, and an arrow or a setting that needs an element follows it. These two lines are the same as writing both arrows out:
+
+```mermarch
+till = app "Till"
+web = app "Web shop"
+orders = database "Orders"
+for a in [till, web] { a -> orders }
+```
+
+What a value can't do is read another element's settings. `owner web.owner` is an error, because the answer would depend on the order of the lines. Put the owner in a `let` and use it in both places.
 
 A kind can't be a value, so `x = k` always means a kind called `k`.
 
@@ -167,7 +180,7 @@ desk -> store
 
 ### Text isn't a test
 
-A bare word that isn't yes, no or a value can't be a test, which catches a mistyped name:
+A bare word that isn't yes, no or a value can't be a test, and neither can a comparison of two such words, which catches a mistyped name:
 
 ```{.mermarch .fails}
 let kiosk = yes
@@ -207,7 +220,7 @@ if keep > 7 { archive = storage "Archive" }
 desk = app "Desk"
 ```
 
-There's no arithmetic. `n + 1` is an error, and so is a number below zero in a `let`. A design rarely needs sums, and leaving them out keeps every value where you can read it.
+There's no arithmetic. `n + 1` and `n-1` are errors, and so is a number below zero in a `let`. A design rarely needs sums, and leaving them out keeps every value where you can read it.
 
 ## Functions
 

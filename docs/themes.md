@@ -144,7 +144,7 @@ tills -[data]-> stores.sales "Every hour"
 bakers -[access]-> stores.plan
 ```
 
-A name with a full stop in it is a file. A name without one is a built-in theme. A theme file can hold `let`, `for` and `if`, but no elements and no connections.
+A name with a full stop in it is a file. A name without one is a built-in theme. A theme file can hold `let`, `for` and `if`, but no elements and no connections. `mermarch check bakery.mermarch` judges it as a theme.
 
 ```{.mermarch .theme}
 paper "#FFFFFF"

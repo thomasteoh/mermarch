@@ -135,16 +135,14 @@ impl Design {
         let n = self.things.len();
         let (mut arrives, mut leaves) = (vec![false; n], vec![false; n]);
         let mut has: Vec<Vec<bool>> = self.things.iter().map(|t| t.columns.iter().map(|c| c.class).collect()).collect();
-        // A class on an element is about everything in it, unless a column
-        // there says it for itself.
+        // A class on an element is about everything in it, and only a mask
+        // takes it off. Marking one column says nothing about the others.
         let mut held = vec![false; n];
         for i in 0..n {
             held[i] = std::iter::successors(Some(i), |i| self.things[*i].parent).any(|i| self.things[i].class);
             if held[i] {
                 leaves[i] = true;
-                if !self.things[i].columns.iter().any(|c| c.class) {
-                    self.things[i].columns.iter().enumerate().for_each(|(k, c)| has[i][k] |= !c.masks);
-                }
+                self.things[i].columns.iter().enumerate().for_each(|(k, c)| has[i][k] |= !c.masks);
             }
         }
         loop {
@@ -270,7 +268,11 @@ fn a_class_goes_where_the_rules_say_in_larger_designs() {
                 for _ in 0..if c.none { 0 } else { r.below(3) } {
                     let e = leaves[r.below(leaves.len())];
                     let columns = d.things[e].columns.len();
-                    c.from.push((e, (columns > 0 && r.below(5) > 0).then(|| r.below(columns))));
+                    let from = (e, (columns > 0 && r.below(5) > 0).then(|| r.below(columns)));
+                    // Naming one twice, or itself, is an error.
+                    if from != (i, Some(k)) && !c.from.contains(&from) {
+                        c.from.push(from);
+                    }
                 }
                 d.things[i].columns[k] = c;
             }

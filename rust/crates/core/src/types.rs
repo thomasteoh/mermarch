@@ -4,7 +4,7 @@
 
 use crate::diag::{Diagnostic, Result, Span, fail};
 use crate::expr::{Cx, Env, Steps, flat};
-use crate::kinds::{KINDS, LAYERS, Relation, closest, layer_of};
+use crate::kinds::{KINDS, LAYERS, Relation, closest, layer_of, relation_word};
 use crate::matcher::Matcher;
 use crate::model::PropValue;
 use crate::syntax::{self, Column, Node, RESERVED, Stmt};
@@ -79,7 +79,7 @@ fn core() -> &'static Kinds {
         let (stmts, _) = syntax::parse("core kinds", include_str!("../kinds/core.mermarch"));
         let mut k = Kinds { all: Arc::default() };
         let (env, steps) = (Env::default(), Steps::default());
-        let cx = Cx { env: &env, steps: &steps, m: None, links: None };
+        let cx = Cx { env: &env, steps: &steps, m: None, links: None, walls: None };
         let mut bad = Vec::new();
         let all = Arc::make_mut(&mut k.all);
         for s in &stmts {
@@ -160,9 +160,9 @@ impl Kinds {
     }
 
     /// Whether a kind can be at one end of a relation. The ends are layers or
-    /// kinds, and a plain box or group could be anything.
+    /// kinds, and a box, a group or a kind of group could be anything.
     pub fn fits(&self, kind: &str, ends: &[&str]) -> bool {
-        ends.is_empty() || matches!(kind, "box" | "group") || ends.iter().any(|e| self.is(kind, e) || (LAYERS.contains(e) && self.layer(kind) == *e))
+        ends.is_empty() || matches!(self.base(kind), "box" | "group") || ends.iter().any(|e| self.is(kind, e) || (LAYERS.contains(e) && self.layer(kind) == *e))
     }
     /// The relations that can join two kinds.
     pub fn between(&self, from: &str, to: &str) -> Vec<&'static Relation> {
@@ -235,11 +235,20 @@ fn line(k: &mut KindDef, s: &Stmt, cx: Cx) -> Result<()> {
             if let Some(old) = k.props.get(&p.name) {
                 return fail("E208", at, format!("`{}` already has a property called `{}` at {}", k.name, p.name, old.at));
             }
-            k.props.insert(p.name.clone(), p);
+            let name = p.name.clone();
+            k.props.insert(name.clone(), p);
+            if name == "entities" || relation_word(&name).is_some() {
+                let say = format!("in rules, `{name}` already gives the elements joined that way, and this property hides them. Another name is safer, such as `{name}_note`");
+                return Err(Box::new(Diagnostic::warning("W603", at, say)));
+            }
         }
         Node::Set { name, args, body: None } if matches!(name.as_str(), "icon" | "product" | "layer") => {
             let [v] = &args[..] else { return fail("E214", at, format!("`{name}` takes one value")) };
             let v = flat(v, cx)?;
+            let old = [&k.icon, &k.product, &k.layer][["icon", "product", "layer"].iter().position(|w| w == name).unwrap_or(0)];
+            if !old.is_empty() {
+                return fail("E206", at, format!("the kind `{}` already sets `{name}` to `{old}`", k.name));
+            }
             if name == "icon" {
                 k.icon = v;
             } else if name == "product" {

@@ -23,9 +23,9 @@ fn sources() -> Vec<(String, String)> {
         out.push((n.clone(), src.clone()));
         for v in ["flow", "layers", "map", "board"] {
             let columns = if v == "board" && !src.contains("\ncolumns ") { "columns \"Now\", \"Next\"\n" } else { "" };
-            out.push((format!("{n} as {v}"), format!("{src}\n{columns}view {v}\n")));
+            out.push((format!("{n} as {v}"), format!("include \"{n}\"\n{columns}view {v}\n")));
         }
-        out.push((format!("{n} in the dark"), format!("{src}\ntheme dark\n")));
+        out.push((format!("{n} in the dark"), format!("include \"{n}\"\ntheme dark\n")));
     }
     let shown = "logo \"./l.svg\"\na = app \"A\" { picture \"./l.svg\" }\nb = app \"B\" { icon \"./l.svg\" }\na -> b { status planned }\nb -> a { status unconfirmed }\n";
     out.push(("pictures".into(), shown.into()));

@@ -21,6 +21,7 @@ pub mod lineage;
 pub mod matcher;
 pub mod meaning;
 pub mod model;
+mod parts;
 mod refs;
 pub mod register;
 pub mod rich;
@@ -33,6 +34,7 @@ pub mod view;
 
 pub use diag::{Diagnostic, Severity, Span};
 pub use model::*;
+pub use parts::parts;
 pub use rich::{Rich, Run};
 pub use stage::Stage;
 pub use theme::{Paint, Theme};
@@ -78,6 +80,8 @@ pub struct CompileOptions {
     /// The named view to draw. Its settings become `Model::ask`, and its own
     /// `use` picks the environment.
     pub view: Option<String>,
+    /// How to draw it, such as `layers`, whatever `view` the file has.
+    pub draws: Option<String>,
     /// Every box needs a kind, every arrow one meaning, and warnings fail.
     pub strict: bool,
     /// The date to judge waivers by. Without one, none has expired.
@@ -94,10 +98,16 @@ pub fn compile_with(name: &str, source: &str, loader: &dyn Loader, options: &Com
     s.choose();
     s.resolve();
     lineage::infer(&mut s);
-    s.govern();
+    s.govern(name);
     let mut c = s.finish();
     // One missing bracket can set off the same complaint many times.
     let mut seen = std::collections::BTreeSet::new();
     c.problems.retain(|p| seen.insert((p.at.clone(), p.message.clone())));
+    // A line that couldn't be read says why, and the rest is guesswork.
+    let line = |p: &Diagnostic| (p.at.file.clone(), p.at.line);
+    let unread: std::collections::BTreeSet<_> = c.problems.iter().filter(|p| matches!(p.code, "E101" | "E102" | "E111")).map(line).collect();
+    c.problems.retain(|p| !matches!(p.code, "E108" | "E202" | "E216" | "E217") || !unread.contains(&line(p)));
+    // In the order they'd be read, this file before the ones it includes.
+    c.problems.sort_by_cached_key(|p| (&*p.at.file != name, p.at.file.clone(), p.at.line));
     c
 }

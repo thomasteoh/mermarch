@@ -141,7 +141,7 @@ A loop names each element by its value, so `till[south]` keeps its name when the
 | Group | Words |
 |---|---|
 | Compare | `==`, `!=`, `<`, `<=`, `>`, `>=` |
-| Combine | `and`, `or`, `not`, `in` |
+| Combine | `and`, `or`, `not` |
 | Functions | `count`, `lower`, `upper`, `replace`, `join`, `range` |
 
 There's no arithmetic. [Values](values.md) explains each operator and function, and how to write sizes, times and dates.

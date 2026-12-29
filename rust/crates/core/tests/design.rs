@@ -55,7 +55,7 @@ fn errors_say_what_to_do() {
         ("for i in [1, 2, 1] { x[i] = app }", "`1` is in this loop twice"),
         ("for i in every app { x[i] = app }", "works only in patterns and rules"),
         ("if 4h < 3 { a = app }", "`4h` is a duration and `3` is a number"),
-        ("if a < b { a = app }", "can't be compared"),
+        ("if a < b { a = app }", "isn't a variable here"),
         ("if \"1 GB\" > \"1 GB/day\" { a = app }", "different lengths of time"),
         ("if [1] == 1 { a = app }", "a list can't be compared"),
         ("if maybe { a = app }", "`maybe` isn't yes or no"),

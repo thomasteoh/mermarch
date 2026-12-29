@@ -172,11 +172,11 @@ mermarch check stock.mermarch --strict
 | `--problems json` | Get the problems as one JSON list, on standard error |
 | `--json` | Get `{"ok": ..., "problems": [...]}` on standard output |
 
-`check` tests one view and one environment at a time. [CI](ci.md) shows how to cover them all, and [problems](problems.md) lists every code.
+`check` reads every named view and environment for wrong names, settings and themes. Rules and the size on paper are checked for one view and one environment at a time. [CI](ci.md) shows how to cover them all, and [problems](problems.md) lists every code.
 
 ### fmt
 
-`mermarch fmt FILE...` lays out source the one way, in place. It only moves spaces: words, comments and lines stay where they are, and the drawing doesn't change.
+`mermarch fmt FILE...` lays out source the one way, in place. It only moves spaces: words, comments and lines stay where they are, and the drawing doesn't change. It takes only `.mermarch` files, so a Markdown file is safe from it. With `-o OUT` it writes one file somewhere else.
 
 ```{.text file="messy.mermarch"}
 web=app "Web shop"{owner "Shop team"}
@@ -271,7 +271,7 @@ mermarch trace bakery.mermarch daily.total up
 mermarch trace bakery.mermarch tills.orders.email down
 ```
 
-The number is how many steps away it is. `coarse` means Mermarch only knows that data goes from one dataset to the other, not which columns. [Lineage](lineage.md) shows how to get rid of it.
+The number is how many steps away it is. `coarse` means Mermarch only knows that data goes from one dataset to the other, not which columns. `perhaps` lists columns that could be reached too, because they don't say where they come from. With `--json` those are in `maybe`. [Lineage](lineage.md) shows how to get rid of it.
 
 ### impact
 

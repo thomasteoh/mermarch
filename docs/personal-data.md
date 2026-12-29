@@ -35,8 +35,8 @@ Make as many as you have different rules for, and no more. The names are yours. 
 A class can go on:
 
 - a column, `email: string { class pii }`, or several at once, `{ class pii, children }`
-- an element, `class pii` in its braces, which covers every column and everything in it
-- a [type](data.md#types), so every column of that type has it
+- an element, `class pii` in its braces, which covers every column and everything in it. Marking one of its columns as well changes nothing for the others, and only `masks` takes it off a column
+- a [type](data.md#types), so every column of that type has it, along with any class of its own
 
 A class you haven't defined is an error, so a typo can't hide anything:
 
@@ -96,6 +96,8 @@ Several classes travel separately. One can stop where another goes on.
 `masks pii` on a column says that whatever arrives, it isn't personal data any more. `member_hash` above has it, so `loans.member` is clear, while `loans.contact`, which comes from the plain email, isn't.
 
 Say what makes that true in `how`. The two go into the table of columns together, where a privacy officer can read them.
+
+One column can't have a class and mask it too, so that's an error.
 
 A mask stops only the classes it names. Here a card number is hidden, and the row still tells you about a child:
 

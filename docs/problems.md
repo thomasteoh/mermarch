@@ -29,7 +29,7 @@ Codes that start with E are errors, and W is for warnings. Three things change h
 
 The commands below use `check`, which reports the most. `mermarch check FILE --problems json` gives the same list with the code, line, column and length as separate values, which [checking designs in CI](ci.md) uses. In an editor, [the language server](editors.md) underlines them as you type.
 
-One mistake can cause others further down. Fix the first message, then check again.
+Problems come in the order you'd read them, your file first and then the files it includes. One mistake can cause others further down. Fix the first message, then check again.
 
 ## Reading the text
 
@@ -51,6 +51,8 @@ The character isn't part of the language here. Names use letters, numbers, `_` a
 ```{.mermarch .fails}
 web -> api%
 ```
+
+The same code covers signs from other languages, such as `-->`, `&&` or a single quote, and the message says what to write instead. If you're [coming from Mermaid](from-mermaid.md), expect a few.
 
 ### E103: something else was expected
 
@@ -97,12 +99,14 @@ row web
 
 ### E107: a name can't be written that way
 
-Declare one name at a time. Put an element inside another with braces, not dots. A name also needs some text, all on one line.
+Declare one name at a time. Put an element inside another with braces, not dots. A name also needs some text, all on one line. A view, a module and a rule have a name without quotes, and then a label if you want one.
 
 ```{.mermarch .fails}
 core = group "Core"
 core.api = service "Orders API"
 ```
+
+`yes`, `no`, `true`, `false`, `and`, `or` and `not` already mean something, so `let`, `for` and `given` can't use them. A value's name can't start with a digit either.
 
 ### E108: a name on its own
 
@@ -115,7 +119,7 @@ payments
 
 ### E109: a setting has no value
 
-Usually a colour without quotes, because `#` starts a comment.
+The message shows what the setting takes. Often it's a colour without quotes, because `#` starts a comment.
 
 ```{.mermarch .fails}
 theme { paper #FFFFFF }
@@ -128,7 +132,7 @@ Blocks, tests, lists and modules can go 64 deep. A file can be included through 
 
 ### E111: a control character
 
-The line holds a character that can't be drawn, such as an escape code or a null. The message gives its number. Delete it, or retype the line. It often comes from pasting out of a PDF or a terminal.
+The line holds a character that can't be drawn or seen, such as an escape code, a null or a space of no width. The message gives its number. Delete it, or retype the line. It often comes from pasting out of a PDF or a terminal.
 
 ### E112: a character code that doesn't exist
 
@@ -137,6 +141,25 @@ The line holds a character that can't be drawn, such as an escape code or a null
 ```{.mermarch .fails}
 web = app "Orders \u{zz} stock"
 ```
+
+### E113: a file that can't be laid out
+
+`mermarch fmt` stops at an open string or bracket, because it can't tell what belongs where. It leaves the file as it was. Close the string or bracket, then run it again.
+
+### W101: braces that aren't filled in
+
+Braces in text hold the name of a value. A sum or a function is shown as you typed it, which is seldom what you want.
+
+```{.mermarch .fails}
+let sites = ["Perth", "Hobart"]
+shops = app "Shops in {count(sites)} cities"
+```
+
+Give the result a name first, as in `let many = count(sites)`, and write `{many}`. For real braces, write `\{`.
+
+### W102: a block attribute that's close to a known one
+
+`mermarch md` found an attribute after ```` ```mermarch ```` that it doesn't know and that looks like a slip, such as `captoin` for `caption`. The [attributes](documents.md#what-a-block-can-say) are listed with what each one does. Attributes for other tools are left alone.
 
 ## Names and values
 
@@ -156,7 +179,17 @@ title "Bike hire"
 shop = app "Shop in {city}"
 ```
 
-It also covers a field a value doesn't have, and functions that don't exist.
+It also covers a field a value doesn't have, functions that don't exist, and a `let` that uses one further down.
+
+A test about two plain words is the same mistake. Here the variable was left off, so nothing would ever match:
+
+```{.mermarch .fails}
+orders = dataset "Orders" { tone gold }
+rule owned "Gold tables have an owner" {
+  for d in every dataset where tone == gold
+  needs d.owner
+}
+```
 
 ### E203: a list where text should be
 
@@ -185,7 +218,7 @@ web = app "Web shop" { status retired }
 
 ### E206: a value is set twice
 
-Values don't change once they're set. The same code appears when `extend` changes a setting that's already there, because only an environment can do that.
+Values don't change once they're set, and a block or a named view gives each setting once: a `title`, a rule's `severity`, the `weight` of a line, or a field in a record. The same code appears when `extend` changes a setting that's already there, because only an environment can do that.
 
 ```{.mermarch .part file="copies.mermarch"}
 let copies = 2
@@ -219,7 +252,7 @@ orders = dataset "Orders"
 mermarch check orders.mermarch
 ```
 
-Two elements can share a name when they're in different containers. The same code covers terms, classes, kinds, modules, references and the columns of one dataset. In a loop, give each turn its own key, as in `shop[city]`.
+Two elements can share a name when they're in different containers. The same code covers terms, classes, kinds, modules, references and the columns of one dataset. A column can't share a name with an element in the same container either. In a loop, give each turn its own key, as in `shop[city]`.
 
 ### E209: there's no such kind
 
@@ -255,7 +288,7 @@ The path starts from the file that has the `include`. Capital letters count on m
 
 ### E213: a line is in the wrong place
 
-Some settings belong at the top of the file, some inside an element, and some inside a rule or an environment.
+Some settings belong at the top of the file, some inside an element, and some inside a rule or an environment. A file that's included into two containers gets this too, since it's read once. Make its contents a [module](modules.md) instead.
 
 ```{.mermarch .fails}
 tone gold
@@ -270,6 +303,20 @@ The message shows the form to use. It covers settings with too many values, a va
 view board
 web = app "Web shop" { owner "Shop team", "Data team" }
 ```
+
+A comma joins the values of one setting. Use `;` or a new line to start another:
+
+```{.mermarch .fails}
+web = app "Web shop" { tag shop, web, owner "Shop team" }
+```
+
+A setting has no colon. With one, it would be a column:
+
+```{.mermarch .fails}
+web = app "Web shop" { owner: finance }
+```
+
+A column can still have a setting's name. `owner: string` is a column, because `string` is a type of data. If the type is a word of your own, put the name in quotes, as in `"owner": staff_code`.
 
 ### E215: columns and keys together
 
@@ -299,7 +346,7 @@ warehouse = database "Warehouse"
 only warehose
 ```
 
-A name starts from where it's written and looks outwards. To reach inside another container, write the whole path, such as `core.api`. A module sees only what it makes and what it's given.
+A name starts from where it's written and looks outwards. To reach inside another container, write the whole path, such as `core.api`. A module sees only what it makes and what it's given. An element that a loop made needs its key, such as `site[north]`.
 
 ### E218: volumes that can't be compared
 
@@ -332,6 +379,8 @@ core -> core.api
 ```
 
 Connect to the element that does the work, or move it out of the container.
+
+The same code covers a column that comes from itself. It happens when a dataset has the same name as its source outside, because the nearest name wins. Give one of them another name.
 
 ### E221: listed twice, or in two places
 
@@ -404,7 +453,7 @@ if 4h > "GRS" { db = database "Orders" }
 
 ### E228: a query in the wrong place
 
-`every` and the relations look at the finished model, so they only work in rules and patterns.
+`every`, the relations and settings such as `web.owner` look at the finished model, so they only work in rules and patterns.
 
 ```{.mermarch .fails}
 orders = dataset "Orders"
@@ -429,7 +478,7 @@ To say which system keeps the loans, point a column at the entity: `loan_id: str
 
 ### W201: a new name that's close to an old one
 
-An arrow makes any element that isn't there yet. When the new name is close to one you have, it's probably a typing mistake.
+An arrow makes any element that isn't there yet. When the new name is close to one you have, it's probably a typing mistake. The same goes for a name that's inside a container, or outside the module you're in.
 
 ```{.mermarch .fails}
 orders = service "Orders"
@@ -438,7 +487,7 @@ orders -> stock
 web -> ordes
 ```
 
-Declaring your elements and using `--strict` catches the rest.
+Declaring your elements and using `--strict` catches the rest. A column's type that's nearly one of [your own types](data.md#types) gives this too.
 
 ### W202: an element with no band on a board
 
@@ -528,13 +577,15 @@ Agree on one formula, or define a second term.
 term net_sales "Net sales"
 ```
 
-### W303: a formula uses a column that isn't there
+### W303: a formula uses a column that isn't there, or could be two
 
 ```{.mermarch .fails}
 sales = dataset "Sales" { amount: decimal(18, 2) }
 total = metric "Total sales" { formula "sum(ammount)" }
 sales -[data]-> total
 ```
+
+When two datasets that feed the metric have the column, write which, as in `sum(sales.amount)`.
 
 ### W304: a metric with no term
 
@@ -559,7 +610,9 @@ Say how they relate, such as `member -[takes_out "one to many"]-> loan`.
 
 ### W306: an entity that no table holds
 
-This only appears once some table holds an entity. Point a column at it, or leave the warning as a note of what isn't built.
+This appears once some table holds an entity. Point a column at it, or leave the warning as a note of what isn't built.
+
+A table holds an entity when it has the entity's key. A key such as `id` or `code` is in too many tables to say that, so when more than one has it, a column has to point.
 
 ```{.mermarch .fails}
 entity member "Member" { means "Anyone with a card"; key member_id }
@@ -586,7 +639,7 @@ No way of placing the elements worked. That's a fault in Mermarch. Try another v
 
 ### E401: nothing to draw
 
-The file only defines things, such as terms and rules. `check` accepts that. `render` can't.
+The file only defines things, such as terms and rules. `check` accepts that. `render` can't, unless there are entities, or terms and `view meaning`.
 
 ```{.mermarch .part file="words.mermarch"}
 term net_sales "Net sales" { means "Sales less refunds"; owner "Finance" }
@@ -626,7 +679,7 @@ Only the [browser package](browser.md) gives this one. The drawing hit a fault, 
 
 ### W401: the drawing isn't quite what you asked for
 
-The view left something out or moved it, and says what.
+The view left something out or moved it, and says what. You also get this when two settings can't both count, such as `focus` beside `view layers`, when `only` and `lines` between them leave nothing to draw, and for a `layout` on an element that holds nothing.
 
 ```{.mermarch .fails}
 view entities
@@ -667,9 +720,9 @@ api -[writes]-> orders
 
 What `render`, `md` and `serve` say where `check` says `E405`.
 
-### W407: a page without Focus views
+### W407: too much for one page or check
 
-An interactive page leaves out the view of each element when there are more than 1,000 of them.
+An interactive page leaves out the view of each element when there are more than 1,000 of them. In the same way, `check` stops reading environments that aren't in use once they come to over 50,000 elements. The message says how to check the rest.
 
 ### W408: words inside a picture
 
@@ -748,6 +801,13 @@ style datset { fill "#FFF3D6" }
 orders = dataset "Orders"
 ```
 
+A style in the drawing itself also gets this when no element has its name, tag, owner or domain. A style with a name of your own does nothing until an element asks for it, with `style name` inside its braces. For a tag, write `style tag name { ... }`.
+
+```{.mermarch .fails}
+style critical { fill "#F4E1E1" }
+orders = database "Orders" { tag critical }
+```
+
 It also warns when a theme names a font without its files. Mermarch can't measure such a font, so words may not fit their cards.
 
 ## Kinds and connections
@@ -764,7 +824,7 @@ kind bakery.oven : compute {
 main = bakery.oven "Main oven"
 ```
 
-Properties can be `text`, `number`, `yes_no`, `duration`, `size`, `date` or `one_of(...)`. They can't share a name with a setting every element has.
+Properties can be `text`, `number`, `yes_no`, `duration`, `size`, `date` or `one_of(...)`. They can't share a name with a setting every element has, and the name is one word, such as `floor_area`.
 
 ### E602: the wrong sort of value
 
@@ -820,6 +880,17 @@ orders -> lake
 ```{.run status=1}
 mermarch check hosting.mermarch --strict
 ```
+
+### W603: a property with the name of a relation
+
+In a rule, `s.stores` gives everything stored in `s`. A property called `stores` would hide that for this kind.
+
+```{.mermarch .fails}
+kind shop : app { stores: number }
+main = shop "Main shop" { stores 3 }
+```
+
+Give the property another name, such as `store_count`.
 
 ## Data
 
@@ -898,6 +969,22 @@ Columns come from so many datasets that the lines between them were cut short. T
 
 The column still says where it comes from, and that place isn't in this environment, so the lineage stops there. Give it another source in the same environment, or leave the column's dataset out too.
 
+### W709: a name that means the nearer of two
+
+A dataset and one outside it have the same name, and a column names it. The nearest wins, so the column comes from its own dataset.
+
+```{.mermarch .fails}
+orders = dataset "Orders from the shop" { email: string }
+lake = group "Lake" {
+  orders = dataset "Orders" {
+    email: string
+    contact: string { from orders.email }
+  }
+}
+```
+
+If that's right, write the whole path, `lake.orders.email`. If not, give one dataset another name.
+
 ## Governance
 
 [Requirements and decisions](requirements.md), [rules](rules.md) and [access](access.md) explain these. Commands other than `check` print a one-line count instead of the full list.
@@ -944,7 +1031,7 @@ recover = requirement "Lose at most an hour" { rpo 1h }
 adr1 = decision "Keep a second copy" { addresses recover; choose copy }
 ```
 
-An option that isn't a pattern goes in quotes, in a few words, such as `choose "Buy the hosted service"`.
+An option that isn't a pattern goes in quotes, such as `choose "Buy the hosted service"`.
 
 ### E804: a decision that doesn't say what it's for
 
@@ -1037,7 +1124,19 @@ orders = dataset "Orders"
 waive owned on orders { because "Moving teams"; by "Head of data"; until "2026-06-30" }
 ```
 
+### W811: a rule asks for a mark that nothing has
+
+`has` looks for a class, a tag, a setting or a column. When there's nothing by that name in the design, the test can never hold, and a rule meant to stop something passes everything.
+
+```{.mermarch .fails}
+class pii "Personal data"
+members = dataset "Members" { email: string { class pii } }
+rule kept_out "No personal data" { for c in every column where c has pi }
+```
+
 ### W813: a waiver that isn't needed
+
+Nothing on the element breaks the rule, or nothing here has that name. You also get this for a waiver on a container that holds something the rule looks at, but not what the problem is about.
 
 ```{.mermarch .fails today=2026-12-26}
 rule owned "Every dataset has an owner" {
@@ -1047,6 +1146,20 @@ rule owned "Every dataset has an owner" {
 orders = dataset "Orders" { owner "Data team" }
 waive owned on orders { because "Moving teams"; by "Head of data"; until "2027-06-30" }
 ```
+
+### W814: a rule with nothing to check
+
+The first `for` line of the rule matches nothing, so the rule passes without checking anything. Often it asks for the wrong kind.
+
+```{.mermarch .fails}
+rule owned "Every database has an owner" {
+  for d in every database
+  needs d.owner
+}
+orders = dataset "Orders"
+```
+
+Rules from an included file don't get this, and nor does a file with environments.
 
 ### W820: a control with no evidence
 

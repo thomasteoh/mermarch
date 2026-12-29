@@ -62,11 +62,12 @@ pub fn tokens(src: &str) -> Vec<Token<'_>> {
     // `]->` ends a relation, but in `web[e]->db` it's a bracket and an arrow.
     let mut open: Vec<&str> = Vec::new();
     let (mut i, mut line, mut col, mut gap) = (0, 1, 1, false);
-    let word = |c: char| c == '_' || c.is_alphanumeric();
+    let word = mermarch_core::syntax::word_char;
     while let Some(c) = src[i..].chars().next() {
         let rest = &src[i..];
         let (kind, len) = match c {
             '\n' => (Kind::Line, 1),
+            '\r' if !rest.starts_with("\r\n") => (Kind::Line, 1),
             ';' => (Kind::End, 1),
             c if c.is_whitespace() => {
                 (i, col, gap) = (i + c.len_utf8(), col + 1, true);
@@ -114,7 +115,12 @@ pub fn tokens(src: &str) -> Vec<Token<'_>> {
 }
 
 fn upto(s: &str) -> usize {
-    s.find('\n').unwrap_or(s.len())
+    s.char_indices().find(|(i, _)| ends_line(s, *i)).map_or(s.len(), |c| c.0)
+}
+
+/// Whether a line ends here. Old Macs use a return with nothing after it.
+fn ends_line(s: &str, i: usize) -> bool {
+    s[i..].starts_with('\n') || (s[i..].starts_with('\r') && !s[i..].starts_with("\r\n"))
 }
 
 /// Quoted text to its closing quote, or the end of the line without one.
@@ -122,7 +128,7 @@ fn text(s: &str) -> usize {
     let mut escaped = false;
     for (i, c) in s.char_indices().skip(1) {
         match c {
-            '\n' => return i,
+            '\n' | '\r' if ends_line(s, i) => return i,
             '"' if !escaped => return i + 1,
             _ => escaped = c == '\\' && !escaped,
         }

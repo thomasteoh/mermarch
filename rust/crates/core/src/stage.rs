@@ -22,7 +22,7 @@
 
 use crate::diag::{Diagnostic, Result, fail};
 use crate::eval::{self, Eval};
-use crate::expr::{Cx, Links, Val, eval, text, truth};
+use crate::expr::{Cx, Links, Val, elements, eval, text, truth, vet};
 use crate::kinds::closest;
 use crate::model::*;
 use crate::syntax::{Expr, Stmt, Value};
@@ -57,6 +57,23 @@ impl<'a> Stage<'a> {
 
     pub fn report(&mut self, d: Diagnostic) {
         self.ev.bad.push(d);
+    }
+
+    /// Whether a rule or pattern makes sense as it's written. What doesn't is
+    /// noted once, however many matches there are.
+    pub fn sound(&mut self, each: &[Each], tests: &[&Expr], vars: &Vars) -> bool {
+        self.ready();
+        let (mut seen, mut bad) = (BTreeMap::new(), Vec::new());
+        let cx = self.cx(vars);
+        for e in each {
+            vet(&e.list, &seen, cx, &mut bad);
+            seen.insert(e.var.as_str(), if let Value::Every(kind) = &e.list.value { kind.as_str() } else { "" });
+            e.cond.iter().for_each(|c| vet(c, &seen, cx, &mut bad));
+        }
+        tests.iter().for_each(|t| vet(t, &seen, cx, &mut bad));
+        let fine = !bad.iter().any(|d| d.severity == crate::diag::Severity::Error);
+        bad.into_iter().for_each(|d| self.report(d));
+        fine
     }
 
     /// Every way to fill in the `for` lines of a rule or pattern, in the order
@@ -146,7 +163,10 @@ impl<'a> Stage<'a> {
     fn list(&mut self, e: &Expr, vars: &Vars) -> Result<Arc<Vec<Val>>> {
         let got = match &e.value {
             Value::Every(kind) => self.all(kind, e)?,
-            _ => eval(e, self.cx(vars))?,
+            _ => {
+                let cx = self.cx(vars);
+                elements(eval(e, cx)?, e, cx)
+            }
         };
         match got {
             Val::L(l, _) => Ok(l),

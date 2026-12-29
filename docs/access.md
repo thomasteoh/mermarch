@@ -171,7 +171,16 @@ Compare two versions of the file with `mermarch diff` and the review is only wha
 
 ## Rules about access
 
-[Rules](rules.md) can follow grants like any other line. `d.granted_to` lists the roles granted a dataset, `r.grants` what a role has, and `r.members` who's in it.
+[Rules](rules.md) can follow grants, and they see roles inside roles:
+
+| In a rule | What it lists |
+|---|---|
+| `d.granted_to` | Whoever was granted it, and every role inside those roles |
+| `r.grants` | What a role was granted, and what it gets from the roles it's in |
+| `r.members` | Every person, team and role in it, at any depth |
+| `p.member_of` | Every role and team someone is in, at any depth |
+
+People who get in through a role aren't in `d.granted_to`, so `p.grants` on a person means something was granted straight to them. For the people, add `for p in r.members`.
 
 ```{.mermarch .fails}
 class pii "Personal data"
@@ -199,6 +208,22 @@ rule used "Every role has someone in it" {
   needs r.members
   says "nobody is in {r.label}, so take it out"
   severity warning
+}
+```
+
+Put a role inside the analysts and the first rule catches that too, with no change to it:
+
+```{.mermarch .fails}
+class pii "Personal data"
+analysts = role "Analysts"
+temps = role "Temps"
+members = dataset "Members" { tone silver; email: string { class pii } }
+temps -[member_of]-> analysts -[grants]-> members "Read only"
+rule pii_roles "Personal data only goes to the analysts" {
+  for d in every dataset where d has pii
+  for r in d.granted_to
+  needs r.name == "analysts"
+  says "{r.label} can read {d.label}, which holds personal data"
 }
 ```
 

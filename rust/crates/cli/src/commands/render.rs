@@ -16,8 +16,7 @@ fn run(o: &Options) -> Outcome {
     report.add(c.problems.clone());
     let (bytes, bad) = picture(&p, &c, p.whole(), How { format, hops: o.hops, no_refs: o.no_refs, strict: false });
     report.add(bad);
-    let fine = report.usable(&p);
-    report.finish(&p, o.json);
+    let fine = report.tell(&p, o, "render");
     match bytes {
         Some(b) if fine => write(o.out.as_deref(), &b).map(|_| true),
         _ => Ok(false),

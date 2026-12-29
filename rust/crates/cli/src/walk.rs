@@ -39,6 +39,9 @@ fn found(m: &Model, list: &[Found]) -> Vec<Value> {
             if !f.columns.is_empty() {
                 v["columns"] = f.columns.clone().into();
             }
+            if !f.maybe.is_empty() {
+                v["maybe"] = f.maybe.clone().into();
+            }
             if f.coarse {
                 v["coarse"] = true.into();
             }
@@ -62,7 +65,10 @@ pub fn told(m: &Model, list: &[Found]) -> String {
     let mut out = String::new();
     for f in list {
         let e = &m[f.element];
-        let columns = if f.columns.is_empty() { String::new() } else { format!(" ({})", f.columns.join(", ")) };
+        let mut columns = if f.columns.is_empty() { String::new() } else { format!(" ({})", f.columns.join(", ")) };
+        if !f.maybe.is_empty() {
+            columns += &format!(", perhaps {}", f.maybe.join(", "));
+        }
         let coarse = if f.coarse { ", coarse" } else { "" };
         let label = if *e.label == *e.path { String::new() } else { format!(" \"{}\"", e.label.split_whitespace().collect::<Vec<_>>().join(" ")) };
         out += &format!("{:>3}  {}{columns}  {}{label}, {} {}{coarse}\n", f.steps, e.path, e.kind, how(f.by), f.next_to.path);

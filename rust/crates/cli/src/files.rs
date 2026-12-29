@@ -172,11 +172,14 @@ pub fn list(pack: &Folder) -> BTreeMap<String, String> {
     out
 }
 
+pub const NOT_UTF8: &str = "isn't UTF-8 text. Save it again and choose UTF-8 as the encoding";
+
 pub fn say(path: &Path, e: &std::io::Error) -> String {
     let path = show(path);
     match e.kind() {
         ErrorKind::NotFound => format!("there's no file or folder called `{path}`"),
         ErrorKind::PermissionDenied => format!("no permission for `{path}`"),
+        ErrorKind::InvalidData => format!("`{path}` {NOT_UTF8}"),
         _ => format!("`{path}`: {e}"),
     }
 }

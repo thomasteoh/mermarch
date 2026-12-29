@@ -67,7 +67,7 @@ mermarch check tracking.mermarch --env prdo
 | `a -> b` | Add a connection |
 | `let`, `for`, `if` | Work out any of the above |
 
-Kinds, modules, rules, views and other definitions belong outside. They're about the model, and not about one place it runs.
+Kinds, modules, rules, views and other definitions belong outside. They're about the model, and not about one place it runs. So does `use`, because one environment can't bring in another.
 
 ```{.mermarch .fails}
 api = service "Tracking API"
@@ -79,13 +79,15 @@ use prod
 
 ### Changing a fact
 
-`extend` in an environment may replace a value that's already set. A decision's `choose` or `over` replaces the whole list. Anywhere else, `extend` can only add. The difference is on purpose: a change that depends on where it runs should be somewhere you'd look for it.
+`extend` in an environment may replace a value that's already set. A decision's `choose` or `over` replaces the whole list. Anywhere else, `extend` can only add. To change a [column](data.md#change-a-column-in-one-environment), write it again with what differs. The difference is on purpose: a change that depends on where it runs should be somewhere you'd look for it.
+
+An `only` in an environment replaces the file's, as it does in a view.
 
 Tags, classes and references add up. A tag from the shared design stays, and the environment's tag joins it.
 
 ### Leaving things out
 
-`without` takes away an element, what's inside it and the lines that touch it. Views, `row` lines and traces that name it carry on without it. A column that came from something you left out is reported, since its lineage now has a hole.
+`without` takes away an element, what's inside it and the lines that touch it. Views, `row` lines and traces that name it carry on without it. A view that has nothing left, because its `focus` or everything in its `only` is gone, can't be drawn in that environment, and the others still can. A column that came from something you left out is reported, since its lineage now has a hole.
 
 A line on its own can't be taken out. If a line exists in only one environment, add it there.
 
@@ -151,6 +153,8 @@ view build "What developers get" { use dev; only core }
 ```{.mermarch .drawing view=live caption="The view called live."}
 include "named.mermarch"
 ```
+
+A view with `use` can name elements that only its environment adds. `mermarch check` reads each environment in the file for wrong names and settings, even one that nothing uses.
 
 `--env` on the command line still wins, so `--view live --env dev` shows that view of development.
 

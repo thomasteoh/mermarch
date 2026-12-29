@@ -40,7 +40,7 @@ One dash fewer, and the label comes last. The larger difference is what the text
 | A line break | `<br/>` | `<br>` or `\n` |
 | Bold and italics | Markdown strings | `**bold**`, `*italic*` in any label |
 
-Lines end with a new line or `;` in both.
+Lines end with a new line or `;` in both. If a `-->`, `subgraph` or `%%` slips in, the message says what to write instead.
 
 ## Nodes and shapes
 

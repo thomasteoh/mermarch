@@ -64,6 +64,7 @@ local function draw(block)
   local live = format == "svg" and (wants == "true" or (always and wants ~= "false"))
   local args = { "render", "-", "--format", live and "html" or format, "--dir", block.attributes.dir or source_dir,
     "--name", block.identifier ~= "" and ("block #" .. block.identifier) or "mermarch block" }
+  if block.attributes.view then args[#args + 1] = "--view"; args[#args + 1] = block.attributes.view end
   if not live then args[#args + 1] = "--no-refs" end
   local ok, result = pcall(pandoc.pipe, program, args, block.text)
   if not ok then

@@ -83,6 +83,11 @@ fn space(a: &Token, b: &Token) -> bool {
     if a.is("{") && b.is("}") {
         return false;
     }
+    // Two signs with nothing between them, such as `-->`, aren't ours to split.
+    let mark = |t: &Token| t.kind == Kind::Sign && !matches!(t.text, "{" | "}" | "[" | "]" | "(" | ")" | "]->" | "-[" | "<-[" | "," | ":");
+    if mark(a) && mark(b) && !b.gap {
+        return false;
+    }
     a.kind == Kind::End || sign(a, &[",", "{", "}"]) || sign(b, &["{", "}"]) || sign(a, APART) || sign(b, APART) || b.gap
 }
 
@@ -96,6 +101,15 @@ mod tests {
         let want = "\n# top\na = app \"A  b\" { tone gold; owner \"x\" } #why\n\n\ng = group {\n  b = app\n  // note\n  b -> a -[data]-> c[f, g] -> d \"z\"\n  let l = [{ a:\"b\",\n    c : 1.5 },\n    \"q\"]\n    -> x\n}\n";
         assert_eq!(format(src).unwrap(), want);
         assert_eq!(format(want).unwrap(), want);
+    }
+
+    #[test]
+    fn signs_that_touch_stay_together() {
+        for src in ["a --> b\n", "a -.-> b\n", "a ==> b\n", "a => b\n", "a --- b\n", "a <--> b\n"] {
+            assert_eq!(format(src).unwrap(), src);
+        }
+        assert_eq!(format("a[x]->b[y]--c\rd<-e\r").unwrap(), "a[x] -> b[y] -- c\nd <- e\n");
+        assert_eq!(format("cafe\u{301}->b # x\rc=app").unwrap(), "cafe\u{301} -> b # x\nc = app\n");
     }
 
     #[test]

@@ -51,7 +51,7 @@ impl Val {
     pub fn texts<'a>(all: impl IntoIterator<Item = &'a String>) -> Self {
         Val::list(all.into_iter().map(|s| s.as_str().into()).collect())
     }
-    fn what(&self) -> &'static str {
+    pub fn what(&self) -> &'static str {
         match self {
             Val::S(_) => "text",
             Val::L(..) => "a list",
@@ -116,7 +116,11 @@ const TOO_MANY: &str = "E207";
 /// Lines by the element they start or end at, for expressions such as
 /// `r.applies_to`.
 #[derive(Debug, Default)]
-pub(crate) struct Links(BTreeMap<(Id, &'static str), Vec<Id>>);
+pub(crate) struct Links {
+    ends: BTreeMap<(Id, &'static str), Vec<Id>>,
+    /// Every element by its path, with those an environment leaves out.
+    paths: BTreeMap<String, Id>,
+}
 
 impl Links {
     pub fn new(m: &Model) -> Self {
@@ -128,7 +132,18 @@ impl Links {
                 all.entry((b, r.inverse)).or_insert_with(Vec::new).push(a);
             }
         }
-        Self(all)
+        let paths = m.elements.iter().enumerate().skip(1).map(|(i, e)| (e.path.clone(), Id(i as u32))).collect();
+        Self { ends: all, paths }
+    }
+    /// The element a written path stands for.
+    pub fn named(&self, path: &str) -> Option<Id> {
+        self.paths.get(path).copied()
+    }
+    /// An element with a name like this one, by its whole path.
+    pub fn near(&self, m: &Model, name: &str) -> Option<String> {
+        let last = name.rsplit('.').next().unwrap_or(name);
+        let same = self.paths.values().find(|i| m[**i].name.eq_ignore_ascii_case(last)).map(|i| m[*i].path.clone());
+        same.filter(|p| p != name).or_else(|| closest(name, self.paths.keys().map(String::as_str)))
     }
     /// What an element's own lines lead to, and those of the containers around
     /// it, with everything in what they lead to. A line to or from a container
@@ -136,7 +151,7 @@ impl Links {
     pub fn from(&self, m: &Model, mut of: Id, name: &'static str) -> Vec<Id> {
         let (mut out, mut seen) = (Vec::new(), BTreeSet::new());
         loop {
-            for &i in self.0.get(&(of, name)).into_iter().flatten() {
+            for &i in self.ends.get(&(of, name)).into_iter().flatten() {
                 // One to a container is about everything in it as well.
                 out.extend(std::iter::once(i).chain(m.walk(i)).filter(|i| seen.insert(*i)));
             }
@@ -145,6 +160,56 @@ impl Links {
                 _ => return out,
             }
         }
+    }
+
+    /// What `from` finds, and through roles inside roles as well. Joining a
+    /// role gives what that role has, so a rule that saw one step would miss
+    /// people. `grants` and `granted_to` add only roles, because `p.grants`
+    /// is how a rule finds what was granted straight to a person.
+    fn reach(&self, m: &Model, of: Id, name: &'static str, spend: impl Fn(usize) -> Result<()>) -> Result<Vec<Id>> {
+        let own = self.from(m, of, name);
+        spend(1 + own.len())?;
+        let role = |i: Id| m.is(i, "role");
+        let next = match name {
+            "members" | "member_of" => return self.joined(m, of, name, spend),
+            "granted_to" => "members",
+            "grants" if role(of) => "member_of",
+            _ => return Ok(own),
+        };
+        let mut seen: BTreeSet<Id> = own.iter().copied().collect();
+        let mut out = own;
+        let starts = if name == "grants" { vec![of] } else { out.clone() };
+        for i in starts {
+            for r in self.joined(m, i, next, &spend)?.into_iter().filter(|r| role(*r)) {
+                let more = if name == "grants" { self.from(m, r, name) } else { vec![r] };
+                spend(1 + more.len())?;
+                out.extend(more.into_iter().filter(|i| seen.insert(*i)));
+            }
+        }
+        Ok(out)
+    }
+
+    /// Everyone in a role or team, or every role someone is in, at any depth.
+    fn joined(&self, m: &Model, of: Id, name: &'static str, spend: impl Fn(usize) -> Result<()>) -> Result<Vec<Id>> {
+        let who = |i: Id| ["role", "team", "person"].iter().any(|k| m.is(i, k));
+        let (mut out, mut seen, mut todo) = (Vec::new(), BTreeSet::from([of]), vec![of]);
+        while let Some(i) = todo.pop() {
+            let mut near = self.from(m, i, name);
+            // Whoever is inside a role or a team belongs to it.
+            if name == "members" && who(i) {
+                near.extend(m.walk(i).into_iter().filter(|c| who(*c)));
+            } else if name == "member_of" && who(i) {
+                near.extend(std::iter::successors(m[i].parent, |p| m[*p].parent).filter(|p| *p != ROOT && who(*p)));
+            }
+            spend(1 + near.len())?;
+            for n in near {
+                if seen.insert(n) {
+                    out.push(n);
+                    todo.push(n);
+                }
+            }
+        }
+        Ok(out)
     }
 }
 
@@ -157,6 +222,206 @@ pub(crate) struct Cx<'a> {
     pub m: Option<&'a Model>,
     /// Only once everything is declared, for patterns and rules.
     pub links: Option<&'a Links>,
+    /// Groups that modules made, whose settings can still be on their way.
+    pub walls: Option<&'a BTreeSet<Id>>,
+}
+
+/// The element that a dotted name in a rule starts with, and how many of its
+/// parts that takes. The longest name wins.
+fn starts(p: &[String], cx: Cx) -> Option<(Id, usize)> {
+    let links = cx.links?;
+    (1..=p.len()).rev().find_map(|n| links.named(&p[..n].iter().map(|s| crate::eval::path_part(s)).collect::<Vec<_>>().join(".")).map(|i| (i, n)))
+}
+
+/// What a dotted name in a rule or pattern says when it isn't a variable, such
+/// as `shop.db` or `shop.db.owner`. None leaves it as text.
+fn far(p: &[String], at: &Span, cx: Cx) -> Result<Option<Val>> {
+    let Some(m) = cx.m.filter(|m| p.len() > 1 && m.kinds.get(&p.join(".")).is_none()) else { return Ok(None) };
+    let Some((i, n)) = starts(p, cx) else { return Ok(None) };
+    let mut v = Val::E(i);
+    for (k, name) in p.iter().enumerate().skip(n) {
+        let column = match v {
+            Val::E(i) if k == n => m[i].fields.iter().position(|f| f.name == *name).map(|c| Val::C(i, c)),
+            _ => None,
+        };
+        v = match column {
+            Some(c) => c,
+            None if matches!(v, Val::E(_) | Val::C(..) | Val::N(_)) => fact(&v, name, at, cx)?,
+            None => return fail("E202", at, format!("`{}` has no field `{name}`", p[..k].join("."))),
+        };
+    }
+    Ok(Some(v))
+}
+
+/// Whether a name was written without quotes, and isn't a variable.
+fn bare(e: &Expr, cx: Cx) -> bool {
+    match &e.value {
+        Value::Path(p) => !cx.env.contains_key(&p[0]),
+        Value::Named(_) => true,
+        _ => false,
+    }
+}
+
+/// The element a bare name stands for where only an element makes sense.
+fn meant(v: Val, e: &Expr, cx: Cx) -> Result<Val> {
+    let (Val::S(s), Some(links), Some(m)) = (&v, cx.links, cx.m) else { return Ok(v) };
+    if !bare(e, cx) {
+        return Ok(v);
+    }
+    match links.named(s) {
+        Some(i) => Ok(Val::E(i)),
+        None => Err(Box::new(Diagnostic::error("E217", &e.at, format!("nothing here is called `{s}`")).suggest(links.near(m, s)))),
+    }
+}
+
+/// Turns the bare names in a rule's list into the elements they stand for.
+/// `[gold, silver]` stays as words, because not all of them are elements.
+pub(crate) fn elements(v: Val, e: &Expr, cx: Cx) -> Val {
+    let (Val::L(l, d), Some(links)) = (&v, cx.links) else { return v };
+    let quoted = |i: usize| matches!(&e.value, Value::List(all) if all.get(i).is_some_and(|x| matches!(x.value, Value::Str(_))));
+    let got: Option<Vec<Val>> = l
+        .iter()
+        .enumerate()
+        .map(|(i, v)| match v {
+            Val::S(s) if !quoted(i) => links.named(s).map(Val::E),
+            v => Some(v.clone()),
+        })
+        .collect();
+    got.map_or(v.clone(), |all| Val::L(all.into(), *d))
+}
+
+/// Finds what's wrong in a rule or pattern before it runs, because a part that
+/// no match reaches would keep quiet. `vars` holds each `for` variable and the
+/// kind it goes through, or an empty word when that isn't known.
+pub(crate) fn vet(e: &Expr, vars: &BTreeMap<&str, &str>, cx: Cx, bad: &mut Vec<Diagnostic>) {
+    let known = |n: &str| vars.contains_key(n) || cx.env.contains_key(n);
+    let Some(m) = cx.m else { return };
+    match &e.value {
+        Value::Path(p) if p.len() > 1 && !known(&p[0]) => {
+            if m.kinds.get(&p.join(".")).is_none() && starts(p, cx).is_none() && !p[0].starts_with(|c: char| c.is_ascii_digit()) {
+                let near = closest(&p[0], vars.keys().copied()).map(|n| format!("{n}.{}", p[1..].join(".")));
+                bad.push(Diagnostic::error("E202", &e.at, format!("nothing here is called `{}`. Text with a dot in it goes in quotes", p[0])).suggest(near));
+            }
+        }
+        Value::Path(p) if p.len() > 1 => {
+            if let Some(kind) = vars.get(p[0].as_str()).filter(|k| !k.is_empty())
+                && let Some(d) = no_fact(kind, &p[1], &e.at, m)
+            {
+                bad.push(d);
+            }
+        }
+        Value::Str(parts) => {
+            for n in parts.iter().filter_map(|p| if let Part::Hole(n) = p { Some(n) } else { None }) {
+                let first = n.split('.').next().unwrap_or(n);
+                if !known(first) {
+                    let near = closest(first, vars.keys().copied());
+                    bad.push(Diagnostic::error("E202", &e.at, format!("`{n}` isn't defined here. Write `\\{{` for a brace that isn't a variable")).suggest(near));
+                }
+            }
+        }
+        Value::List(l) | Value::Call(_, l) | Value::All(l) | Value::Any(l) => l.iter().for_each(|x| vet(x, vars, cx, bad)),
+        Value::Record(r) => r.values().for_each(|x| vet(x, vars, cx, bad)),
+        Value::Not(x) => vet(x, vars, cx, bad),
+        Value::Test(t) => {
+            let (a, op, b) = &**t;
+            let before = bad.len();
+            vet(a, vars, cx, bad);
+            vet(b, vars, cx, bad);
+            if bad.len() > before {
+                return;
+            }
+            let free = |e: &Expr| matches!(&e.value, Value::Path(p) if p.len() == 1 && !known(&p[0]) && !p[0].starts_with(|c: char| c.is_ascii_digit()));
+            let still = |e: &Expr| free(e) || matches!(&e.value, Value::Str(p) if !p.iter().any(|p| matches!(p, Part::Hole(_))));
+            if still(a) && still(b) && (free(a) || free(b)) || free(a) && !matches!(op, Op::Eq | Op::Ne) {
+                let word = if free(a) { a } else { b };
+                if let Value::Path(p) = &word.value {
+                    let fix = vars.keys().next().map_or(String::new(), |v| format!(". To read a setting, start with the variable, as in `{v}.{}`", p[0]));
+                    bad.push(Diagnostic::error("E202", &word.at, format!("`{}` isn't a variable here, so this test is about two words{fix}", p[0])));
+                }
+                return;
+            }
+            let kind = |e: &Expr| match &e.value {
+                Value::Path(p) if p.len() == 1 => vars.get(p[0].as_str()).copied().filter(|k| !k.is_empty()),
+                _ => None,
+            };
+            match op {
+                Op::Is if free(b) || matches!(&b.value, Value::Path(p) if !known(&p[0])) => {
+                    let Value::Path(p) = &b.value else { return };
+                    if let Err(d) = kind_of(&p.join(".").as_str().into(), b, cx) {
+                        bad.push(*d);
+                    }
+                }
+                Op::Relation(_) if free(b) => {
+                    if let Value::Path(p) = &b.value
+                        && let Err(d) = end_of(p[0].as_str().into(), b, cx)
+                    {
+                        bad.push(*d);
+                    }
+                }
+                Op::Has => {
+                    if let (Some(kind), Some(w)) = (kind(a), literal(b, cx).filter(|w| !known(w)))
+                        && let Some(d) = no_mark(kind, w, &b.at, m)
+                    {
+                        bad.push(d);
+                    }
+                }
+                Op::Eq | Op::Ne => {
+                    for (x, y) in [(a, b), (b, a)] {
+                        if free(y)
+                            && let Some(k) = kind(x)
+                            && !matches!(k, "column" | "entity")
+                            && let Value::Path(p) = &y.value
+                            && let Err(d) = meant(p[0].as_str().into(), y, cx)
+                        {
+                            bad.push(*d);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        Value::Named(_) | Value::Path(_) | Value::Every(_) => {}
+    }
+}
+
+/// Whether a rule could read this from an element.
+pub(crate) fn is_fact(m: &Model, i: Id, name: &str) -> bool {
+    FACTS.contains(&name) || m[i].props.contains_key(name) || m.kinds.prop(&m[i].kind, name).is_some() || relation_word(name).is_some()
+}
+
+/// Why nothing of this kind has a setting called this, or None when it might.
+fn no_fact(kind: &str, name: &str, at: &Span, m: &Model) -> Option<Diagnostic> {
+    let e = match kind {
+        "column" if !COLUMN.contains(&name) => unknown::<()>("a column", name, at, COLUMN.iter().copied()),
+        "entity" if m.kinds.get(kind).is_none() && !ENTITY.contains(&name) => unknown("an entity", name, at, ENTITY.iter().copied()),
+        "column" | "entity" => return None,
+        _ if FACTS.contains(&name) || m.kinds.any_prop(name) || relation_word(name).is_some() || m.elements.iter().any(|e| e.props.contains_key(name)) => return None,
+        _ => unknown(&format!("`{kind}`"), name, at, FACTS.iter().copied().chain(m.kinds.props(kind).into_iter().map(|p| p.name.as_str()))),
+    };
+    e.err().map(|e| *e)
+}
+
+/// A warning when `has` asks for something that no class, tag, setting or
+/// column is called, so it can never hold.
+fn no_mark(kind: &str, word: &str, at: &Span, m: &Model) -> Option<Diagnostic> {
+    let facts = match kind {
+        "column" => COLUMN,
+        "entity" => ENTITY,
+        _ => FACTS,
+    };
+    let there = facts.contains(&word)
+        || m.classes.iter().any(|c| c.name == word)
+        || m.kinds.any_prop(word)
+        || relation_word(word).is_some()
+        || m.elements.iter().any(|e| e.props.contains_key(word) || e.tags.iter().any(|t| t == word) || e.fields.iter().any(|f| f.name == word));
+    // A file of rules on its own has nothing to look at yet.
+    let any = !m.classes.is_empty() || m.elements.iter().any(|e| !e.tags.is_empty());
+    if there || !any {
+        return None;
+    }
+    let tags = m.elements.iter().flat_map(|e| e.tags.iter().map(String::as_str));
+    let near = closest(word, m.classes.iter().map(|c| c.name.as_str()).chain(tags).chain(facts.iter().copied()));
+    Some(Diagnostic::warning("W811", at, format!("no class, tag or setting here is called `{word}`, so nothing can have it")).suggest(near))
 }
 
 pub(crate) fn eval(e: &Expr, cx: Cx) -> Result<Val> {
@@ -172,10 +437,19 @@ pub(crate) fn eval(e: &Expr, cx: Cx) -> Result<Val> {
         }
         Value::Path(p) => match lookup(p.iter().map(String::as_str), cx, &e.at)? {
             Some(v) => Ok(v),
-            None if cx.env.contains_key(&p[0]) => fail("E202", &e.at, format!("`{}` has no field `{}`", p[0], p[1..].join("."))),
-            None => Ok(Val::S(p.join(".").into())),
+            None if cx.env.contains_key(&p[0]) => {
+                let what = match &cx.env[&p[0]] {
+                    Val::S(s) if s.len() < 60 => format!("`{}` is the text `{s}`, so it", p[0]),
+                    _ => format!("`{}`", p[0]),
+                };
+                fail("E202", &e.at, format!("{what} has no field `{}`", p[1..].join(".")))
+            }
+            None => {
+                sum(&p[0], e, cx)?;
+                Ok(far(p, &e.at, cx)?.unwrap_or_else(|| Val::S(p.join(".").into())))
+            }
         },
-        Value::Named(r) => Ok(Val::S(written(r, cx)?.into())),
+        Value::Named(r) => named(r, e, cx),
         Value::Call(name, args) => call(name, args, e, cx).and_then(nest),
         Value::Every(kind) => fail("E228", &e.at, format!("`every {kind}` works only in patterns and rules, which run after everything is declared")),
         Value::All(l) => Ok(l.iter().try_fold(true, |a, x| Ok::<_, Box<Diagnostic>>(a && truth(x, cx)?))?.into()),
@@ -183,6 +457,38 @@ pub(crate) fn eval(e: &Expr, cx: Cx) -> Result<Val> {
         Value::Not(x) => Ok((!truth(x, cx)?).into()),
         Value::Test(t) => Ok(test(&t.0, &t.1, &t.2, &e.at, cx)?.into()),
     }
+}
+
+/// `n-1` is one word, because names can have a `-` in them.
+fn sum(word: &str, e: &Expr, cx: Cx) -> Result<()> {
+    match word.split_once('-') {
+        Some((n, by)) if cx.env.contains_key(n) && !by.is_empty() && by.bytes().all(|b| b.is_ascii_digit()) => {
+            fail("E202", &e.at, format!("`{word}` is one word, and there's no arithmetic here. If you want that text, put it in quotes, as in \"{{{n}}}-{by}\""))
+        }
+        _ => Ok(()),
+    }
+}
+
+/// `r["a"]` reads a field of a record. Any other name with a key is an element.
+fn named(r: &Ref, e: &Expr, cx: Cx) -> Result<Val> {
+    let first = &r.segs[0];
+    if !first.index.is_empty()
+        && let Value::Str(parts) = &first.name.value
+        && let [Part::Text(name)] = &parts[..]
+        && let Some(v) = cx.env.get(name)
+    {
+        let key = flat(&first.index[0], cx)?;
+        return match v {
+            Val::R(fields, _) if r.segs.len() == 1 && first.index.len() == 1 => match fields.get(&key) {
+                Some(v) => Ok(v.clone()),
+                None => Err(Box::new(Diagnostic::error("E202", &e.at, format!("`{name}` has no field `{key}`")).suggest(closest(&key, fields.keys().map(String::as_str))))),
+            },
+            Val::L(..) => fail("E202", &e.at, format!("`{name}` is a list, and one item can't be picked out by its place. Go through it with `for`")),
+            _ => Ok(Val::S(written(r, cx)?.into())),
+        };
+    }
+    let path = written(r, cx)?;
+    Ok(cx.links.and_then(|l| l.named(&path)).map_or_else(|| Val::S(path.as_str().into()), Val::E))
 }
 
 /// Whether a test holds.
@@ -194,8 +500,7 @@ pub(crate) fn truth(e: &Expr, cx: Cx) -> Result<bool> {
         return is_set(&v, p, e, cx);
     }
     match v {
-        Val::S(s) if matches!(&*s, "yes" | "true") => Ok(true),
-        Val::S(s) if matches!(&*s, "no" | "false") => Ok(false),
+        Val::S(s) if values::yes_no(&s).is_some() => Ok(values::yes_no(&s) == Some(true)),
         Val::Unset => Ok(false),
         Val::S(s) => fail("E227", &e.at, format!("`{s}` isn't yes or no. Compare it with something, such as `x == {}`", if s.len() < 30 { &s } else { "\"text\"" })),
         v => fail("E227", &e.at, format!("this is {}, not yes or no. Compare it with something", v.what())),
@@ -221,7 +526,7 @@ fn is_set(v: &Val, p: &[String], e: &Expr, cx: Cx) -> Result<bool> {
         return Ok(m[i].status.is_some());
     }
     Ok(match v {
-        Val::S(s) if !words && matches!(&**s, "no" | "false") => false,
+        Val::S(s) if !words && values::yes_no(s) == Some(false) => false,
         Val::S(s) => !s.trim().is_empty(),
         Val::L(l, _) => !l.is_empty(),
         Val::R(r, _) => !r.is_empty(),
@@ -231,15 +536,35 @@ fn is_set(v: &Val, p: &[String], e: &Expr, cx: Cx) -> Result<bool> {
 }
 
 fn test(a: &Expr, op: &Op, b: &Expr, at: &Span, cx: Cx) -> Result<bool> {
-    let (x, y) = (eval(a, cx)?, eval(b, cx)?);
+    let (mut x, mut y) = (eval(a, cx)?, eval(b, cx)?);
     let cannot = |v: &Val| fail("E227", at, format!("{} can't be compared this way", v.what()));
     match op {
-        Op::Has => return has(&x, &y, at, cx),
+        Op::Has => {
+            if matches!(&x, Val::L(l, _) if l.iter().any(|v| matches!(v, Val::E(_)))) {
+                y = meant(y, b, cx)?;
+            }
+            return has(&x, &y, at, cx);
+        }
         Op::Is => return is(&x, &y, b, cx),
         Op::Relation(name) => return related(&x, name, &y, b, cx),
         _ => {}
     }
     let (left, right) = (sort(a, cx)?, sort(b, cx)?);
+    // Where only a few words fit, one of them always means itself.
+    for (sort, e, v) in [(&left, b, &mut y), (&right, a, &mut x)] {
+        if let (Sort::Words(all), Value::Path(p)) = (sort, &e.value)
+            && let [word] = &p[..]
+            && all.contains(word)
+        {
+            *v = word.as_str().into();
+        }
+    }
+    // Only the same element is equal to an element, so a name means one.
+    if matches!(x, Val::E(_)) {
+        y = meant(y, b, cx)?;
+    } else if matches!(y, Val::E(_)) {
+        x = meant(x, a, cx)?;
+    }
     for (sort, other) in [(&left, b), (&right, a)] {
         if let (Sort::Words(all), Some(w)) = (sort, literal(other, cx))
             && !all.iter().any(|x| x == w)
@@ -249,6 +574,8 @@ fn test(a: &Expr, op: &Op, b: &Expr, at: &Span, cx: Cx) -> Result<bool> {
         }
     }
     let (s, t) = match (&x, &y) {
+        // A setting that nobody gave is as good as empty.
+        (Val::Unset, Val::S(s)) | (Val::S(s), Val::Unset) if s.is_empty() && matches!(op, Op::Eq | Op::Ne) => return Ok(*op == Op::Eq),
         // Nobody said, so nothing about it holds.
         (Val::Unset, _) | (_, Val::Unset) => return Ok(*op == Op::Ne),
         (Val::E(_) | Val::C(..) | Val::N(_), _) | (_, Val::E(_) | Val::C(..) | Val::N(_)) if matches!(op, Op::Eq | Op::Ne) => {
@@ -259,15 +586,24 @@ fn test(a: &Expr, op: &Op, b: &Expr, at: &Span, cx: Cx) -> Result<bool> {
     };
     cx.steps.part((s.len() + t.len()) / 100, at)?;
     let clash = |why| Box::new(Diagnostic::error("E227", at, why));
+    let version = matches!(left, Sort::Version) || matches!(right, Sort::Version);
+    if version
+        && matches!(op, Op::Eq | Op::Ne)
+        && let Some(o) = values::versions(s, t)
+    {
+        return Ok(o.is_eq() == (*op == Op::Eq));
+    }
+    if matches!(op, Op::Eq | Op::Ne) && (matches!(left, Sort::Type) || matches!(right, Sort::Type)) {
+        return Ok((crate::checks::plain_type(s) == crate::checks::plain_type(t)) == (*op == Op::Eq));
+    }
     // What's declared as text isn't weighed up as a number.
-    let text = matches!(left, Sort::Text | Sort::Version) || matches!(right, Sort::Text | Sort::Version);
+    let text = version || matches!(left, Sort::Text) || matches!(right, Sort::Text);
     if text && matches!(op, Op::Eq | Op::Ne) {
         return Ok((s == t) == (*op == Op::Eq));
     }
     if matches!(op, Op::Eq | Op::Ne) {
         return Ok(values::same(s, t).map_err(clash)? == (*op == Op::Eq));
     }
-    let version = matches!(left, Sort::Version) || matches!(right, Sort::Version);
     let o = match values::versions(s, t).filter(|_| version) {
         Some(o) => o,
         None => values::compare(s, t).map_err(clash)?,
@@ -285,6 +621,8 @@ enum Sort {
     Text,
     /// Text that has an order of its own.
     Version,
+    /// The type of a column, which can be spelt more than one way.
+    Type,
     /// One of a few words.
     Words(Vec<String>),
     /// By what it's worth.
@@ -309,6 +647,7 @@ fn sort(e: &Expr, cx: Cx) -> Result<Sort> {
             _ => Sort::Other,
         },
         Some(Val::N(_)) => Sort::Text,
+        Some(Val::C(..)) if name == "type" => Sort::Type,
         Some(Val::C(..)) if !matches!(name.as_str(), "key" | "balance" | "watermark") => Sort::Text,
         _ => Sort::Other,
     })
@@ -327,15 +666,26 @@ fn literal<'a>(e: &'a Expr, cx: Cx) -> Option<&'a str> {
 }
 
 /// Settings that are facts about every element, so `props` doesn't hold them.
-const STATED: &[&str] = &["label", "detail", "meta", "product", "tip", "icon", "owner", "domain", "layer", "tone", "unit", "formula", "means", "grain"];
+const STATED: &[&str] = &[
+    "label", "detail", "meta", "product", "tip", "icon", "owner", "domain", "layer", "tone", "unit", "formula", "means", "grain", "tag", "tags", "class", "columns", "entities",
+    "inside", "parent",
+];
+
+/// Everything a rule can read from any element.
+const FACTS: &[&str] = &[
+    "name", "path", "label", "kind", "detail", "meta", "product", "tip", "icon", "owner", "domain", "layer", "tone", "status", "tags", "tag", "class", "unit", "formula", "means",
+    "grain", "columns", "entities", "inside", "parent",
+];
+const COLUMN: &[&str] = &["name", "label", "path", "dataset", "type", "key", "unit", "means", "entity", "null", "values", "balance", "watermark", "how", "class", "masks"];
+const ENTITY: &[&str] = &["name", "label", "means", "owner", "domain", "key", "parent", "related", "tables"];
 
 /// Whether a setting has something in it.
 fn stated(v: &Val, name: &str, at: &Span, cx: Cx) -> Result<bool> {
     let known = match (v, cx.m) {
         (Val::E(i), Some(m)) if name == "status" => return Ok(m[*i].status.is_some()),
-        (Val::E(_), _) => STATED.contains(&name),
-        (Val::C(..), _) => ["key", "unit", "means", "entity", "null", "values", "balance", "watermark", "how", "masks"].contains(&name),
-        (Val::N(_), _) => ["means", "owner", "domain", "key", "parent"].contains(&name),
+        (Val::E(_), _) => STATED.contains(&name) || relation_word(name).is_some(),
+        (Val::C(..), _) => ["type", "class", "key", "unit", "means", "entity", "null", "values", "balance", "watermark", "how", "masks"].contains(&name),
+        (Val::N(_), _) => ["means", "owner", "domain", "key", "parent", "related", "tables"].contains(&name),
         _ => false,
     };
     Ok(known
@@ -406,13 +756,24 @@ fn related(x: &Val, name: &str, y: &Val, b: &Expr, cx: Cx) -> Result<bool> {
         return if matches!(x, Val::Unset) { Ok(false) } else { fail("E227", &b.at, format!("`{name}` starts from an element, and this is {}", x.what())) };
     };
     let all = leads(*i, name, &b.at, cx)?;
-    match y {
-        Val::E(j) => Ok(all.contains(j)),
-        _ => match kind_of(y, b, cx)? {
-            Some(kind) => Ok(all.iter().any(|j| m.is(*j, &kind))),
-            None => fail("E227", &b.at, format!("`{name}` needs an element or a kind after it")),
-        },
+    match end_of(y.clone(), b, cx)? {
+        Val::E(j) => Ok(all.contains(&j)),
+        Val::S(kind) => Ok(all.iter().any(|j| m.is(*j, &kind))),
+        _ => fail("E227", &b.at, format!("`{name}` needs an element or a kind after it")),
     }
+}
+
+/// What comes after a relation: an element, or the name of a kind.
+fn end_of(y: Val, e: &Expr, cx: Cx) -> Result<Val> {
+    let (Val::S(s), Some(m)) = (&y, cx.m) else { return Ok(y) };
+    if m.kinds.get(s).is_some() {
+        return Ok(y);
+    }
+    if let (Some(i), true) = (cx.links.and_then(|l| l.named(s)), bare(e, cx)) {
+        return Ok(Val::E(i));
+    }
+    let near = cx.links.and_then(|l| l.near(m, s)).or_else(|| closest(s, m.kinds.names()));
+    Err(Box::new(Diagnostic::error("E209", &e.at, format!("there's no kind or element called `{s}`")).suggest(near)))
 }
 
 fn leads(i: Id, name: &str, at: &Span, cx: Cx) -> Result<Vec<Id>> {
@@ -420,9 +781,7 @@ fn leads(i: Id, name: &str, at: &Span, cx: Cx) -> Result<Vec<Id>> {
         return fail("E228", at, format!("`{name}` follows connections, so it works only in patterns and rules, which run after everything is declared"));
     };
     let Some((r, inverse)) = relation_word(name) else { return Ok(vec![]) };
-    let all = links.from(m, i, if inverse { r.inverse } else { r.name });
-    cx.steps.part(1 + all.len(), at)?;
-    Ok(all)
+    links.reach(m, i, if inverse { r.inverse } else { r.name }, |n| cx.steps.part(n, at))
 }
 
 fn call(name: &str, args: &[Expr], e: &Expr, cx: Cx) -> Result<Val> {
@@ -446,6 +805,7 @@ fn call(name: &str, args: &[Expr], e: &Expr, cx: Cx) -> Result<Val> {
         ("count", [Val::L(l, _)]) => return Ok(l.len().to_string().as_str().into()),
         ("count", [Val::R(r, _)]) => return Ok(r.len().to_string().as_str().into()),
         ("count", [Val::Unset]) => return Ok("0".into()),
+        ("lower" | "upper", [Val::Unset]) => return Ok(Val::Unset),
         ("lower", [Val::S(s)]) => s.to_lowercase(),
         ("upper", [Val::S(s)]) => s.to_uppercase(),
         ("replace", [Val::S(s), Val::S(from), Val::S(to)]) if !from.is_empty() => {
@@ -498,6 +858,9 @@ fn fill(parts: &[Part], e: &Expr, cx: Cx) -> Result<String> {
             Part::Hole(n) => match lookup(n.split('.'), cx, &e.at)? {
                 Some(Val::L(..) | Val::R(..)) => return fail("E203", &e.at, format!("`{n}` is a list or record, so it can't go in text")),
                 Some(v) => out += &show(&v, e, cx)?,
+                None if n.split_once('-').is_some_and(|(a, _)| cx.env.contains_key(a)) => {
+                    return fail("E202", &e.at, format!("`{n}` isn't defined here. There's no arithmetic, so work the number out and write that"));
+                }
                 None => return fail("E202", &e.at, format!("`{n}` isn't defined here. Write `\\{{` for a brace that isn't a variable")),
             },
         }
@@ -577,10 +940,17 @@ pub(crate) fn written(r: &Ref, cx: Cx) -> Result<String> {
 /// Reads the `let` lines of a block, each able to use the ones above it.
 pub(crate) fn lets(stmts: &[Stmt], cx: Cx, bad: &mut Vec<Diagnostic>) -> Env {
     let mut vars = cx.env.clone();
-    for s in stmts {
+    for (i, s) in stmts.iter().enumerate() {
         if let Node::Let { name, value } = &s.node {
+            let later = |w: &str| !vars.contains_key(w) && stmts[i + 1..].iter().any(|s| matches!(&s.node, Node::Let { name, .. } if name == w));
+            if let Some(w) = words(value).into_iter().find(|w| later(w)) {
+                bad.push(Diagnostic::error("E202", &s.at, format!("`{w}` gets its value further down, so move this line below it")));
+                continue;
+            }
             if vars.contains_key(name) {
-                bad.push(Diagnostic::error("E206", &s.at, format!("`{name}` already has a value")));
+                let old = stmts[..i].iter().find(|s| matches!(&s.node, Node::Let { name: n, .. } if n == name));
+                let at = old.map_or(String::new(), |o| format!(", from {}", o.at));
+                bad.push(Diagnostic::error("E206", &s.at, format!("`{name}` already has a value{at}")));
                 continue;
             }
             match eval(value, Cx { env: &vars, ..cx }) {
@@ -593,6 +963,16 @@ pub(crate) fn lets(stmts: &[Stmt], cx: Cx, bad: &mut Vec<Diagnostic>) -> Env {
         }
     }
     vars
+}
+
+/// The bare names in a value.
+fn words(e: &Expr) -> Vec<&str> {
+    match &e.value {
+        Value::Path(p) => vec![&p[0]],
+        Value::List(l) | Value::Call(_, l) => l.iter().flat_map(words).collect(),
+        Value::Record(r) => r.values().flat_map(words).collect(),
+        _ => vec![],
+    }
 }
 
 /// The variables for each turn of a loop. A loop key names what the loop makes,
@@ -647,8 +1027,7 @@ fn fact(v: &Val, name: &str, at: &Span, cx: Cx) -> Result<Val> {
                 "class" => marks(&f.classes),
                 "masks" => Val::texts(&f.masks),
                 _ => {
-                    let all = ["name", "path", "dataset", "type", "key", "unit", "means", "entity", "null", "values", "balance", "watermark", "how", "class", "masks"];
-                    return unknown("a column", name, at, all.into_iter());
+                    return unknown("a column", name, at, COLUMN.iter().copied());
                 }
             });
         }
@@ -663,12 +1042,17 @@ fn fact(v: &Val, name: &str, at: &Span, cx: Cx) -> Result<Val> {
     if name == "path" {
         return Ok(e.path.as_str().into());
     }
-    if cx.links.is_none() && e.origin.is_generated() {
+    let waits = cx.walls.is_some_and(|w| w.contains(&i)) && !matches!(name, "label" | "kind" | "detail");
+    if cx.links.is_none() && (e.origin.is_generated() || waits) {
         // A later line could still change it, and order mustn't matter.
         return fail("E228", at, format!("`{}` was made by a module, so `{name}` can be read only in patterns and rules", e.path));
     }
-    // Before everything is declared, nothing has been handed down yet.
+    // Before everything is declared, nothing has been handed down yet. After
+    // that, an element without an owner is one that was told to have none.
     let above = |of: fn(&Element) -> &str| {
+        if cx.links.is_some() {
+            return some(of(e));
+        }
         let mut at = Some(i);
         while let Some(i) = at {
             if !of(&m[i]).is_empty() {
@@ -759,7 +1143,7 @@ fn about_entity(m: &Model, n: usize, name: &str, at: &Span, cx: Cx) -> Result<Va
             }
             Val::list(out)
         }
-        _ => return unknown("an entity", name, at, ["name", "label", "means", "owner", "domain", "key", "parent", "related", "tables"].into_iter()),
+        _ => return unknown("an entity", name, at, ENTITY.iter().copied()),
     })
 }
 

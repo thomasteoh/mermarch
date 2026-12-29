@@ -50,7 +50,7 @@ fn waivers_run_out() {
         ("gold", "because x", "needs `by`, who approved it and `until`, an end date [E811]"),
         ("gold.contacts.id", whole, "nothing on `gold.contacts.id` breaks the rule `pii_in_gold`, so take this waiver out [W813]"),
         ("gold.fine", whole, "nothing on `gold.fine` breaks the rule"),
-        ("gold.old.email", whole, "nothing on `gold.old.email` breaks the rule"),
+        ("gold.old.email", whole, "nothing here is called `gold.old.email`"),
     ] {
         expect(&say(&on(&waive(target, body), Some("2027-01-01")).problems), want, body);
     }

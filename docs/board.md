@@ -229,7 +229,7 @@ extend books.match { status planned }
 | `only`, `lines`, `depth` | Top, or in a view | [Show less](showing-less.md) |
 | `follow` | Top, or in a view | Numbers a [trace](traces.md) |
 
-`columns`, `bands` and `at` do nothing in other views, so a file can have them and still be drawn as a flow. `direction`, `row`, `column` and `layout` do nothing on a board.
+`columns`, `bands` and `at` do nothing in other views, so a file can have them and still be drawn as a flow. `direction` and `layout` do nothing on a board. `row` and `column` only bring the names they list together in the order.
 
 ## What goes wrong
 

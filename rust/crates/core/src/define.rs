@@ -5,10 +5,10 @@
 use crate::diag::{Diagnostic, Result, Severity, Span, fail};
 use crate::eval::{Eval, join, path_part};
 use crate::expr::{Env, Val, eval, flat};
-use crate::kinds::{closest, near};
+use crate::kinds::{View, closest, near};
 use crate::model::*;
 use crate::syntax::{self, Arrow, Body, Column, Expr, Head, Node, Ref, Seg, Stmt, Value};
-use crate::theme::folder;
+use crate::theme::{Change, folder, once};
 use crate::types::{self, PropDef, SETTINGS};
 use crate::values;
 use std::collections::{BTreeMap, BTreeSet};
@@ -131,6 +131,11 @@ impl Eval<'_> {
         let (env, mut bad) = (Env::default(), Vec::new());
         for s in stmts {
             match &s.node {
+                // `every column` goes through the columns of every dataset.
+                Node::Kind { name, .. } if name == "column" => {
+                    self.defined.insert(s.at.clone());
+                    bad.push(Diagnostic::error("E601", &s.at, "`column` already means the columns of a dataset, so a kind needs another name"));
+                }
                 Node::Kind { name, parent, body } => {
                     let k = types::define(name, parent.as_deref(), body, &s.at, self.cx(&env), &mut bad);
                     self.fresh.push(k);
@@ -191,7 +196,7 @@ impl Eval<'_> {
     }
 
     /// A column with what its type says filled in. The column's own words win.
-    pub fn typed(&self, c: &syntax::Column, at: &Span) -> Result<syntax::Column> {
+    pub fn typed(&self, c: &syntax::Column, at: &Span, env: &Env) -> Result<syntax::Column> {
         let (mut c, mut seen) = (c.clone(), vec![]);
         while c.inside.is_empty()
             && let Some((t, _)) = self.types.get(&c.word)
@@ -203,10 +208,49 @@ impl Eval<'_> {
             (c.kind, c.inside) = (t.kind.clone(), t.inside.clone());
             c.entity = c.entity.or_else(|| t.entity.clone());
             let own: Vec<&str> = c.body.iter().filter_map(|s| if let Node::Set { name, .. } = &s.node { Some(name.as_str()) } else { None }).collect();
-            let more: Vec<Stmt> = t.body.iter().filter(|s| !matches!(&s.node, Node::Set { name, .. } if own.contains(&name.as_str()))).cloned().collect();
+            let mut more: Vec<Stmt> = Vec::new();
+            for s in &t.body {
+                match &s.node {
+                    // Classes add up, unless the column says one stops here.
+                    Node::Set { name, args, body: None } if name == "class" || name == "masks" => {
+                        let mut said = Vec::new();
+                        for s in &c.body {
+                            if let Node::Set { name, args, .. } = &s.node
+                                && (name == "class" || name == "masks")
+                            {
+                                said.extend(args.iter().filter_map(|a| flat(a, self.cx(env)).ok()));
+                            }
+                        }
+                        let args: Vec<Expr> = args.iter().filter(|a| flat(a, self.cx(env)).map_or(true, |v| !said.contains(&v))).cloned().collect();
+                        if !args.is_empty() {
+                            more.push(Stmt { at: s.at.clone(), node: Node::Set { name: name.clone(), args, body: None } });
+                        }
+                    }
+                    Node::Set { name, .. } if own.contains(&name.as_str()) => {}
+                    _ => more.push(s.clone()),
+                }
+            }
             c.body.extend(more);
         }
         Ok(c)
+    }
+
+    /// Reads a type as if a column used it, so a mistake shows even when no
+    /// column does.
+    fn check_type(&mut self, c: &Column, at: &Span, env: &Env) -> Result<()> {
+        if let Some((s, _)) = c.body.iter().find_map(|s| if let Node::Set { name, .. } = &s.node { (name == "key").then_some((s, name)) } else { None }) {
+            return fail("E214", &s.at, "a type can't be a key, so write `key` on the column");
+        }
+        let c = self.typed(c, at, env)?;
+        let name = flat(&c.name, self.cx(env))?;
+        let f = self.column(&c, name, &c.body, env, at)?;
+        self.spare.push(f);
+        Ok(())
+    }
+
+    /// Takes back where a column comes from, when an environment says anew.
+    pub fn unhold(&mut self, i: Id, k: usize) {
+        self.held.retain(|h| h.scope != i || !matches!(h.what, What::From { field, .. } if field == k));
     }
 
     fn module(&mut self, name: &str, body: &Body, at: &Span, dir: &str) -> Result<()> {
@@ -228,6 +272,15 @@ impl Eval<'_> {
                 }
                 given.push(g);
             }
+        }
+        let mut bad = None;
+        every(body, &mut |s| {
+            if matches!(s.node, Node::Given(_)) && !body.iter().any(|b| b.at == s.at) {
+                bad.get_or_insert(s.at.clone());
+            }
+        });
+        if let Some(at) = bad {
+            return fail("E213", &at, "`given` belongs at the top of a module, outside loops and tests");
         }
         let m = Module { name: name.into(), given, body: body.clone(), dir: dir.into(), circular: false, at: at.clone() };
         self.modules.insert(name.into(), m.into());
@@ -413,12 +466,16 @@ impl Eval<'_> {
                 },
             },
             GivenType::List(default) => {
-                let (e, at) = match (got, default) {
-                    (Some(v), _) => one(v)?,
-                    (None, Some(d)) => (d.clone(), g.at.clone()),
+                // A default can use what's above the module, not where it's called.
+                let (e, at, env) = match (got, default) {
+                    (Some(v), _) => {
+                        let (e, at) = one(v)?;
+                        (e, at, c.env.clone())
+                    }
+                    (None, Some(d)) => (d.clone(), g.at.clone(), self.shared_env(&c.module).unwrap_or_default()),
                     (None, None) => return Ok(None),
                 };
-                match eval(&e, self.cx(&c.env))? {
+                match eval(&e, self.cx(&env))? {
                     v @ Val::L(..) => v,
                     _ => return fail("E225", &at, format!("`{}` needs a list, such as `{} [\"a\", \"b\"]`", g.name, g.name)),
                 }
@@ -433,12 +490,22 @@ impl Eval<'_> {
                 match &e.value {
                     Value::List(l) => Val::list(l.iter().map(|e| self.element(e, c.scope, &c.env)).collect::<Result<_>>()?),
                     _ => match eval(&e, self.cx(&c.env))? {
-                        v @ Val::L(..) => v,
+                        Val::L(l, _) => Val::list(l.iter().map(|v| self.held_element(v, &at, c)).collect::<Result<_>>()?),
                         _ => return fail("E225", &at, format!("`{}` needs a list of elements, such as `{} [web, api]`", g.name, g.name)),
                     },
                 }
             }
         }))
+    }
+
+    /// An element from a list that a variable holds, which can be its name.
+    fn held_element(&mut self, v: &Val, at: &Span, c: &Call) -> Result<Val> {
+        let env = Env::from(BTreeMap::from([("it".to_string(), v.clone())]));
+        match v {
+            Val::E(_) => Ok(v.clone()),
+            Val::S(_) => self.element(&Expr { at: at.clone(), value: Value::Path(vec!["it".into()]) }, c.scope, &env),
+            _ => fail("E225", at, format!("this needs the names of elements, and it has {}", v.what())),
+        }
     }
 
     fn element(&mut self, e: &Expr, scope: Id, env: &Env) -> Result<Val> {
@@ -448,7 +515,8 @@ impl Eval<'_> {
 
     /// Adds the changes of the environment that was asked for.
     pub fn environment(&mut self, file: &str) {
-        let start = Span { file: file.into(), line: 1, col: 1, len: 0 };
+        // Asked for on the command line, so no line of the file is to blame.
+        let start = Span { file: file.into(), ..Span::default() };
         let mut wanted = self.wanted.take();
         if let Some(name) = &self.options.view {
             let held = self.held.iter().find_map(|h| match &h.what {
@@ -531,10 +599,21 @@ impl Eval<'_> {
         }
     }
 
+    /// Whether an environment that isn't in use would declare this.
+    pub fn elsewhere(&self, name: &str) -> bool {
+        let mut found = false;
+        let text = |e: &Expr| matches!(&e.value, Value::Str(p) if matches!(&p[..], [syntax::Part::Text(t)] if t == name));
+        for (_, s) in self.shared.iter().filter(|s| s.0.starts_with("environment ")) {
+            every(&s.body, &mut |s| found |= matches!(&s.node, Node::Decl { name, .. } if text(&name.name)));
+        }
+        found
+    }
+
     pub fn is_gone(&self, i: Id) -> bool {
         self.gone.get(i.0 as usize).is_some_and(|g| *g)
     }
-    pub fn left_out<T>(&self, i: Id, at: &Span) -> Result<T> {
+    pub fn left_out<T>(&mut self, i: Id, at: &Span) -> Result<T> {
+        self.absent = true;
         fail("E217", at, format!("the environment `{}` leaves out `{}`", self.m.env.as_deref().unwrap_or_default(), self.m[i].path))
     }
 
@@ -586,7 +665,8 @@ impl Eval<'_> {
             let (icon, product) = (kinds.icon(&e.kind).to_string(), kinds.product(&e.kind).to_string());
             let mut bad = Vec::new();
             let e = &mut self.m.elements[i];
-            for d in defs.iter().filter(|d| !e.props.contains_key(&d.name)).collect::<Vec<_>>() {
+            let blank = |p: &Prop| matches!(&p.value, PropValue::Text(t) if t.trim().is_empty());
+            for d in defs.iter().filter(|d| e.props.get(&d.name).is_none_or(|p| d.default.is_none() && blank(p))).collect::<Vec<_>>() {
                 match &d.default {
                     Some(v) => drop(e.props.insert(d.name.clone(), Prop { value: v.clone(), default: true, at: d.at.clone() })),
                     None => bad.push(Diagnostic::error("E603", &e.at, format!("`{}` needs `{}`, because its kind `{}` does", e.path, d.name, e.kind))),
@@ -620,6 +700,7 @@ impl Eval<'_> {
         }
         let mut vals = Vec::new();
         for a in args {
+            self.note_dotted(a, n, env);
             vals.push(match (&def, eval(a, self.cx(env))?) {
                 (None, Val::L(l, _)) => PropValue::List(l.iter().map(|v| free(v, a, self)).collect::<Result<_>>()?),
                 (None, v) => free(&v, a, self)?,
@@ -665,6 +746,9 @@ impl Eval<'_> {
         // An environment decides again, so its choice takes the place of the
         // shared one. Anywhere else a list only grows.
         let fresh = self.adding == Some(true) && self.swapped.insert((n, name.into()));
+        // Words in quotes needn't be a pattern, even when there's only one.
+        let quoted = args.iter().zip(&v).filter(|(a, _)| matches!(a.value, Value::Str(_))).map(|(_, v)| v.clone());
+        self.quoted.extend(quoted);
         let d = &mut self.m.decisions[i];
         let list = if name == "choose" { &mut d.choose } else { &mut d.over };
         if fresh {
@@ -717,7 +801,8 @@ impl Eval<'_> {
             Node::Kind { .. } | Node::Type(_) | Node::Block { head: Head::Module, .. } if !self.defined.contains(at) => {
                 return fail("E213", at, format!("`{word}` belongs at the top level, outside loops and tests"));
             }
-            Node::Kind { .. } | Node::Type(_) => {}
+            Node::Kind { .. } => {}
+            Node::Type(c) => return self.check_type(c, at, env),
             Node::Block { head, name, label, body } => return self.block(*head, name, label.as_ref(), body, at, env, dir),
             Node::Extend { target, body } => self.extends.push(Extending { target: target.clone(), body: body.clone(), env: env.clone(), dir: dir.into(), over: self.within }),
             Node::Without { refs } if self.within => self.without.extend(refs.iter().map(|r| (r.clone(), env.clone()))),
@@ -760,6 +845,7 @@ impl Eval<'_> {
         let rule = head == Head::Rule;
         let holds = if rule { "a rule holds `for`, `needs`, `says` and `severity`" } else { "a pattern holds `for`, `cost`, `downside` and `make`" };
         let (mut each, mut needs, mut says, mut make): (Vec<Each>, _, _, _) = (Vec::new(), Vec::new(), None, None);
+        once(body, |name, _| Some(name.into()))?;
         let (mut cost, mut downside, mut severity) = (String::new(), String::new(), Severity::Error);
         for s in body {
             match &s.node {
@@ -828,7 +914,7 @@ impl Eval<'_> {
         let (names, found) = self.follow(r, scope, env)?;
         if let Some((n, used)) = found
             && used + 1 == names.len()
-            && r.segs[used].index.is_empty()
+            && r.segs.last().is_some_and(|s| s.index.is_empty())
         {
             if let Some(f) = self.m[n].field(&names[used]) {
                 return Ok(Target { element: n, column: Some(f.name.clone()), path: format!("{}.{}", self.m[n].path, path_part(&f.name)) });
@@ -842,6 +928,26 @@ impl Eval<'_> {
         }
         let element = self.resolve(r, scope, env, false)?;
         Ok(Target { element, column: None, path: self.m[element].path.clone() })
+    }
+
+    /// A column further out that a name would mean, if the dataset that says it
+    /// weren't in the way. A name that starts at the top can't be hidden.
+    fn outside(&self, r: &Ref, scope: Id, env: &Env) -> Result<Option<String>> {
+        let (names, _) = self.follow(r, scope, env)?;
+        let mut path = self.m[scope].parent;
+        while let Some(s) = path {
+            let mut at = Some(s);
+            for n in &names[..names.len() - 1] {
+                at = at.and_then(|i| self.m[i].children.iter().copied().find(|&c| self.m[c].name == *n));
+            }
+            if let (Some(i), Some(last)) = (at.filter(|&i| i != scope && i != s), names.last())
+                && let Some(f) = self.m[i].field(last)
+            {
+                return Ok(Some(format!("{}.{}", self.m[i].path, path_part(&f.name))));
+            }
+            path = self.m[s].parent;
+        }
+        Ok(None)
     }
 
     /// Column mappings and decisions, which patterns read.
@@ -864,7 +970,21 @@ impl Eval<'_> {
         };
         let mut held = std::mem::take(&mut self.held);
         held.sort_by_key(rank);
+        let views = held.split_off(held.partition_point(|h| rank(h) < 2));
         for h in held {
+            let word = match h.what {
+                What::Along { .. } => "trace",
+                What::Why(_) => "why",
+                _ => "",
+            };
+            if !word.is_empty() {
+                self.asked.insert(word, h.at.clone());
+            }
+            let r = self.meet(h);
+            self.file_asks(word, r);
+        }
+        self.focus_first();
+        for h in views {
             let r = self.meet(h);
             self.note(r);
         }
@@ -878,7 +998,29 @@ impl Eval<'_> {
                 for e in &of {
                     let Some(r) = as_ref(e) else { return fail("E214", &e.at, "`from` takes the names of columns, such as `from erp.invoices.id`") };
                     match self.target(&r, scope, &env) {
-                        Ok(t) if !self.is_gone(t.element) => self.m[scope].fields[field].from.push(t),
+                        Ok(t) if !self.is_gone(t.element) => {
+                            if t.element == scope
+                                && let Some(other) = self.outside(&r, scope, &env)?
+                            {
+                                let name = crate::expr::column_path(&self.m, scope, field);
+                                if name == t.path {
+                                    let say = format!("`{name}` can't come from itself. The dataset it's in hides `{other}`, so give one of the two datasets another name");
+                                    self.note(fail("E220", &r.at, say));
+                                    continue;
+                                }
+                                let say = format!(
+                                    "`{name}` comes from `{}` here, and not from `{other}`, because the nearest name wins. Rename one dataset, or write `{}`",
+                                    t.path, t.path
+                                );
+                                self.bad.push(Diagnostic::warning("W709", &r.at, say));
+                            }
+                            let from = &mut self.m[scope].fields[field].from;
+                            if from.contains(&t) {
+                                self.note(fail("E221", &r.at, format!("`{}` is listed twice in `from`", t.path)));
+                                continue;
+                            }
+                            from.push(t);
+                        }
                         Ok(t) => {
                             if !self.is_gone(scope) {
                                 let name = crate::expr::column_path(&self.m, scope, field);
@@ -888,9 +1030,17 @@ impl Eval<'_> {
                         }
                         Err(e) => {
                             let lost = crate::expr::written(&r, self.cx(&env))?;
+                            let lost_name = lost.clone();
                             self.m[scope].fields[field].lost.push(lost);
                             let name = crate::expr::column_path(&self.m, scope, field);
-                            self.note(Err(crate::checks::missing(*e, &name).into()));
+                            let mut e = crate::checks::missing(*e, &name);
+                            if e.code == "E217"
+                                && let Some(f) = self.m[scope].field(&lost_name)
+                            {
+                                let own = format!("{}.{}", self.m[scope].path, path_part(&f.name));
+                                e = Diagnostic::error("E217", &r.at, format!("`{}` is a column of the same dataset, so write `from {own}`", f.name));
+                            }
+                            self.note(Err(e.into()));
                         }
                     }
                 }
@@ -903,6 +1053,7 @@ impl Eval<'_> {
                     let d = &mut self.m.decisions[decision];
                     match got {
                         Ok(_) if gone => d.lost += 1,
+                        Ok(t) if t.element == scope => return fail("E220", &e.at, format!("`{}` can't address itself", d.id)),
                         Ok(t) => d.addresses.push(t),
                         Err(mut e) => {
                             d.lost += 1;
@@ -918,7 +1069,11 @@ impl Eval<'_> {
                 for e in &of {
                     let Some(r) = as_ref(e) else { return fail("E214", &e.at, "`evidence` takes the names of rules and elements") };
                     let name = crate::expr::written(&r, self.cx(&env))?;
-                    let it = if self.m.checks.iter().any(|c| c.name == name) {
+                    let rule = self.m.checks.iter().any(|c| c.name == name);
+                    if rule && matches!(self.follow(&r, scope, &env), Ok((n, Some((_, used)))) if used == n.len()) {
+                        return fail("E214", &e.at, format!("`{name}` is a rule and an element as well, so this could mean either. Rename one"));
+                    }
+                    let it = if rule {
                         Evidence::Rule(name)
                     } else {
                         let t = self.target(&r, scope, &env)?;
@@ -945,6 +1100,7 @@ impl Eval<'_> {
                 self.m.ask.trace = Some(Along { of, up });
             }
             What::Why(of) => self.m.ask.why = Some(self.shown(&of, &env)?),
+            What::Follow(name) if name == "none" && !self.defs.contains_key(&("trace", name.clone())) => self.m.ask.follow = None,
             What::Follow(name) => {
                 if !self.defs.contains_key(&("trace", name.clone())) {
                     let near = closest(&name, self.defs.keys().filter(|k| k.0 == "trace").map(|k| k.1.as_str()));
@@ -1011,10 +1167,10 @@ impl Eval<'_> {
         if !until.is_empty() && values::date(&until).is_none() {
             return fail("E602", &at, format!("`until` needs a date, such as \"2027-06-30\", not `{until}`"));
         }
-        let path = crate::expr::written(on, self.cx(env))?;
         // A name that's gone, or has moved, isn't a fault here. A waiver with
         // nothing left to match gets a warning when the rules run.
         let (names, found) = self.follow(on, ROOT, env)?;
+        let path = names.iter().map(|n| path_part(n)).collect::<Vec<_>>().join(".");
         let (all, last) = (names.len(), names.last().cloned().unwrap_or_default());
         let place = match found {
             Some((n, used)) if used == all => Some((n, None)),
@@ -1039,17 +1195,61 @@ impl Eval<'_> {
         Ok(())
     }
 
+    /// Settles a `focus` that comes with something it takes the place of, and
+    /// says what that does. An included file's choices can be replaced quietly.
+    fn focus_first(&mut self) {
+        let Some(at) = self.asked.get("focus").filter(|_| self.m.ask.focus.is_some()).cloned() else { return };
+        let same = |x: &Span| x.file == at.file;
+        match self.m.ask.view {
+            // The usual type, so asking for it takes nothing away.
+            Some(View::Flow) if same(&self.seats.view) => self.m.ask.view = None,
+            Some(v) => {
+                if same(&self.seats.view) {
+                    let word = if self.viewing { "as" } else { "view" };
+                    self.bad.push(Diagnostic::warning("W401", &at, format!("`focus` does nothing with `{word} {}`, so take one of them out", v.word())));
+                }
+                return;
+            }
+            None => {}
+        }
+        for word in ["only", "trace", "why"] {
+            if let Some(x) = self.asked.get(word).filter(|x| same(x)) {
+                self.bad.push(Diagnostic::warning("W401", x, format!("`{word}` does nothing with `focus`, which decides what's shown. Use `hops` and `lines` to show less")));
+            }
+        }
+    }
+
     /// Reads a named view, which starts from the file's own settings.
     fn view(&mut self, name: String, label: String, body: &[Stmt], at: Span, env: &Env, dir: &str) {
         let file = self.m.ask.clone();
         if !self.spend(1 + 16 * (file.only.len() + file.columns.len() + file.bands.len()), &at) {
             return;
         }
-        let wants = self.wants.take();
+        let arranged = (self.m[ROOT].arrange, self.m[ROOT].cols);
+        let (wants, asked, seat) = (self.wants.take(), std::mem::take(&mut self.asked), self.seats.view.clone());
         self.viewing = true;
         let used = self.used(body, env).map(|u| u.0);
+        let wanted = self.options.view.as_ref() == Some(&name);
+        let own = used.is_some() && used == self.m.env;
+        // Another environment may have the names this one lacks. A view is
+        // judged with its own, when it's drawn or checked.
+        let elsewhere = !wanted && !own && used.as_ref().is_some_and(|u| self.m.environments.iter().any(|e| e.name == *u));
+        let forced = !wanted && !own && self.options.env.is_some();
+        let mut lost = false;
+        // Its own theme starts clean, without what the file changes in another.
+        if body.iter().any(|s| matches!(&s.node, Node::Set { name, args, .. } if name == "theme" && !args.is_empty())) {
+            Arc::make_mut(&mut self.m.ask.changes).retain(|c| matches!(c, Change::Interact(..)));
+            self.m.ask.changed = None;
+        }
+        let r = once(body, |name, args| match name {
+            "style" | "interact" => None,
+            "theme" if args.is_empty() => None,
+            _ => Some(name.into()),
+        });
+        self.note(r);
         let (mut only, mut kind, mut focus, mut along, mut why) = (false, false, false, false, false);
         for s in body {
+            let again = |was: &mut bool, word: &str| if std::mem::replace(was, true) { fail("E206", &s.at, format!("`{word}` is already set in this view")) } else { Ok(()) };
             let r = match &s.node {
                 Node::Set { name, args, body: None } if name == "use" => match (&used, &args[..]) {
                     (Some(e), [_]) if !self.m.environments.iter().any(|x| x.name == *e) => {
@@ -1063,28 +1263,32 @@ impl Eval<'_> {
                     kind |= name == "as";
                     self.stmt(s, ROOT, env, dir)
                 }
-                Node::Pick { focus: f, refs } => {
-                    if *f {
-                        focus = true;
-                    } else if !std::mem::replace(&mut only, true) {
+                Node::Pick { focus: true, refs } => again(&mut focus, "focus").and_then(|()| match refs.len() {
+                    1 => self.pick_now(&s.at, true, refs, env),
+                    _ => fail("E214", &s.at, "`focus` takes the name of one element"),
+                }),
+                Node::Pick { refs, .. } => {
+                    if !std::mem::replace(&mut only, true) {
                         self.m.ask.only.clear();
                     }
-                    match (*f, refs.len()) {
-                        (true, 2..) => fail("E214", &s.at, "`focus` takes the name of one element"),
-                        _ => self.pick_now(*f, refs, env),
-                    }
+                    self.pick_now(&s.at, false, refs, env)
                 }
-                Node::Along { of, up } => {
-                    along = true;
+                Node::Along { of, up } => again(&mut along, "trace").and_then(|()| {
+                    self.asked.insert("trace", s.at.clone());
                     self.meet(Held { at: s.at.clone(), scope: ROOT, env: env.clone(), what: What::Along { of: of.clone(), up: *up } })
-                }
-                Node::Why { of } => {
-                    why = true;
+                }),
+                Node::Why { of } => again(&mut why, "why").and_then(|()| {
+                    self.asked.insert("why", s.at.clone());
                     self.meet(Held { at: s.at.clone(), scope: ROOT, env: env.clone(), what: What::Why(of.clone()) })
-                }
+                }),
                 _ => fail("E214", &s.at, "a view holds settings, such as `as layers`, `only sales` and `trace sales up`"),
             };
-            self.note(r);
+            let gone = std::mem::take(&mut self.absent);
+            match r {
+                Err(e) if e.code == "E217" && (elsewhere || (gone && forced)) => lost = true,
+                Err(e) if gone => self.unseen(&name, e),
+                r => self.note(r),
+            }
         }
         // The file's own choice of view, focus or trace gives way to this one's.
         if focus && !kind {
@@ -1098,19 +1302,52 @@ impl Eval<'_> {
             (ask.trace, ask.why) = (ask.trace.take().filter(|_| along), ask.why.take().filter(|_| why));
             ask.focus = ask.focus.filter(|_| focus || self.wants.is_some());
         }
-        if let (Some(at), None) = (std::mem::replace(&mut self.wants, wants), self.m.ask.focus) {
+        // What's left of the file's own can be about something that's gone.
+        let kept = self.lost.iter().find(|(word, _)| match *word {
+            "focus" => !(focus || kind || along || why),
+            "only" => !(only || focus),
+            _ => !(along || why || focus),
+        });
+        let empty = if lost || elsewhere { None } else { kept.map(|l| l.1.clone()).or_else(|| self.hollow()) };
+        if let Some(e) = empty {
+            if forced {
+                lost = true;
+            } else if wanted || own {
+                self.unseen(&name, e);
+            } else if self.lost.is_empty() {
+                self.note(Err(e));
+            }
+        }
+        if let (Some(at), None, false) = (std::mem::replace(&mut self.wants, wants), self.m.ask.focus, lost) {
             self.bad.push(Diagnostic::error("E214", &at, "`as focus` needs `focus` and the name of an element"));
         }
+        if kind && !elsewhere && self.m.ask.view == Some(View::Board) && self.m.ask.columns.is_empty() {
+            let say = "`as board` needs `columns` at the top of the file, such as `columns \"Sources\", \"Storage\", \"Reports\"`";
+            self.bad.push(Diagnostic::error("E214", &self.seats.view, say));
+        }
+        self.focus_first();
         self.viewing = false;
+        (self.asked, self.seats.view) = (asked, seat);
         let ask = std::mem::replace(&mut self.m.ask, file);
-        self.m.views.push(NamedView { name, label, ask, env: used, at });
+        let arrange = (self.m[ROOT].arrange, self.m[ROOT].cols);
+        (self.m[ROOT].arrange, self.m[ROOT].cols) = arranged;
+        // The environment that was asked for has nothing for it to show.
+        if !(lost && self.options.env.is_some()) {
+            self.m.views.push(NamedView { name, label, ask, env: used, arrange, at });
+        }
+    }
+
+    /// A view that's about something its environment leaves out.
+    fn unseen(&mut self, view: &str, mut e: Box<Diagnostic>) {
+        e.message = format!("the view `{view}` can't be drawn, because {}", e.message);
+        self.note(Err(e));
     }
 
     /// Turns to the view that was asked for.
     pub fn show_view(&mut self, at: &Span) {
         let Some(name) = &self.options.view else { return };
-        match self.m.views.iter().find(|v| v.name == *name) {
-            Some(v) => self.m.ask = v.ask.clone(),
+        match self.m.views.iter().find(|v| v.name == *name).cloned() {
+            Some(v) => self.m.turn(&v),
             None => {
                 let near = closest(name, self.m.views.iter().map(|v| v.name.as_str()));
                 self.bad.push(Diagnostic::error("E217", at, format!("there's no view called `{name}`")).suggest(near));

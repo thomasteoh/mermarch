@@ -250,6 +250,11 @@ impl Lsp {
         if !c.failed() {
             list.extend(mermarch_core::meaning::review(&c.model));
             list.extend(p.theme(&c.model).err().unwrap_or_default());
+            for x in p.others(&c) {
+                if !list.contains(&x) {
+                    list.push(x);
+                }
+            }
         }
         list
     }

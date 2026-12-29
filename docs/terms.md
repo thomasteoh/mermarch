@@ -102,7 +102,9 @@ stock -[data]-> flour
 A formula is text. Mermarch reads it to find names and units and never runs it, so write it in whatever SQL your platform uses. The rules for names:
 
 - A name is a column of something that feeds the metric, or another metric that does. Draw a line from it.
-- When two datasets have a column of the same name, write which: `sum(sales.amount)`.
+- When two datasets have a column of the same name, write which: `sum(sales.amount)`. If the datasets share a name too, write more of the path, as in `sum(raw.sales.amount)`. The real name in `meta` works as well. `check` warns when a name could be either.
+- A name with a space goes in quotes, backticks or square brackets, as your platform has it.
+- A column can be called `day`, `order` or `hour`. It's read as the column unless SQL needs the word there, as in `order by`.
 - A metric's formula also gives it [lineage](lineage.md). `mermarch trace` goes from the metric to the columns it names, and no others.
 
 ```{.run}
@@ -173,7 +175,7 @@ total = metric "Total taken" { formula "sum(amout)" }
 sales -[data]-> total
 ```
 
-This is a warning, and only when what feeds the metric lists its columns.
+This is a warning, and only when everything that feeds the metric lists its columns. A whole query that starts with `select` isn't checked.
 
 ### A metric with no term
 

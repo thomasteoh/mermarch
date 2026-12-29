@@ -61,6 +61,10 @@ A few details worth knowing:
 - A rule about a kind covers what's built on it. `style database` also matches `azure.sql_database`, and `style azure` matches every kind that starts with `azure.`.
 - Domains and owners pass from a container to what's inside it, and a rule about either matches the elements inside. The container itself keeps its own look, or a group owned by Finance would hide its contents behind a block of colour.
 - A rule about a tone, status, tag or kind does match a container.
+- `style status live` matches every element without a status as well, as rules do. A container has to say `status live` itself.
+- A container that [`depth`](showing-less.md) closes is drawn as a card. It takes the rules for `all` and then the ones for `containers`.
+- `style owner ""` matches elements with no owner, and `style domain ""` those with no domain.
+- `style entity` and `style term` match the cards for [entities](entities.md) and [terms](meaning.md). Rules for `all`, an owner or a domain match those cards too.
 
 A kind that [you've declared](own-kinds.md) works the same way.
 
@@ -98,7 +102,16 @@ style redesign { texture hatch }
 stock = service "Stock" { style redesing }
 ```
 
-Rules that match nothing are fine, because a shared theme has rules for elements this drawing lacks. The exception is a rule that looks like a misspelt kind:
+Rules in a theme or an included file can match nothing, because they're shared by drawings that differ. A rule in the drawing itself gets a warning when its name, tag, owner or domain matches nothing. The easy slip is to define a style and expect it to find an element or a tag of that name:
+
+```{.mermarch .fails}
+style storefront { fill "#FFF1CC" }
+storefront = app "Storefront"
+```
+
+To use it, write `style storefront` inside the element's braces. A file with [environments](environments.md) doesn't get this warning, because one of them may add what the rule is for.
+
+A rule that looks like a misspelt kind gets a suggestion, wherever it is:
 
 ```{.mermarch .fails}
 style databse { shape cylinder }
@@ -118,7 +131,7 @@ orders = database "Orders"
 | `dash` | `solid`, `dashed`, `dotted`, `long` | The edge's line |
 | `texture` | `none`, `hatch`, `crosshatch`, `dots`, `lines` | A pattern over the fill |
 | `opacity` | 0.1 to 1 | How strong the fill is. Words and edges stay as they are |
-| `icon` | A [built-in icon](icons.md), a file or one from a pack | The icon, unless the element has its own |
+| `icon` | A [built-in icon](icons.md), a file or one from a pack | The icon, in place of the kind's. An element's own still wins |
 | `hide` | `icon`, `detail`, `meta`, `nothing` | Leaves parts off the box. Separate several with commas |
 | `key` | Words in quotes | Adds the style to the legend |
 
@@ -229,6 +242,8 @@ a = app "Hire app" "Linux, 2 instances" { meta "app-hire-01" }
 b = app "Repairs app" "Linux, 1 instance" { meta "app-repair-01"; tag "full" }
 a -> b
 ```
+
+Each setting goes in a block once. A second `fill` in the same block is an error, not a change.
 
 A setting that styles don't have is an error that lists the ones they do:
 

@@ -26,6 +26,8 @@ pub struct Found {
     pub element: Id,
     /// The columns it reached. None are named when it's the whole element.
     pub columns: Vec<String>,
+    /// Columns it might reach as well, when others are known for certain.
+    pub maybe: Vec<String>,
     pub steps: usize,
     /// The relation of the last step, `from` for a column mapping, or `inside`
     /// for something in a container that was reached.
@@ -141,6 +143,9 @@ struct Graph<'a> {
     prev: Links,
     /// Whether a line to the container around it is about this element too.
     held: Vec<bool>,
+    /// Lines to a metric whose formula names every column it takes. Those say
+    /// more than the line. Empty when there are none.
+    told: Vec<bool>,
 }
 
 fn arrives(i: Id) -> u32 {
@@ -160,7 +165,7 @@ impl<'a> Graph<'a> {
             }
         }
         let none = || Links { at: vec![], to: vec![] };
-        Self { m, base, holder, extra: 0, next: none(), prev: none(), held: vec![true; m.elements.len()] }
+        Self { m, base, holder, extra: 0, next: none(), prev: none(), held: vec![true; m.elements.len()], told: vec![] }
     }
 
     fn points(&self) -> usize {
@@ -210,8 +215,13 @@ impl<'a> Graph<'a> {
                 }
             }
         }
-        for (i, columns) in meaning::uses(m) {
-            all.extend(columns.into_iter().map(|(from, k)| (g.base[from.0 as usize] + k as u32, arrives(i), Hop::Said("formula"))));
+        let mut exact = BTreeSet::new();
+        for (i, used, sure) in meaning::uses(m) {
+            all.extend(used.into_iter().map(|(from, k)| (k.map_or(leaves(from), |k| g.base[from.0 as usize] + k as u32), arrives(i), Hop::Said("formula"))));
+            exact.extend((sure && m[i].fields.is_empty() && m[i].is_leaf()).then_some(i));
+        }
+        if !exact.is_empty() {
+            g.told = m.edges.iter().map(|e| !e.both && exact.contains(&e.flow().1)).collect();
         }
         g.link(all)
     }
@@ -326,7 +336,8 @@ impl<'a> Graph<'a> {
             }
         }
         let links = if way.up { self.prev.of(p) } else { self.next.of(p) };
-        out.extend(links.iter().filter(|(to, _)| way.columns || !self.is_column(*to)));
+        let told = |h: &Hop| matches!(h, Hop::Line(k) if way.columns && !way.whole && self.told.get(*k as usize) == Some(&true));
+        out.extend(links.iter().filter(|(to, h)| (way.columns || !self.is_column(*to)) && !told(h)));
     }
 
     fn is_column(&self, p: u32) -> bool {
@@ -420,15 +431,14 @@ impl<'a> Graph<'a> {
             let n = *place.entry(i).or_insert(out.len());
             if n == out.len() {
                 let (by, next_to) = self.last(w, p);
-                out.push((Found { element: i, columns: vec![], steps: s.steps as usize, by, next_to, coarse: s.coarse }, 0));
+                out.push((Found { element: i, columns: vec![], maybe: vec![], steps: s.steps as usize, by, next_to, coarse: s.coarse }, 0));
             }
             if let Some(k) = k {
                 let (f, seen) = &mut out[n];
                 *seen += 1;
-                // Once some are known exactly, the rest would only add doubt.
-                if f.coarse == s.coarse {
-                    f.columns.push(self.m[i].fields[k].name.clone());
-                }
+                // Exact ones come first, so any doubt is about the rest.
+                let list = if f.coarse == s.coarse { &mut f.columns } else { &mut f.maybe };
+                list.push(self.m[i].fields[k].name.clone());
             }
         }
         for (f, seen) in &mut out {
@@ -439,6 +449,24 @@ impl<'a> Graph<'a> {
         let mut out: Vec<Found> = out.into_iter().map(|o| o.0).collect();
         out.sort_by_key(|f| f.steps);
         out
+    }
+
+    /// Keeps the doubtful columns that something really could reach. A question
+    /// about a whole dataset goes by lines, even past columns that say where
+    /// they come from, so this walks again by what the columns say.
+    fn doubt(&self, found: &mut [Found], starts: &[Start], way: Way) {
+        if !way.whole || found.iter().all(|f| f.maybe.is_empty()) {
+            return;
+        }
+        // Nothing arrives at a dataset except through its columns.
+        let real = |p: u32| !way.up || self.is_column(p) || self.place(p).is_none_or(|(i, _)| self.columns(i).is_empty());
+        let starts: Vec<Start> = starts.iter().copied().filter(|s| real(s.0)).collect();
+        let mut w = Walk::default();
+        self.walk(&mut w, &starts, Way { whole: false, ..way }, &never, &mut { usize::MAX });
+        for f in found {
+            let (e, base) = (&self.m[f.element], self.base[f.element.0 as usize]);
+            f.maybe.retain(|c| e.fields.iter().position(|x| x.name == *c).is_some_and(|k| w.at(base + k as u32).is_some()));
+        }
     }
 
     /// The step that led to a point's element, and where it came from.
@@ -527,7 +555,8 @@ pub fn trace(m: &Model, of: &Target, up: bool) -> Traced {
     if column.is_some() {
         skip.remove(&i);
     }
-    let found = g.found(&w, way, &skip, column);
+    let mut found = g.found(&w, way, &skip, column);
+    g.doubt(&mut found, &starts, way);
     let mut lines: BTreeSet<usize> = g.lines(&w, &w).collect();
     let mut through = Vec::new();
     if column.is_some() {
@@ -583,7 +612,9 @@ pub fn impact(m: &Model, of: &Target) -> Impact {
         let way = Way { up: false, whole: true, columns: true };
         let mut w = Walk::default();
         g.walk(&mut w, &starts, way, &never, &mut { usize::MAX });
-        g.found(&w, way, &skip, None)
+        let mut found = g.found(&w, way, &skip, None);
+        g.doubt(&mut found, &starts, way);
+        found
     };
     let mut owners: BTreeMap<&str, Vec<Id>> = BTreeMap::new();
     for f in rests.iter().chain(&found).filter(|f| !m[f.element].owner.is_empty()) {
@@ -715,7 +746,7 @@ fn join(s: &mut Stage) {
 
 /// Marks every element and column that a class reaches, and says how it got
 /// there. A class on a column goes where that column goes. One on an element
-/// is about everything in it, unless a column there says it for itself.
+/// is about everything in it, except a column that masks it.
 fn mark(s: &mut Stage) {
     let m = s.model();
     let known: BTreeSet<&str> = m.classes.iter().map(|c| c.name.as_str()).collect();
@@ -748,9 +779,7 @@ fn mark(s: &mut Stage) {
                     continue;
                 }
                 starts.push(if i == e { (leaves(e), NONE, Hop::Part) } else { (leaves(i), leaves(e), Hop::Inside) });
-                if !g.columns(i).any(|p| said.contains(&p)) {
-                    starts.extend(g.columns(i).filter(|p| !masked.contains(p)).map(|p| (p, leaves(e), Hop::Inside)));
-                }
+                starts.extend(g.columns(i).filter(|p| !masked.contains(p) && !said.contains(p)).map(|p| (p, leaves(e), Hop::Inside)));
                 todo.extend(m[i].children.iter().filter(|c| g.held[c.0 as usize]));
             }
         }

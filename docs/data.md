@@ -55,7 +55,7 @@ daily = dataset "Trips by day" { retention "a while" }
 
 ## Columns
 
-A column is a name, a colon and a type. Braces hold the rest.
+A column is a name, a colon and a type. Braces hold the rest. Settings have no colon, so `owner finance` says who owns the table, and `owner: string` is a column called `owner`.
 
 ```mermarch
 show columns
@@ -79,7 +79,7 @@ trips = dataset "Trips" {
 | `-> entity` | After the type. This column [identifies something](terms.md), such as a customer |
 | `unit` | What it's measured in, such as `AUD` or `km` |
 | `means` | The [agreed term](terms.md) it stands for |
-| `null` | What an empty value means |
+| `null` | What an empty value means. `null yes` says it can be empty and no more, and `null no` that it never is, as when you leave it out |
 | `values` | The values it can hold |
 | `balance yes` | It's a level at a moment, such as stock on hand, so adding it up over dates is wrong |
 | `watermark yes` | It says which rows are new, for a pipeline that loads only those |
@@ -118,13 +118,15 @@ trips = dataset "Trips" {
 }
 ```
 
-`fee` is now a `decimal(18, 2)` in dollars everywhere, and one line changes all of them. A type can hold anything a column can except `key` and `from`, and can build on another type. What a column says for itself wins.
+`fee` is now a `decimal(18, 2)` in dollars everywhere, and one line changes all of them. A type can hold anything a column can except `key` and `from`, and can build on another type. What a column says for itself wins, except that classes add up. A column of a type with `class pii` has that class whatever else it says, until it says `masks pii`.
+
+A type name that's nearly one of yours, such as `mony`, gets a warning.
 
 ## Keys and grain
 
 `key` marks the primary key. Put it on several columns for a key made of several.
 
-`grain` says in words the model can check what one row is. It names columns, or an [entity](terms.md) one of the columns identifies.
+`grain` says in words the model can check what one row is. It names columns, or an [entity](terms.md) that a column points to or whose key is here.
 
 ```mermarch
 show columns
@@ -154,6 +156,23 @@ checks = dataset "Safety checks" {
   bike_id: string key
   checked_on: date key
 }
+```
+
+## Change a column in one environment
+
+Write the column again in an [environment](environments.md), with only what differs. Its other settings stay.
+
+```mermarch
+show columns
+class pii "Personal data"
+riders = dataset "Riders" {
+  rider_id: string key
+  email: string { class pii; null "never gave one" }
+}
+environment test "Test" {
+  extend riders { email: string { masks pii; how "made-up addresses" } }
+}
+use test
 ```
 
 ## What to show

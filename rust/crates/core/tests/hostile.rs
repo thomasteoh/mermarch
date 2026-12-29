@@ -7,7 +7,7 @@ use std::time::Instant;
 
 /// Everything a caller can do with a file, whatever is in it.
 fn all(src: &str) -> bool {
-    let options = CompileOptions { env: Some("prod".into()), view: Some("v".into()), strict: true, today: Date::read("2026-12-25") };
+    let options = CompileOptions { env: Some("prod".into()), view: Some("v".into()), draws: None, strict: true, today: Date::read("2026-12-25") };
     let strict = stages(src, &options);
     let options = CompileOptions::default();
     let c = stages(src, &options);
@@ -43,7 +43,7 @@ fn stages(src: &str, options: &CompileOptions) -> Compiled {
     st.settle();
     st.choose();
     st.resolve();
-    st.govern();
+    st.govern("test");
     for r in st.model().checks.clone() {
         for f in st.matches(&r.each, &r.vars) {
             r.needs.iter().for_each(|n| {

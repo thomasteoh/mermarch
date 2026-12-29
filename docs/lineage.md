@@ -119,7 +119,7 @@ Lineage follows only the lines data moves along. For `reads` it goes against the
 | `<-[data]->` | Both ways |
 | `->`, `calls`, `grants`, `runs_on` and the rest | Not at all |
 
-So a plain arrow, which is a request, never appears in a trace. If a trace is missing a step, that's the first thing to check. The other is a formula: a [metric](terms.md) is fed by the columns its formula names.
+So a plain arrow, which is a request, never appears in a trace. If a trace is missing a step, that's the first thing to check. The other is a formula: a [metric](terms.md) is fed by the columns its formula names, and by no others when it names them all.
 
 ## Follow it up or down
 
@@ -131,6 +131,8 @@ mermarch trace sales.mermarch shop.sales.amount down
 ```
 
 Each line gives the number of steps, the element and columns, what it is, and how it was reached: by a `from` or by a line, and next to what. `through` lists pipelines the columns pass that say nothing about columns themselves.
+
+`perhaps` comes before columns that don't say where they come from, when others in the same dataset do. They could be touched as well.
 
 The report is `coarse`, because it lists no columns. `daily.region` isn't in the second answer, because `from` says it comes from the stores.
 
