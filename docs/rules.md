@@ -147,6 +147,15 @@ rule owned "Every database has an owner" {
 }
 ```
 
+A rule in the drawing's own file gets a warning when its first `for` line matches nothing, because it passes without checking anything:
+
+```{.mermarch .fails}
+orders = dataset "Orders"
+rule owned "Every database has an owner" { for d in every database; needs d.owner }
+```
+
+Only `every` gets this. There's no warning when a rule without `needs` finds nothing to complain about, when the rule comes from an included file, or when the file has environments, since one may add what the rule is for.
+
 A rule is read in full before it runs, so a mistake shows up even when nothing matches yet. A class, tag or setting that nothing has gets a warning, because `c has pi` would quietly pass every column:
 
 ```{.mermarch .fails}
@@ -282,10 +291,12 @@ waive owned on old {
 
 | Part | What it's for |
 |---|---|
-| `waive RULE on ELEMENT` | One rule, for one element or one column. It covers everything inside a container |
+| `waive RULE on ELEMENT` | One rule, for one element or one column. On a container, it covers problems about anything inside |
 | `because` | The reason |
 | `by` | Who agreed |
 | `until` | The last day it counts |
+
+A problem is about what the first `for` line matched. If a rule has a second one, such as `for r in d.granted_to`, a waiver on a container of roles doesn't excuse the datasets they reach. Name the role itself, or the dataset.
 
 All three are needed, since an exception with no end is a rule change nobody admitted to:
 

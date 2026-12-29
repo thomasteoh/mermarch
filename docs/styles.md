@@ -61,6 +61,7 @@ A few details worth knowing:
 - A rule about a kind covers what's built on it. `style database` also matches `azure.sql_database`, and `style azure` matches every kind that starts with `azure.`.
 - Domains and owners pass from a container to what's inside it, and a rule about either matches the elements inside. The container itself keeps its own look, or a group owned by Finance would hide its contents behind a block of colour.
 - A rule about a tone, status, tag or kind does match a container.
+- `style status live` matches every element without a status as well, as rules do. A container has to say `status live` itself.
 - A container that [`depth`](showing-less.md) closes is drawn as a card. It takes the rules for `all` and then the ones for `containers`.
 - `style owner ""` matches elements with no owner, and `style domain ""` those with no domain.
 - `style entity` and `style term` match the cards for [entities](entities.md) and [terms](meaning.md). Rules for `all`, an owner or a domain match those cards too.

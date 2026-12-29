@@ -261,7 +261,7 @@ include "scheme.mermarch"
 A few rules are worth knowing.
 
 - A named view starts from the file's own settings, then changes what you list. If the file says `lines data`, so does each view, until a view says `lines all`.
-- `only` in a view replaces the file's `only`. It doesn't narrow it further.
+- `only` in a view replaces the file's `only`. It doesn't narrow it further. The same goes for an environment's `only`, and for the file you draw over the ones it includes.
 - When a view asks for `as`, `focus`, `trace` or `why`, the file's own choice of those gives way.
 - `depth all`, `only all`, `lines all`, `show none` and `follow none` undo what the file asks for.
 - A `theme` named in a view starts clean, without the changes the file makes to its own theme.

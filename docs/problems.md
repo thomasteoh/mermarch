@@ -1136,7 +1136,7 @@ rule kept_out "No personal data" { for c in every column where c has pi }
 
 ### W813: a waiver that isn't needed
 
-Nothing on the element breaks the rule, or nothing here has that name.
+Nothing on the element breaks the rule, or nothing here has that name. You also get this for a waiver on a container that holds something the rule looks at, but not what the problem is about.
 
 ```{.mermarch .fails today=2026-12-26}
 rule owned "Every dataset has an owner" {
@@ -1146,6 +1146,20 @@ rule owned "Every dataset has an owner" {
 orders = dataset "Orders" { owner "Data team" }
 waive owned on orders { because "Moving teams"; by "Head of data"; until "2027-06-30" }
 ```
+
+### W814: a rule with nothing to check
+
+The first `for` line of the rule matches nothing, so the rule passes without checking anything. Often it asks for the wrong kind.
+
+```{.mermarch .fails}
+rule owned "Every database has an owner" {
+  for d in every database
+  needs d.owner
+}
+orders = dataset "Orders"
+```
+
+Rules from an included file don't get this, and nor does a file with environments.
 
 ### W820: a control with no evidence
 

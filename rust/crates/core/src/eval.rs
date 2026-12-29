@@ -66,6 +66,15 @@ struct Picking {
     focus: bool,
     refs: Vec<Ref>,
     env: Env,
+    from: Writer,
+}
+
+/// Where an `only` was written. A later one replaces those of an earlier one.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Writer {
+    Include,
+    Main,
+    Environment,
 }
 
 pub(crate) struct Eval<'a> {
@@ -464,7 +473,15 @@ impl Eval<'_> {
     /// Looks up names that can be anywhere in the finished model.
     pub fn resolve_names(&mut self) {
         let old = self.bad.len();
-        for p in std::mem::take(&mut self.picks) {
+        let mut picks = std::mem::take(&mut self.picks);
+        picks.sort_by_key(|p| p.from);
+        let mut from = None;
+        for p in picks {
+            // Several lines in one place add up.
+            if !p.focus && from.replace(p.from).is_some_and(|f| f != p.from) {
+                self.m.ask.only.clear();
+                self.asked.remove("only");
+            }
             let r = self.pick(&p);
             self.file_asks(if p.focus { "focus" } else { "only" }, r);
         }
@@ -631,7 +648,14 @@ impl Eval<'_> {
                     return fail("E214", &s.at, "`focus` takes the name of one element");
                 }
                 self.spend(refs.len(), &s.at);
-                self.picks.push(Picking { at: s.at.clone(), focus: *focus, refs: refs.clone(), env: env.clone() });
+                let from = if self.within {
+                    Writer::Environment
+                } else if self.including > 0 {
+                    Writer::Include
+                } else {
+                    Writer::Main
+                };
+                self.picks.push(Picking { at: s.at.clone(), focus: *focus, refs: refs.clone(), env: env.clone(), from });
             }
             Node::Field(f) => self.field(s, f, scope, env)?,
             Node::For { var, list, cond, body } => {
@@ -1738,7 +1762,7 @@ impl Eval<'_> {
     }
 
     pub fn pick_now(&mut self, at: &Span, focus: bool, refs: &[Ref], env: &Env) -> Result<()> {
-        self.pick(&Picking { at: at.clone(), focus, refs: refs.to_vec(), env: env.clone() })
+        self.pick(&Picking { at: at.clone(), focus, refs: refs.to_vec(), env: env.clone(), from: Writer::Main })
     }
 
     /// Notes a fault in what the file itself asks to see. Named views can ask

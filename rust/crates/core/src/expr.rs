@@ -161,6 +161,56 @@ impl Links {
             }
         }
     }
+
+    /// What `from` finds, and through roles inside roles as well. Joining a
+    /// role gives what that role has, so a rule that saw one step would miss
+    /// people. `grants` and `granted_to` add only roles, because `p.grants`
+    /// is how a rule finds what was granted straight to a person.
+    fn reach(&self, m: &Model, of: Id, name: &'static str, spend: impl Fn(usize) -> Result<()>) -> Result<Vec<Id>> {
+        let own = self.from(m, of, name);
+        spend(1 + own.len())?;
+        let role = |i: Id| m.is(i, "role");
+        let next = match name {
+            "members" | "member_of" => return self.joined(m, of, name, spend),
+            "granted_to" => "members",
+            "grants" if role(of) => "member_of",
+            _ => return Ok(own),
+        };
+        let mut seen: BTreeSet<Id> = own.iter().copied().collect();
+        let mut out = own;
+        let starts = if name == "grants" { vec![of] } else { out.clone() };
+        for i in starts {
+            for r in self.joined(m, i, next, &spend)?.into_iter().filter(|r| role(*r)) {
+                let more = if name == "grants" { self.from(m, r, name) } else { vec![r] };
+                spend(1 + more.len())?;
+                out.extend(more.into_iter().filter(|i| seen.insert(*i)));
+            }
+        }
+        Ok(out)
+    }
+
+    /// Everyone in a role or team, or every role someone is in, at any depth.
+    fn joined(&self, m: &Model, of: Id, name: &'static str, spend: impl Fn(usize) -> Result<()>) -> Result<Vec<Id>> {
+        let who = |i: Id| ["role", "team", "person"].iter().any(|k| m.is(i, k));
+        let (mut out, mut seen, mut todo) = (Vec::new(), BTreeSet::from([of]), vec![of]);
+        while let Some(i) = todo.pop() {
+            let mut near = self.from(m, i, name);
+            // Whoever is inside a role or a team belongs to it.
+            if name == "members" && who(i) {
+                near.extend(m.walk(i).into_iter().filter(|c| who(*c)));
+            } else if name == "member_of" && who(i) {
+                near.extend(std::iter::successors(m[i].parent, |p| m[*p].parent).filter(|p| *p != ROOT && who(*p)));
+            }
+            spend(1 + near.len())?;
+            for n in near {
+                if seen.insert(n) {
+                    out.push(n);
+                    todo.push(n);
+                }
+            }
+        }
+        Ok(out)
+    }
 }
 
 /// What an expression can see.
@@ -731,9 +781,7 @@ fn leads(i: Id, name: &str, at: &Span, cx: Cx) -> Result<Vec<Id>> {
         return fail("E228", at, format!("`{name}` follows connections, so it works only in patterns and rules, which run after everything is declared"));
     };
     let Some((r, inverse)) = relation_word(name) else { return Ok(vec![]) };
-    let all = links.from(m, i, if inverse { r.inverse } else { r.name });
-    cx.steps.part(1 + all.len(), at)?;
-    Ok(all)
+    links.reach(m, i, if inverse { r.inverse } else { r.name }, |n| cx.steps.part(n, at))
 }
 
 fn call(name: &str, args: &[Expr], e: &Expr, cx: Cx) -> Result<Val> {

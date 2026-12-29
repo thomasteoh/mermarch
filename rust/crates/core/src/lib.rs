@@ -98,7 +98,7 @@ pub fn compile_with(name: &str, source: &str, loader: &dyn Loader, options: &Com
     s.choose();
     s.resolve();
     lineage::infer(&mut s);
-    s.govern();
+    s.govern(name);
     let mut c = s.finish();
     // One missing bracket can set off the same complaint many times.
     let mut seen = std::collections::BTreeSet::new();

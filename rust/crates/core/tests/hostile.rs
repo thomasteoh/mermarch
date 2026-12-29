@@ -43,7 +43,7 @@ fn stages(src: &str, options: &CompileOptions) -> Compiled {
     st.settle();
     st.choose();
     st.resolve();
-    st.govern();
+    st.govern("test");
     for r in st.model().checks.clone() {
         for f in st.matches(&r.each, &r.vars) {
             r.needs.iter().for_each(|n| {

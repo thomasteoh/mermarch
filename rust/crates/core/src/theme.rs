@@ -894,7 +894,10 @@ pub fn dress(m: &mut Model, t: &Theme) -> Vec<Diagnostic> {
             look_up("owner", &e.owner);
         }
         look_up("tone", e.tone.map_or("", |t| t.word()));
-        look_up("status", e.status.map_or("", |s| s.word()));
+        // Rules call a card without a status live, and so does a style. A
+        // container is coloured only when it says so itself.
+        let card = !inside && e.hidden == 0 && ![ENTITY, TERM].iter().any(|w| e.path.starts_with(w));
+        look_up("status", e.status.or(card.then_some(Status::Live)).map_or("", |s| s.word()));
         e.tags.iter().for_each(|t| look_up("tag", t));
         e.style.names.iter().for_each(|n| look_up("name", n));
         // These are words of the language and not kinds, so they read as names.

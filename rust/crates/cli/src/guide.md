@@ -176,6 +176,8 @@ sam -[member_of]-> analysts -[grants]-> spare "Read only"
 - A rule needs `needs`, a condition that must hold, or finds everything its `for` lines match when there's no `needs`. Narrow with `where`.
 - To stop personal data reaching a place: `for c in every column where c has pii and c.dataset.tone == gold`, then `says "{c.path} holds personal data"`. `has` includes a class that arrived through `from`.
 - In a rule, a name without quotes is an element, by its whole path: `for w in [web, core.api]`, `where d != core.trips`, `needs d governed_by policy1`. Settings always start with the variable, so `where d.tone == gold`, never `where tone == gold`.
+- Rules see roles inside roles: `d.granted_to`, `r.grants`, `r.members` and `p.member_of` go to any depth. `p.grants` on a person is only what was granted straight to them.
+- A waiver on a container covers problems about what's inside it, and a problem is about what the first `for` matched.
 - `severity warning` makes a rule warn and not fail.
 - Requirements and decisions are drawn like anything else. A view leaves them out with `only`, or with `lines requests, data`.
 - `pattern` adds the same answer wherever a requirement applies. Read about it in the docs before you use one.

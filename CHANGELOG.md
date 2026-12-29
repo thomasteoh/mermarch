@@ -63,6 +63,9 @@ Mermarch follows semantic versioning. Until 1.0, a minor version can change the 
 
 ### Rules, data and access
 
+- Rules see roles inside roles. `granted_to`, `grants`, `members` and `member_of` used to stop after one step, so a rule could miss someone who got in through a second role. People inside a team's braces count as its members too.
+- A waiver on a container covers only problems about something inside it. It used to excuse anything the rule had matched alongside.
+- A rule whose first `for` line matches nothing gets a warning, `W814`.
 - Rules read more of the design correctly. `true` equals `yes`, an element with no status is `live`, `has` sees ordinary settings and columns, a line to a container counts for what's in it, versions compare part by part, and negative numbers and units such as `0.7s` and `700ms` compare as they should.
 - A second `class`, `values` or `masks` line on a column adds to the first.
 - `diff` reports changes to rules, waivers, controls and patterns.
@@ -85,6 +88,8 @@ Mermarch follows semantic versioning. Until 1.0, a minor version can change the 
 
 ### Drawing
 
+- `style status live` also matches elements with no status, as rules do.
+- An `only` in an environment, or in a file that includes others, replaces the earlier one. They used to add up.
 - PNG export is about three times as fast, takes a tenth of the memory for a large drawing, and makes files about a quarter smaller.
 - In the entities and meaning views, the cards for entities and terms no longer copy the colours of the first table. `style entity` and `style term` set them.
 - `style containers` also colours a container that `depth` or `focus` draws as a card, and an `icon` in a style takes the place of one from a kind of your own.
