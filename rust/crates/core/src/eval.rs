@@ -102,6 +102,8 @@ pub(crate) struct Eval<'a> {
     pub extends: Vec<Extending>,
     /// Set while an `extend` runs, and true when it may change a setting.
     pub adding: Option<bool>,
+    /// Lists that this `extend` in an environment has already replaced.
+    pub swapped: BTreeSet<(Id, String)>,
     pub shared: BTreeMap<String, Shared>,
     pub within: bool,
     pub wanted: Option<(String, Span)>,
@@ -153,6 +155,7 @@ pub(crate) fn begin<'a>(name: &str, source: &str, loader: &'a dyn Loader, option
         walls: BTreeSet::new(),
         extends: vec![],
         adding: None,
+        swapped: BTreeSet::new(),
         shared: BTreeMap::new(),
         within: false,
         wanted: None,
@@ -520,7 +523,7 @@ impl Eval<'_> {
             let say = if name == "view" { "write `as layers` inside a named view".into() } else { format!("`{name}` is shared by every view, so it belongs outside them") };
             return fail("E213", at, say);
         }
-        if self.adding == Some(false) && !matches!(name, "tag" | "ref" | "class" | "style") {
+        if self.adding != Some(true) && !matches!(name, "tag" | "ref" | "class" | "style") {
             self.unsaid(name, at, n)?;
         }
         if TOP.contains(&name) && !top {
@@ -786,7 +789,8 @@ impl Eval<'_> {
 
     /// Reads the settings inside a block such as a term's.
     pub fn settings(&mut self, body: &[Stmt], env: &Env, what: &str, allowed: &[&str], many: &[&str]) -> Result<BTreeMap<String, (Span, Vec<String>)>> {
-        let mut out = BTreeMap::new();
+        use std::collections::btree_map::Entry;
+        let mut out: BTreeMap<String, (Span, Vec<String>)> = BTreeMap::new();
         for s in body {
             let Node::Set { name, args, body: None } = &s.node else {
                 return fail("E216", &s.at, format!("{what} can set {}", allowed.join(", ")));
@@ -799,7 +803,13 @@ impl Eval<'_> {
             if v.len() != 1 && !many.contains(&name.as_str()) {
                 return fail("E214", &s.at, format!("`{name}` takes one value, put it in quotes"));
             }
-            out.insert(name.clone(), (s.at.clone(), v));
+            match out.entry(name.clone()) {
+                Entry::Vacant(e) => drop(e.insert((s.at.clone(), v))),
+                // A list grows. For anything else, the last one winning would
+                // hide a disagreement.
+                Entry::Occupied(mut e) if many.contains(&name.as_str()) => e.get_mut().1.extend(v),
+                Entry::Occupied(e) => return fail("E206", &s.at, format!("`{name}` is already set at {}", e.get().0)),
+            }
         }
         Ok(out)
     }

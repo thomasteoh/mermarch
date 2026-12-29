@@ -31,10 +31,18 @@ pub fn subset(data: &[u8], used: &BTreeSet<char>) -> Option<Vec<u8>> {
     let at = |g: usize| if long { u32_at(loca, g * 4) } else { u16_at(loca, g * 2) * 2 };
     let map: Vec<(u32, u16)> = used.iter().filter_map(|&c| face.glyph_index(c).map(|g| (c as u32, g.0))).collect();
     let mut keep = BTreeSet::from([0usize]);
-    let mut todo: Vec<usize> = map.iter().map(|m| m.1 as usize).chain([0]).collect();
+    let mut todo: Vec<usize> = map.iter().map(|m| m.1 as usize).chain([0]).collect::<BTreeSet<_>>().into_iter().collect();
+    keep.extend(&todo);
+    let mut total = 0;
     while let Some(g) = todo.pop() {
         keep.insert(g);
         let d = glyf.get(at(g)..at(g + 1))?;
+        // Outlines never overlap in a real font. A made up one could ask for
+        // the same bytes thousands of times.
+        total += d.len();
+        if total > glyf.len() {
+            return None;
+        }
         // An accented letter is made of other glyphs.
         if u16_at(d, 0) >= 0x8000 {
             let mut i = 10;
@@ -109,6 +117,10 @@ pub fn subset(data: &[u8], used: &BTreeSet<char>) -> Option<Vec<u8>> {
 /// nothing measures those.
 pub fn unkerned(data: &[u8]) -> Vec<u8> {
     let n = u16_at(data, 4);
+    // Tables that overlap would come out larger than the font.
+    if (0..n).map(|i| u32_at(data, 12 + i * 16 + 12)).fold(0usize, usize::saturating_add) > data.len() {
+        return data.to_vec();
+    }
     let tables: Option<Vec<(&[u8; 4], Vec<u8>)>> = (0..n)
         .map(|i| {
             let r = 12 + i * 16;
@@ -180,9 +192,14 @@ fn postscript(data: &[u8], face: &Face, cff: &[u8], used: &BTreeSet<char>) -> Op
         }
     }
     // A private dictionary finds its subroutines by distance.
+    let mut total = 0;
     for d in &dicts {
         let Some(i) = d.iter().position(|n| n.op == 18 && n.last) else { continue };
         let (size, at) = (usize::try_from(d.get(i.checked_sub(1)?)?.value).ok()?, usize::try_from(d[i].value).ok()?);
+        total += size;
+        if total > 4 * cff.len() {
+            return None;
+        }
         if let Some(subrs) = one(&numbers(cff, at..at.checked_add(size)?)?, 19)
             && at < start
             && at.checked_add(usize::try_from(subrs.value).ok()?)? > start
@@ -344,4 +361,34 @@ fn pack(kind: [u8; 4], tables: &[(&[u8; 4], Vec<u8>)]) -> Vec<u8> {
     let check = 0xB1B0_AFBAu32.wrapping_sub(sum(&out));
     out[head + 8..head + 12].copy_from_slice(&check.to_be_bytes());
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A small font can say that every letter is the whole file, which comes to
+    /// more than memory.
+    #[test]
+    fn overlapping_outlines_are_not_copied() {
+        let used: BTreeSet<char> = ('!'..='~').collect();
+        let font = crate::fonts::SANS;
+        let cut = subset(font, &used).unwrap();
+        assert!(cut.len() < font.len());
+        let place = |tag: &[u8]| (0..u16_at(font, 4)).map(|i| 12 + i * 16).find(|&r| font[r..r + 4] == *tag).map(|r| (r, u32_at(font, r + 8), u32_at(font, r + 12))).unwrap();
+        let ((head, _, _), (_, loca, long), (_, _, glyf)) = (place(b"head"), place(b"loca"), place(b"glyf"));
+        let mut bad = font.to_vec();
+        bad[u32_at(font, head + 8) + 51] = 1;
+        for (i, at) in (loca..loca + long / 4 * 4).step_by(4).enumerate() {
+            bad[at..at + 4].copy_from_slice(&(if i % 2 == 0 { 0 } else { glyf as u32 }).to_be_bytes());
+        }
+        assert!(subset(&bad, &used).is_none());
+        // Every table is the whole file.
+        for i in 0..u16_at(font, 4) {
+            let r = 12 + i * 16;
+            bad[r + 8..r + 12].fill(0);
+            bad[r + 12..r + 16].copy_from_slice(&(font.len() as u32).to_be_bytes());
+        }
+        assert_eq!(unkerned(&bad).len(), font.len());
+    }
 }

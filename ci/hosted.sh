@@ -15,11 +15,13 @@ for r in json.load(open(sys.argv[1])):
     for a in r["assets"]:
         m = re.fullmatch(r"mermarch-wasm-(\d+\.\d+\.\d+)\.tgz", a["name"])
         if m and not r["draft"] and not r["prerelease"]:
-            print(m[1], a["browser_download_url"])
+            print(m[1], a["name"], a["browser_download_url"], next(s["browser_download_url"] for s in r["assets"] if s["name"] == "SHA256SUMS"))
 P
-while read -r version url; do
-    curl -fsSL --retry 3 -o "$work/one.tgz" "$url"
+while read -r version name url sums; do
+    curl -fsSL --retry 3 -o "$work/$name" "$url"
+    curl -fsSL --retry 3 -o "$work/sums" "$sums"
+    (cd "$work" && grep -F "  $name" sums | sha256sum --check --strict --quiet) || { echo "$name isn't the file that was released" >&2; exit 1; }
     mkdir -p "$out/$version"
-    tar xzf "$work/one.tgz" -C "$out/$version" --strip-components 1
+    tar xzf "$work/$name" -C "$out/$version" --strip-components 1
     echo "js/$version"
 done <"$work/found"

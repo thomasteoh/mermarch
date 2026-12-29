@@ -352,6 +352,9 @@ pub fn simplify(pts: &[Point]) -> Vec<Point> {
 }
 
 const HOP: f64 = 5.0;
+/// Past this many crossings a drawing is a solid block of lines, and nobody
+/// could pick out a hop.
+const MOST_CROSSINGS: usize = 5_000_000;
 
 /// The horizontal line hops over the vertical one, everywhere, so a hop always
 /// means "these aren't connected". Upright stretches are looked up by position.
@@ -368,7 +371,8 @@ fn crossings(lines: &[Placed], width: f64, height: f64) -> Vec<Vec<Hop>> {
         }
     }
     let mut over: Vec<f64> = Vec::new();
-    lines
+    let mut left = MOST_CROSSINGS;
+    let all = lines
         .iter()
         .enumerate()
         .map(|(i, p)| {
@@ -382,12 +386,16 @@ fn crossings(lines: &[Placed], width: f64, height: f64) -> Vec<Vec<Hop>> {
                 }
                 let (lo, hi) = (s[0].x.min(s[1].x) + HOP, s[0].x.max(s[1].x) - HOP);
                 over.clear();
+                if left == 0 {
+                    return out;
+                }
                 near.each(&Rect { x: lo, y: s[0].y, w: (hi - lo).max(0.0), h: 0.0 }, 0.0, |u| {
+                    left -= 1;
                     let u = upright[u];
                     if u.3 != i && u.0 > lo && u.0 < hi && u.1 < s[0].y - 2.0 && u.2 > s[0].y + 2.0 {
                         over.push(u.0);
                     }
-                    true
+                    left > 0
                 });
                 over.sort_by(f64::total_cmp);
                 for &x in &over {
@@ -400,7 +408,9 @@ fn crossings(lines: &[Placed], width: f64, height: f64) -> Vec<Vec<Hop>> {
             }
             out
         })
-        .collect()
+        .collect();
+    // A few lines that hop and others that don't would say the wrong thing.
+    if left == 0 { vec![vec![]; lines.len()] } else { all }
 }
 
 /// Repeats the direction partway along long lines, and on every curve, which

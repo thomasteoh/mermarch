@@ -499,6 +499,7 @@ impl Eval<'_> {
                         Ok((names, Some((id, used)))) if used == names.len() => {
                             some = true;
                             self.adding = Some(x.over);
+                            self.swapped.clear();
                             self.run(&x.body, id, &x.env, &x.dir);
                             self.adding = None;
                         }
@@ -611,7 +612,7 @@ impl Eval<'_> {
         if block || args.is_empty() || (def.is_some() && args.len() > 1) {
             return fail("E214", at, format!("`{name}` takes one value"));
         }
-        if self.adding == Some(false) {
+        if self.adding != Some(true) {
             self.unsaid(name, at, n)?;
         }
         let mut vals = Vec::new();
@@ -647,13 +648,26 @@ impl Eval<'_> {
             return Ok(());
         }
         let v: Vec<String> = args.iter().map(|a| flat(a, self.cx(env))).collect::<Result<_>>()?;
-        let d = &mut self.m.decisions[i];
-        match name {
-            "choose" => d.choose.extend(v),
-            "over" => d.over.extend(v),
-            _ if v.len() > 1 => return fail("E214", at, "`because` takes one value, put it in quotes"),
-            _ => d.because = v.concat(),
+        if name == "because" {
+            if v.len() > 1 {
+                return fail("E214", at, "`because` takes one value, put it in quotes");
+            }
+            if self.adding != Some(true) {
+                self.unsaid(name, at, n)?;
+            }
+            self.say(name, at, n);
+            self.m.decisions[i].because = v.concat();
+            return Ok(());
         }
+        // An environment decides again, so its choice takes the place of the
+        // shared one. Anywhere else a list only grows.
+        let fresh = self.adding == Some(true) && self.swapped.insert((n, name.into()));
+        let d = &mut self.m.decisions[i];
+        let list = if name == "choose" { &mut d.choose } else { &mut d.over };
+        if fresh {
+            list.clear();
+        }
+        list.extend(v);
         Ok(())
     }
 
@@ -862,7 +876,13 @@ impl Eval<'_> {
                     let Some(r) = as_ref(e) else { return fail("E214", &e.at, "`from` takes the names of columns, such as `from erp.invoices.id`") };
                     match self.target(&r, scope, &env) {
                         Ok(t) if !self.is_gone(t.element) => self.m[scope].fields[field].from.push(t),
-                        Ok(t) => self.m[scope].fields[field].lost.push(t.path),
+                        Ok(t) => {
+                            if !self.is_gone(scope) {
+                                let name = crate::expr::column_path(&self.m, scope, field);
+                                self.bad.push(Diagnostic::warning("W708", &at, format!("`{name}` comes from `{}`, which this environment leaves out", t.path)));
+                            }
+                            self.m[scope].fields[field].lost.push(t.path);
+                        }
                         Err(e) => {
                             let lost = crate::expr::written(&r, self.cx(&env))?;
                             self.m[scope].fields[field].lost.push(lost);

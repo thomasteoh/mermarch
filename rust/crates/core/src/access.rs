@@ -55,12 +55,16 @@ impl<'a> Access<'a> {
         self.m.is(i, "role")
     }
 
-    /// Everyone who has what `to` has, with the roles in between. Roles that
-    /// join each other in a circle are visited once.
+    /// Everyone who has what `to` has, with the roles in between. Someone comes
+    /// once for each way they join, because each has to be closed to keep them
+    /// out. From there it's the shortest way, so roles inside roles can't
+    /// multiply the list. Roles that join each other in a circle are visited once.
     pub fn members(&self, to: Id) -> Vec<(Id, Vec<Id>)> {
         // Each step remembers where it came from, so no path is copied.
         let mut from: BTreeMap<Id, Option<Id>> = BTreeMap::from([(to, None)]);
-        let (mut todo, mut out) = (VecDeque::from([to]), Vec::new());
+        // Every way in from each, where `from` has only the first.
+        let mut ways: BTreeMap<Id, Vec<Id>> = BTreeMap::new();
+        let (mut todo, mut ends) = (VecDeque::from([to]), Vec::new());
         while let Some(i) = todo.pop_front() {
             // A line to a container is about everything in it.
             let around = std::iter::successors(Some(i), |i| self.m[*i].parent).filter(|i| *i != ROOT);
@@ -69,6 +73,7 @@ impl<'a> Access<'a> {
             let mut alone = true;
             for n in joined.chain(inside).collect::<Vec<_>>() {
                 alone = false;
+                ways.entry(n).or_default().push(i);
                 if let std::collections::btree_map::Entry::Vacant(e) = from.entry(n) {
                     e.insert(Some(i));
                     todo.push_back(n);
@@ -78,14 +83,30 @@ impl<'a> Access<'a> {
             if group || (self.is_role(i) && !alone) {
                 continue;
             }
-            let up = |i: &Id| from.get(i).copied().flatten();
-            let mut through: Vec<Id> = std::iter::successors(up(&i), up).take(MOST_ROLES).collect();
-            // The role with the grant always shows, however long the way is.
-            if through.last().is_some_and(|l| *l != to) {
-                through.push(to);
+            ends.push(i);
+        }
+        // Roles in a circle with nobody in them still hold the right.
+        if ends.is_empty() && self.is_role(to) {
+            return vec![(to, vec![])];
+        }
+        let up = |i: &Id| from.get(i).copied().flatten();
+        let mut out = Vec::new();
+        for i in ends {
+            let first = out.len();
+            for next in ways.get(&i).into_iter().flatten().map(|w| Some(*w)).chain((i == to).then_some(None)) {
+                let mut through: Vec<Id> = std::iter::successors(next, up).take(MOST_ROLES).collect();
+                if through.contains(&i) {
+                    continue;
+                }
+                // The role with the grant always shows, however long the way is.
+                if through.last().is_some_and(|l| *l != to) {
+                    through.push(to);
+                }
+                through.retain(|i| self.is_role(*i));
+                if !out[first..].iter().any(|(_, t)| *t == through) {
+                    out.push((i, through));
+                }
             }
-            through.retain(|i| self.is_role(*i));
-            out.push((i, through));
         }
         out
     }

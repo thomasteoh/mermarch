@@ -1,7 +1,7 @@
 //! Works out what expressions are worth. Nothing here changes the model.
 
 use crate::diag::{Diagnostic, Result, Span, fail};
-use crate::kinds::{closest, relation_word};
+use crate::kinds::{LAYERS, Status, Tone, closest, relation_word};
 use crate::model::*;
 use crate::syntax::{Expr, Node, Op, Part, Ref, Seg, Stmt, Value};
 use crate::types::PropType;
@@ -127,11 +127,15 @@ impl Links {
         Self(all)
     }
     /// What an element's own lines lead to, and those of the containers around
-    /// it, because a line to a container is about everything in it.
+    /// it, with everything in what they lead to. A line to or from a container
+    /// is about everything in it, whichever end you ask from.
     pub fn from(&self, m: &Model, mut of: Id, name: &'static str) -> Vec<Id> {
         let (mut out, mut seen) = (Vec::new(), BTreeSet::new());
         loop {
-            out.extend(self.0.get(&(of, name)).into_iter().flatten().filter(|i| seen.insert(**i)));
+            for &i in self.0.get(&(of, name)).into_iter().flatten() {
+                // One to a container is about everything in it as well.
+                out.extend(std::iter::once(i).chain(m.walk(i)).filter(|i| seen.insert(*i)));
+            }
             match m[of].parent {
                 Some(p) if p != ROOT => of = p,
                 _ => return out,
@@ -205,6 +209,13 @@ fn is_set(v: &Val, p: &[String], e: &Expr, cx: Cx) -> Result<bool> {
         },
         _ => false,
     };
+    // Live is what an element is when nobody says, so it isn't set by itself.
+    if let ([up @ .., last], Some(m)) = (p, cx.m)
+        && last == "status"
+        && let Some(Val::E(i)) = lookup(up.iter().map(String::as_str), cx, &e.at)?
+    {
+        return Ok(m[i].status.is_some());
+    }
     Ok(match v {
         Val::S(s) if !words && matches!(&**s, "no" | "false") => false,
         Val::S(s) => !s.trim().is_empty(),
@@ -224,6 +235,15 @@ fn test(a: &Expr, op: &Op, b: &Expr, at: &Span, cx: Cx) -> Result<bool> {
         Op::Relation(name) => return related(&x, name, &y, b, cx),
         _ => {}
     }
+    let (left, right) = (sort(a, cx)?, sort(b, cx)?);
+    for (sort, other) in [(&left, b), (&right, a)] {
+        if let (Sort::Words(all), Some(w)) = (sort, literal(other, cx))
+            && !all.iter().any(|x| x == w)
+        {
+            let near = closest(w, all.iter().map(String::as_str));
+            return Err(Box::new(Diagnostic::error("E227", &other.at, format!("this can be {}, so it's never `{w}`", all.join(", "))).suggest(near)));
+        }
+    }
     let (s, t) = match (&x, &y) {
         // Nobody said, so nothing about it holds.
         (Val::Unset, _) | (_, Val::Unset) => return Ok(*op == Op::Ne),
@@ -235,16 +255,90 @@ fn test(a: &Expr, op: &Op, b: &Expr, at: &Span, cx: Cx) -> Result<bool> {
     };
     cx.steps.part((s.len() + t.len()) / 100, at)?;
     let clash = |why| Box::new(Diagnostic::error("E227", at, why));
+    // What's declared as text isn't weighed up as a number.
+    let text = matches!(left, Sort::Text | Sort::Version) || matches!(right, Sort::Text | Sort::Version);
+    if text && matches!(op, Op::Eq | Op::Ne) {
+        return Ok((s == t) == (*op == Op::Eq));
+    }
     if matches!(op, Op::Eq | Op::Ne) {
         return Ok(values::same(s, t).map_err(clash)? == (*op == Op::Eq));
     }
-    let o = values::compare(s, t).map_err(clash)?;
+    let version = matches!(left, Sort::Version) || matches!(right, Sort::Version);
+    let o = match values::versions(s, t).filter(|_| version) {
+        Some(o) => o,
+        None => values::compare(s, t).map_err(clash)?,
+    };
     Ok(match op {
         Op::Lt => o.is_lt(),
         Op::Le => o.is_le(),
         Op::Gt => o.is_gt(),
         _ => o.is_ge(),
     })
+}
+
+/// How a fact about an element or column compares.
+enum Sort {
+    Text,
+    /// Text that has an order of its own.
+    Version,
+    /// One of a few words.
+    Words(Vec<String>),
+    /// By what it's worth.
+    Other,
+}
+
+fn sort(e: &Expr, cx: Cx) -> Result<Sort> {
+    let (Value::Path(p), Some(m)) = (&e.value, cx.m) else { return Ok(Sort::Other) };
+    let [up @ .., name] = &p[..] else { return Ok(Sort::Other) };
+    if up.is_empty() || !cx.env.contains_key(&up[0]) {
+        return Ok(Sort::Other);
+    }
+    let words = |l: &[&str]| Sort::Words(l.iter().map(|w| w.to_string()).collect());
+    Ok(match lookup(up.iter().map(String::as_str), cx, &e.at)? {
+        Some(Val::E(i)) => match (name.as_str(), m.kinds.prop(&m[i].kind, name).map(|d| &d.of)) {
+            ("tone", _) => words(Tone::WORDS),
+            ("status", _) => words(Status::WORDS),
+            ("layer", _) => words(LAYERS),
+            ("version", _) => Sort::Version,
+            (_, Some(PropType::OneOf(l))) => Sort::Words(l.clone()),
+            (_, Some(PropType::Text)) | ("name" | "label" | "path" | "detail" | "meta" | "tip" | "icon" | "owner" | "domain", _) => Sort::Text,
+            _ => Sort::Other,
+        },
+        Some(Val::C(..)) if !matches!(name.as_str(), "key" | "balance" | "watermark") => Sort::Text,
+        _ => Sort::Other,
+    })
+}
+
+/// A value that's written out where it's compared.
+fn literal<'a>(e: &'a Expr, cx: Cx) -> Option<&'a str> {
+    match &e.value {
+        Value::Path(p) if p.len() == 1 && !cx.env.contains_key(&p[0]) => Some(&p[0]),
+        Value::Str(parts) => match &parts[..] {
+            [Part::Text(s)] => Some(s),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// Settings that are facts about every element, so `props` doesn't hold them.
+const STATED: &[&str] = &["label", "detail", "meta", "tip", "icon", "owner", "domain", "layer", "tone", "unit", "formula", "means", "grain"];
+
+/// Whether a setting has something in it.
+fn stated(v: &Val, name: &str, at: &Span, cx: Cx) -> Result<bool> {
+    let known = match (v, cx.m) {
+        (Val::E(i), Some(m)) if name == "status" => return Ok(m[*i].status.is_some()),
+        (Val::E(_), _) => STATED.contains(&name),
+        (Val::C(..), _) => ["key", "unit", "means", "entity", "null", "values", "balance", "watermark", "how", "masks"].contains(&name),
+        _ => false,
+    };
+    Ok(known
+        && match fact(v, name, at, cx)? {
+            Val::Unset => false,
+            Val::L(l, _) => !l.is_empty(),
+            Val::S(s) => !(s.is_empty() || (matches!(v, Val::C(..)) && matches!(name, "key" | "balance" | "watermark") && &*s == "no")),
+            _ => true,
+        })
 }
 
 /// A list has an item, a record has a field, and an element or column has a
@@ -262,15 +356,16 @@ fn has(x: &Val, y: &Val, at: &Span, cx: Cx) -> Result<bool> {
             l.iter().any(|v| match v {
                 Val::S(s) => **s == *want,
                 Val::E(i) => m.is_some_and(|m| m[*i].path == want),
+                Val::C(i, k) => m.is_some_and(|m| m[*i].fields.get(*k).is_some_and(|f| f.name == want) || column_path(m, *i, *k) == want),
                 _ => false,
             })
         }
         (Val::R(r, _), _) => r.contains_key(&want),
         (Val::E(i), Some(m)) => {
             let e = &m[*i];
-            marked(&e.classes) || e.tags.contains(&want) || e.props.contains_key(&want) || e.fields.iter().any(|f| f.name == want)
+            marked(&e.classes) || e.tags.contains(&want) || e.props.contains_key(&want) || e.fields.iter().any(|f| f.name == want) || stated(x, &want, at, cx)?
         }
-        (Val::C(i, k), Some(m)) => m[*i].fields.get(*k).is_some_and(|f| marked(&f.classes)),
+        (Val::C(i, k), Some(m)) => m[*i].fields.get(*k).is_some_and(|f| marked(&f.classes)) || stated(x, &want, at, cx)?,
         (Val::Unset, _) => false,
         _ => return fail("E227", at, "`has` works on lists, elements and columns"),
     })
@@ -580,7 +675,7 @@ fn fact(v: &Val, name: &str, at: &Span, cx: Cx) -> Result<Val> {
         "layer" if e.layer.is_empty() => m.kinds.layer(&e.kind).into(),
         "layer" => e.layer.as_str().into(),
         "tone" => e.tone.map_or(Val::Unset, |t| t.word().into()),
-        "status" => e.status.map_or(Val::Unset, |t| t.word().into()),
+        "status" => e.status.unwrap_or(Status::Live).word().into(),
         "tags" | "tag" => Val::texts(&e.tags),
         "class" => marks(&e.classes),
         "unit" => some(&e.unit),

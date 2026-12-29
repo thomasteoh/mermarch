@@ -79,7 +79,7 @@ use prod
 
 ### Changing a fact
 
-`extend` in an environment may replace a value that's already set. Anywhere else, `extend` can only add. The difference is on purpose: a change that depends on where it runs should be somewhere you'd look for it.
+`extend` in an environment may replace a value that's already set. A decision's `choose` or `over` replaces the whole list. Anywhere else, `extend` can only add. The difference is on purpose: a change that depends on where it runs should be somewhere you'd look for it.
 
 Tags, classes and references add up. A tag from the shared design stays, and the environment's tag joins it.
 

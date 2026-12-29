@@ -29,7 +29,7 @@ fn run(o: &Options) -> Outcome {
     dress(&mut v, &t);
     let s = arrange(&v, &faces, t.compact).map_err(|e| e.to_string())?;
     let d = svg(&s, &setup).svg;
-    let views = named(&p, &c, &p.source).unwrap_or_default();
+    let views = named(&p, &c, &p.source, None).unwrap_or_default();
     let page = Page { theme: &t, icons: &p, hops: o.hops, named: &views, opens: o.view.as_deref() };
     let size = html(&c, &page).map_or(0, |h| h.0.len());
     let sizes = json!({ "elements": v.walk(ROOT).len(), "connections": v.edges.len(), "svg_bytes": d.len(), "html_bytes": size });

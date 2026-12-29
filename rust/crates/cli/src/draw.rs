@@ -61,13 +61,26 @@ pub struct Piece<'a> {
     pub view: Option<&'a str>,
 }
 
-/// Every named view with the model it asks for.
-pub fn named(p: &Project, c: &Compiled, source: &str) -> Result<Vec<Named>, Vec<Diagnostic>> {
-    let one = |v: &mermarch_core::NamedView| {
+/// The most elements a page's named views have between them. Each view keeps a
+/// model of its own.
+const MOST_NAMED: usize = 50_000;
+
+/// Every named view with the model it asks for, except those there's no room
+/// for. The one the page opens at is always there.
+pub fn named(p: &Project, c: &Compiled, source: &str, opens: Option<&str>) -> Result<Vec<Named>, Vec<Diagnostic>> {
+    let (mut out, mut count) = (Vec::new(), 0);
+    for v in &c.model.views {
+        if count > MOST_NAMED && opens != Some(&v.name) {
+            continue;
+        }
         let c = p.compile_part(source, Some(&v.name));
-        if c.failed() { Err(c.problems) } else { Ok(Named { name: v.name.clone(), label: v.label.clone(), model: c.model }) }
-    };
-    c.model.views.iter().map(one).collect()
+        if c.failed() {
+            return Err(c.problems);
+        }
+        count += c.model.elements.len();
+        out.push(Named { name: v.name.clone(), label: v.label.clone(), model: c.model });
+    }
+    Ok(out)
 }
 
 /// The drawing as bytes, when it could be drawn, and every problem on the way.
@@ -89,7 +102,12 @@ fn attempt(p: &Project, c: &Compiled, what: Piece, how: How, problems: &mut Vec<
         problems.push(Diagnostic::warning("W501", &Default::default(), "the theme names a font without its files, so words may not fit their cards"));
     }
     if how.format == Format::Html {
-        let (page, bad) = html(c, &Page { theme: &theme, icons: p, hops: how.hops, named: &named(p, c, what.source)?, opens: what.view }).map_err(|e| vec![e])?;
+        let views = named(p, c, what.source, what.view)?;
+        if views.len() < c.model.views.len() {
+            let left = c.model.views.len() - views.len();
+            problems.push(Diagnostic::warning("W407", &Default::default(), format!("the page leaves out {left} named views, as they come to over {MOST_NAMED} elements")));
+        }
+        let (page, bad) = html(c, &Page { theme: &theme, icons: p, hops: how.hops, named: &views, opens: what.view }).map_err(|e| vec![e])?;
         problems.extend(bad);
         return Ok(page.into_bytes());
     }

@@ -156,7 +156,7 @@ async function withFiles(mermarch, wants, source, options, url) {
       // `icon "acme/oven"` is a file in the folder of a pack.
       const pack = word === "icon" && path.includes("/") && !FILE.test(path);
       const name = flat(pack ? `${path}.svg` : dir + path);
-      if (!FILE.test(name) || name in files) continue;
+      if (!FILE.test(name) || name in files || !below(name, base)) continue;
       files[name] = "";
       if (/\.mermarch$/.test(name)) {
         // One that's missing is left out, and Mermarch says so by name.
@@ -175,7 +175,14 @@ async function withFiles(mermarch, wants, source, options, url) {
   return mermarch[wants](source, { ...options, files });
 }
 
-const FILE = /^[^:?]+\.(mermarch|svg|png|jpe?g|webp|ttf|otf)$/i;
+const FILE = /^[^:?#%\\]+\.(mermarch|svg|png|jpe?g|webp|ttf|otf)$/i;
+
+/** Whether a file really is in the page's folder. Browsers read some odd names
+ * as another site, or as the folder above. */
+function below(name, base) {
+  const [full, folder] = [new URL(name, base), new URL(".", base)];
+  return full.origin === folder.origin && full.href.startsWith(folder.href);
+}
 
 /** `a/../b` as `b`, and nothing for a path that leaves the folder. */
 function flat(path) {

@@ -39,6 +39,12 @@ impl Folder {
     }
 }
 
+/// A plain file as text, if it's inside this folder once links are followed.
+pub fn text_in(folder: &Path, path: &Path) -> Option<String> {
+    let (folder, full) = (Folder::new(folder).ok()?, path.canonicalize().ok()?);
+    String::from_utf8(folder.read(full.strip_prefix(folder.path()).ok()?.to_str()?)?).ok()
+}
+
 /// Text an editor holds that isn't saved yet, by its full path.
 pub type Unsaved = Arc<BTreeMap<PathBuf, String>>;
 
@@ -214,6 +220,16 @@ pub fn write(out: Option<&Path>, bytes: &[u8]) -> Result<(), String> {
     // A link keeps pointing at the same file.
     let path = &path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
     let old = std::fs::metadata(path).ok();
+    put(path, bytes, old)
+}
+
+/// Writes a file whose name came from a document. If there's a link by that
+/// name, the file takes its place, so nothing outside the folder changes.
+pub fn write_here(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    put(path, bytes, std::fs::symlink_metadata(path).ok().filter(|m| !m.is_symlink()))
+}
+
+fn put(path: &Path, bytes: &[u8], old: Option<std::fs::Metadata>) -> Result<(), String> {
     if old.as_ref().is_some_and(|m| m.is_dir()) {
         return Err(format!("`{}` is a folder", path.display()));
     }

@@ -3,3 +3,6 @@ bin/
 rust/crates/wasm/js/mermarch.wasm
 site/out/
 rust/crates/wasm/js/LICENSE
+rust/fuzz/corpus/
+rust/fuzz/artifacts/
+rust/fuzz/target/

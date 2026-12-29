@@ -2,10 +2,12 @@
 //! that relied on the old one. The order things are written in isn't a
 //! difference, and neither is how a drawing is laid out.
 
-use crate::diag::Span;
+use crate::diag::{Severity, Span};
+use crate::expr::Val;
 use crate::meaning;
 use crate::model::*;
 use crate::rich::Rich;
+use crate::syntax::{Expr, Op, Part, Seg, Value};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
@@ -26,6 +28,10 @@ pub enum What {
     Term,
     Entity,
     Class,
+    Rule,
+    Waiver,
+    Control,
+    Pattern,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -329,6 +335,59 @@ impl<'a> Differ<'a> {
         self.words(What::Term, terms(self.old), terms(self.new));
         self.words(What::Entity, entities(self.old), entities(self.new));
         self.words(What::Class, classes(self.old), classes(self.new));
+        self.checks();
+    }
+
+    /// What decides whether a design passes. Loosening one of these changes
+    /// nothing in the drawing, so it has to be said.
+    fn checks(&mut self) {
+        type Named<'m> = BTreeMap<String, (&'m Span, Facts)>;
+        let facts = |all: Vec<(&str, String)>| all.into_iter().map(|(k, v)| (k.to_string(), v)).collect::<Facts>();
+        let every = |each: &[Each], v: &Vars| {
+            let one = |e: &Each| format!("{} in {}{}", e.var, written(&e.list, v), e.cond.as_ref().map_or(String::new(), |c| format!(" where {}", written(c, v))));
+            each.iter().map(one).collect::<Vec<_>>().join(", then ")
+        };
+        let rules = |m: &'a Model| -> Named<'a> {
+            let one = |r: &'a RuleDef| {
+                let needs = r.needs.iter().map(|n| written(n, &r.vars)).collect::<Vec<_>>().join(", and ");
+                let severity = if r.severity == Severity::Error { "error" } else { "warning" };
+                (r.name.clone(), (&r.at, facts(vec![("label", r.label.clone()), ("for", every(&r.each, &r.vars)), ("needs", needs), ("severity", severity.into())])))
+            };
+            m.checks.iter().map(one).collect()
+        };
+        let waivers = |m: &'a Model| -> Named<'a> {
+            let one = |w: &'a Waiver| {
+                let path = w.on.as_ref().map_or(&w.path, |t| &t.path);
+                (format!("{} on {path}", w.rule), (&w.at, facts(vec![("label", String::new()), ("because", w.because.clone()), ("by", w.by.clone()), ("until", w.until.clone())])))
+            };
+            m.waivers.iter().map(one).collect()
+        };
+        let controls = |m: &'a Model| -> Named<'a> {
+            let one = |c: &'a Control| {
+                let evidence = sorted(c.evidence.iter().map(|e| match e {
+                    Evidence::Rule(r) => r.clone(),
+                    Evidence::On(t) => t.path.clone(),
+                }));
+                let all = vec![("label", c.label.clone()), ("framework", c.framework.clone()), ("clause", c.clause.clone()), ("owner", c.owner.clone()), ("evidence", evidence)];
+                (c.name.clone(), (&c.at, facts(all)))
+            };
+            m.controls.iter().map(one).collect()
+        };
+        let patterns = |m: &'a Model| -> Named<'a> {
+            let one = |p: &'a PatternDef| {
+                let all = vec![("label", p.label.clone()), ("for", every(&p.each, &p.vars)), ("cost", p.cost.clone()), ("downside", p.downside.clone())];
+                (p.name.clone(), (&p.at, facts(all)))
+            };
+            m.patterns.iter().map(one).collect()
+        };
+        for (what, old, new) in [
+            (What::Rule, rules(self.old), rules(self.new)),
+            (What::Waiver, waivers(self.old), waivers(self.new)),
+            (What::Control, controls(self.old), controls(self.new)),
+            (What::Pattern, patterns(self.old), patterns(self.new)),
+        ] {
+            self.words(what, borrowed(&old), borrowed(&new));
+        }
     }
 
     fn words(&mut self, what: What, old: BTreeMap<&str, (&Span, Facts)>, mut new: BTreeMap<&str, (&Span, Facts)>) {
@@ -592,6 +651,63 @@ fn join(m: &Model, e: &Edge, how: How, settings: Vec<Setting>) -> Change {
     Change { what: What::Connection, how, id: format!("{} {arrow} {}", m[e.from].path, m[e.to].path), was: None, label: words(&e.label), settings, at: e.at.clone() }
 }
 
+fn borrowed<'n, 'm>(all: &'n BTreeMap<String, (&'m Span, Facts)>) -> BTreeMap<&'n str, (&'m Span, Facts)> {
+    all.iter().map(|(k, (at, f))| (k.as_str(), (*at, f.clone()))).collect()
+}
+
+/// An expression as people write it, with the value of anything from a `let`,
+/// since changing that changes the rule.
+fn written(e: &Expr, vars: &Vars) -> String {
+    let all = |l: &[Expr], by: &str| l.iter().map(|x| written(x, vars)).collect::<Vec<_>>().join(by);
+    match &e.value {
+        Value::Str(parts) => {
+            let part = |p: &Part| match p {
+                Part::Text(s) => s.clone(),
+                Part::Hole(s) => format!("{{{s}}}"),
+            };
+            format!("'{}'", parts.iter().map(part).collect::<String>())
+        }
+        Value::Path(p) => match (&p[..], vars.0.get(&p[0])) {
+            ([_], Some(v)) => value(v),
+            _ => p.join("."),
+        },
+        Value::Named(r) => {
+            let seg = |s: &Seg| if s.index.is_empty() { written(&s.name, vars) } else { format!("{}[{}]", written(&s.name, vars), all(&s.index, ",")) };
+            r.segs.iter().map(seg).collect::<Vec<_>>().join(".").replace('\'', "")
+        }
+        Value::List(l) => format!("[{}]", all(l, ", ")),
+        Value::Record(r) => format!("{{{}}}", r.iter().map(|(k, x)| format!("{k}: {}", written(x, vars))).collect::<Vec<_>>().join(", ")),
+        Value::Call(name, args) => format!("{name}({})", all(args, ", ")),
+        Value::Every(kind) => format!("every {kind}"),
+        Value::All(l) => format!("({})", all(l, " and ")),
+        Value::Any(l) => format!("({})", all(l, " or ")),
+        Value::Not(x) => format!("not {}", written(x, vars)),
+        Value::Test(t) => {
+            let op = match &t.1 {
+                Op::Eq => "==",
+                Op::Ne => "!=",
+                Op::Lt => "<",
+                Op::Le => "<=",
+                Op::Gt => ">",
+                Op::Ge => ">=",
+                Op::Has => "has",
+                Op::Is => "is",
+                Op::Relation(r) => r,
+            };
+            format!("{} {op} {}", written(&t.0, vars), written(&t.2, vars))
+        }
+    }
+}
+
+fn value(v: &Val) -> String {
+    match v {
+        Val::S(s) => format!("'{s}'"),
+        Val::L(l, _) => format!("[{}]", l.iter().map(value).collect::<Vec<_>>().join(", ")),
+        Val::R(r, _) => format!("{{{}}}", r.iter().map(|(k, x)| format!("{k}: {}", value(x))).collect::<Vec<_>>().join(", ")),
+        _ => String::new(),
+    }
+}
+
 fn compare(mut old: Facts, new: Facts) -> Vec<Setting> {
     let mut out: Vec<Setting> = vec![];
     for (name, new) in new {
@@ -607,7 +723,7 @@ fn compare(mut old: Facts, new: Facts) -> Vec<Setting> {
 
 impl What {
     pub fn word(self) -> &'static str {
-        ["element", "column", "connection", "term", "entity", "class"][self as usize]
+        ["element", "column", "connection", "term", "entity", "class", "rule", "waiver", "control", "pattern"][self as usize]
     }
 }
 

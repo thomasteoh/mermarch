@@ -1,0 +1,42 @@
+# Feeds made-up files to Mermarch, looking for crashes and broken promises.
+#   cargo install cargo-fuzz
+#   RUSTC_BOOTSTRAP=1 cargo fuzz run -s none --fuzz-dir fuzz draw
+# The others are `write` (formatting and Markdown) and `files` (pictures and
+# fonts). `examples/*.mermarch` make good seeds.
+[package]
+name = "mermarch-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+mermarch-core = { path = "../crates/core" }
+mermarch-markdown = { path = "../crates/markdown" }
+mermarch-render = { path = "../crates/render" }
+
+[[bin]]
+name = "draw"
+path = "fuzz_targets/draw.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "write"
+path = "fuzz_targets/write.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "files"
+path = "fuzz_targets/files.rs"
+test = false
+doc = false
+
+[workspace]
+
+[profile.release]
+debug = 1

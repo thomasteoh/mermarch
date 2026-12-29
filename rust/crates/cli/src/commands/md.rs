@@ -1,7 +1,7 @@
 use super::{Command, Outcome};
 use crate::args::Options;
 use crate::draw::{Format, How, Piece, picture, shown};
-use crate::files::{relative, write};
+use crate::files::{Folder, relative, write, write_here};
 use crate::project::Project;
 use crate::report::Report;
 use mermarch_core::{Diagnostic, Span, register, theme::dress};
@@ -59,9 +59,13 @@ fn run(o: &Options) -> Outcome {
     }
     if !files.is_empty() {
         std::fs::create_dir_all(&assets).map_err(|e| crate::files::say(&assets, &e))?;
+        // Nobody named this folder, so it has to be where it looks to be.
+        if o.assets.is_none() && !Folder::new(&assets)?.path().starts_with(Folder::new(&home)?.path()) {
+            return Err(format!("`{}` is a link to another folder. If that's where the drawings go, name it with `--assets`", crate::files::show(&assets)));
+        }
     }
     for (name, bytes) in files {
-        write(Some(&assets.join(name)), &bytes)?;
+        write_here(&assets.join(name), &bytes)?;
     }
     // `--line` padded the source, and the document shouldn't keep that.
     write(o.out.as_deref(), &doc.fill(&answers).as_bytes()[o.line - 1..]).map(|_| true)
