@@ -217,7 +217,7 @@ impl Project {
 fn compile_with(name: &str, source: &str, files: &Files, ask: &Ask, view: Option<&str>) -> Compiled {
     let view = view.or(ask.view.as_deref()).map(String::from);
     let today = ask.today.as_deref().map_or_else(today, Date::read);
-    core_compile(name, source, files, &CompileOptions { env: ask.env.clone(), view, strict: ask.strict, today })
+    core_compile(name, source, files, &CompileOptions { env: ask.env.clone(), view, draws: None, strict: ask.strict, today })
 }
 
 /// The library never reads the clock, so this does. The day is the one in UTC.

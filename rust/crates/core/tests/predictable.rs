@@ -175,3 +175,21 @@ fn a_file_is_read_into_one_place() {
         assert_eq!(run(src), ("Main".into(), String::new()), "{src}");
     }
 }
+
+/// One mistake is reported once, and what's around it is still read.
+#[test]
+fn one_mistake_is_one_message() {
+    let rule = "rule r \"R\" { for a in every app; needs a.owner }\n";
+    for (src, want, not) in [
+        ("a = app \"{no}\" { x = databse }".into(), "there's no kind called `databse`", "zzz"),
+        ("a = app\nrule r \"R\" { for d in every app; needs d.owner ==; severity warning }".into(), "expected a value", "breaks the rule"),
+        ("kind column : app { }\na = app".into(), "so a kind needs another name", "zzz"),
+        (format!("{rule}a = app {{ owner \"x\" }}\nwaive r on bbbb {{ because \"x\"; by \"y\"; until \"2027-12-01\" }}"), "nothing here is called `bbbb`", "take this waiver out"),
+    ] {
+        let got = said(&src);
+        assert!(got.contains(want) && !got.contains(not), "{src}\n{got}");
+    }
+    let other = format!("{rule}a = app {{ owner \"x\" }}\nwaive r on b {{ because \"x\"; by \"y\"; until \"2027-12-01\" }}\nenvironment dev {{ b = app }}");
+    assert_eq!(said(&other), "");
+    assert_eq!(said("r1 = requirement \"R\"\nd = decision \"W\" { addresses r1; choose \"Snowflake\"; over \"Redshift\" }"), "");
+}

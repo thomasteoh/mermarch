@@ -78,6 +78,8 @@ pub struct CompileOptions {
     /// The named view to draw. Its settings become `Model::ask`, and its own
     /// `use` picks the environment.
     pub view: Option<String>,
+    /// How to draw it, such as `layers`, whatever `view` the file has.
+    pub draws: Option<String>,
     /// Every box needs a kind, every arrow one meaning, and warnings fail.
     pub strict: bool,
     /// The date to judge waivers by. Without one, none has expired.

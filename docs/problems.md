@@ -156,7 +156,17 @@ title "Bike hire"
 shop = app "Shop in {city}"
 ```
 
-It also covers a field a value doesn't have, and functions that don't exist.
+It also covers a field a value doesn't have, functions that don't exist, and a `let` that uses one further down.
+
+A test about two plain words is the same mistake. Here the variable was left off, so nothing would ever match:
+
+```{.mermarch .fails}
+orders = dataset "Orders" { tone gold }
+rule owned "Gold tables have an owner" {
+  for d in every dataset where tone == gold
+  needs d.owner
+}
+```
 
 ### E203: a list where text should be
 
@@ -185,7 +195,7 @@ web = app "Web shop" { status retired }
 
 ### E206: a value is set twice
 
-Values don't change once they're set. The same code appears when `extend` changes a setting that's already there, because only an environment can do that.
+Values don't change once they're set, and a block gives each setting once: a `title`, a rule's `severity`, or the `weight` of a line. The same code appears when `extend` changes a setting that's already there, because only an environment can do that.
 
 ```{.mermarch .part file="copies.mermarch"}
 let copies = 2
@@ -255,7 +265,7 @@ The path starts from the file that has the `include`. Capital letters count on m
 
 ### E213: a line is in the wrong place
 
-Some settings belong at the top of the file, some inside an element, and some inside a rule or an environment.
+Some settings belong at the top of the file, some inside an element, and some inside a rule or an environment. A file that's included into two containers gets this too, since it's read once. Make its contents a [module](modules.md) instead.
 
 ```{.mermarch .fails}
 tone gold
@@ -299,7 +309,7 @@ warehouse = database "Warehouse"
 only warehose
 ```
 
-A name starts from where it's written and looks outwards. To reach inside another container, write the whole path, such as `core.api`. A module sees only what it makes and what it's given.
+A name starts from where it's written and looks outwards. To reach inside another container, write the whole path, such as `core.api`. A module sees only what it makes and what it's given. An element that a loop made needs its key, such as `site[north]`.
 
 ### E218: volumes that can't be compared
 
@@ -404,7 +414,7 @@ if 4h > "GRS" { db = database "Orders" }
 
 ### E228: a query in the wrong place
 
-`every` and the relations look at the finished model, so they only work in rules and patterns.
+`every`, the relations and settings such as `web.owner` look at the finished model, so they only work in rules and patterns.
 
 ```{.mermarch .fails}
 orders = dataset "Orders"
@@ -429,7 +439,7 @@ To say which system keeps the loans, point a column at the entity: `loan_id: str
 
 ### W201: a new name that's close to an old one
 
-An arrow makes any element that isn't there yet. When the new name is close to one you have, it's probably a typing mistake.
+An arrow makes any element that isn't there yet. When the new name is close to one you have, it's probably a typing mistake. The same goes for a name that's inside a container, or outside the module you're in.
 
 ```{.mermarch .fails}
 orders = service "Orders"
@@ -944,7 +954,7 @@ recover = requirement "Lose at most an hour" { rpo 1h }
 adr1 = decision "Keep a second copy" { addresses recover; choose copy }
 ```
 
-An option that isn't a pattern goes in quotes, in a few words, such as `choose "Buy the hosted service"`.
+An option that isn't a pattern goes in quotes, such as `choose "Buy the hosted service"`.
 
 ### E804: a decision that doesn't say what it's for
 
@@ -1037,7 +1047,19 @@ orders = dataset "Orders"
 waive owned on orders { because "Moving teams"; by "Head of data"; until "2026-06-30" }
 ```
 
+### W811: a rule asks for a mark that nothing has
+
+`has` looks for a class, a tag, a setting or a column. When there's nothing by that name in the design, the test can never hold, and a rule meant to stop something passes everything.
+
+```{.mermarch .fails}
+class pii "Personal data"
+members = dataset "Members" { email: string { class pii } }
+rule kept_out "No personal data" { for c in every column where c has pi }
+```
+
 ### W813: a waiver that isn't needed
+
+Nothing on the element breaks the rule, or nothing here has that name.
 
 ```{.mermarch .fails today=2026-12-26}
 rule owned "Every dataset has an owner" {

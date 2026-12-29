@@ -204,7 +204,8 @@ quay = station "Old quay" { bikes 8; sends trips }
 
 - Paths start from the file that has the `include`, so a folder can move as a whole.
 - A path can't leave the folder of the file you're drawing. Set a wider one with `--dir`, or copy a shared file in.
-- A file is read once, even if several others include it.
+- A file is read once, even if several others include it. Putting one into two containers is an error, so make it a module instead.
+- The file you draw has the last word on `title`, `direction` and other settings of the drawing.
 - Kinds, modules and types can be used before the line that includes them. Their order never matters.
 - `let` values stay in the file that has them. A module still sees the ones in its own file, as `maker` shows.
 - An `include` can go inside a container, and then its elements land in there. It can't go inside a module, a pattern or an environment.

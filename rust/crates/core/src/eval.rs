@@ -138,7 +138,11 @@ pub(crate) struct Eval<'a> {
 
 /// The first stage: everything a person wrote, and what their modules make.
 pub(crate) fn begin<'a>(name: &str, source: &str, loader: &'a dyn Loader, options: &'a CompileOptions) -> Eval<'a> {
-    let (stmts, bad) = syntax::parse(name, source);
+    let (mut stmts, bad) = syntax::parse(name, source);
+    if let Some(view) = &options.draws {
+        stmts.retain(|s| !matches!(&s.node, Node::Set { name, .. } if name == "view"));
+        stmts.extend(syntax::parse("", &format!("view {view}")).0);
+    }
     let mut ev = Eval {
         m: Model::default(),
         bad,
@@ -500,7 +504,11 @@ impl Eval<'_> {
                     }
                 }
                 if let Some(e) = label {
-                    self.m[id].label = self.label(e, env)?;
+                    // A fault in the words is no reason to skip the rest.
+                    match self.label(e, env) {
+                        Ok(l) => self.m[id].label = l,
+                        Err(e) => self.note(Err(e)),
+                    }
                 }
                 if let Some(e) = detail {
                     // Marks on the title come before the detail's.
@@ -512,7 +520,10 @@ impl Eval<'_> {
                             keys.iter().for_each(|k| self.refs.cite(k, &b.at));
                         }
                     }
-                    self.m[id].detail = self.label(e, env)?;
+                    match self.label(e, env) {
+                        Ok(l) => self.m[id].detail = l,
+                        Err(e) => self.note(Err(e)),
+                    }
                 }
                 match module {
                     Some(m) => self.call(m, id, body, scope, env, dir, &s.at)?,

@@ -38,6 +38,11 @@ impl Stage<'_> {
     /// Stage 4. Runs every rule, then judges waivers, controls and access.
     pub fn govern(&mut self) {
         self.ev.steps.renew();
+        // A line that couldn't be read may be part of a rule, or of what it's
+        // about, so whatever the rules said could be wrong.
+        if self.ev.bad.iter().any(|d| d.code.starts_with("E1")) {
+            return;
+        }
         let m = self.model();
         let (rules, waivers) = (m.checks.clone(), m.waivers.clone());
         let mut waived: BTreeMap<&str, Waived> = BTreeMap::new();
@@ -132,6 +137,10 @@ impl Stage<'_> {
             self.report(Diagnostic::error("E811", &w.at, format!("the waiver of `{}` on `{}` needs {}", w.rule, w.path, lacks.join(" and "))));
         }
         if !used && !w.left_out && w.on.is_none() {
+            // It can be for something that only another environment has.
+            if self.ev.elsewhere(w.path.rsplit('.').next().unwrap_or_default()) {
+                return;
+            }
             let near = self.ev.links.as_ref().and_then(|l| l.near(&self.ev.m, &w.path));
             self.report(Diagnostic::warning("W813", &w.at, format!("nothing here is called `{}`, so this waiver of `{}` allows nothing", w.path, w.rule)).suggest(near));
         } else if !used && !w.left_out {

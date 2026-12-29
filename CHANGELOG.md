@@ -33,6 +33,16 @@ Mermarch follows semantic versioning. Until 1.0, a minor version can change the 
   - `embed.js` asks only the page's own folder for files.
 - PNG export is about three times as fast, takes a tenth of the memory for a large drawing, and makes files about a quarter smaller.
 - Access lists every way a person gets in, not only the shortest.
+- Names in rules and patterns mean elements. `for w in [web, api]`, `d != core.trips`, `web.owner` and `d governed_by policy1` used to be read as plain text, so the rule failed or quietly passed.
+- Rules are checked before they run. A left-off variable (`where tone == gold`), a name that isn't there and a setting that can't exist are errors, even when nothing matches yet. A class or tag that nothing has is a warning.
+- A setting that nobody gave equals `""`, `has` sees every setting, and `No` and `TRUE` mean `no` and `true`.
+- A variable that holds an element's name works in arrows and wherever an element is needed. It used to draw a new box named after the variable.
+- More mistakes are now errors, because the result was wrong or a line did nothing:
+  - A drawing's setting, a connection's or a rule's given twice in one block. The file you draw still wins over the files it includes.
+  - Text that looks like a value, such as `owner web.owner`, `n-1`, `l[0]`, or a `let` used above the line that sets it.
+  - `site -> office` when only `site[north]` exists, a file included into two containers, and `given` inside a loop or test.
+- A short name such as `db` gets a warning when it's new and the same name is in a container, or differs only in capitals. A module that uses a name from outside it is told how to pass it in.
+- An option of a decision can be one word in quotes, such as `choose "Snowflake"`.
 
 ## 0.2.0, 2026-12-29
 

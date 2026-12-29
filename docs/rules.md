@@ -56,9 +56,21 @@ The braces in a message take a value such as `{d.label}` or `{c.dataset.owner}`.
 | `e.tables` | The elements that hold an entity |
 | `d.reads`, `r.applies_to` | What a line of that kind goes to |
 | `d.read_by`, `d.governed_by` | The same line, from the other end |
-| `[a, b, c]` | A list you write out |
+| `[web, core.api]` | The elements you name |
+| `core.inside` | What a container holds |
 
 A plain arrow, `->`, has no kind, so a rule can't look for it. Write `-[calls]->` or another kind from [Connections](connections.md) on the lines your rules care about.
+
+Without quotes, a name in a rule is an element, so `[web, api]` is two elements and `d != core.trips` leaves one out. Write the whole path, as you would anywhere else. A name that isn't there is an error:
+
+```{.mermarch .fails}
+core = group "Core" { trips = database "Trips" }
+logs = database "Logs"
+rule owned "Every database but one has an owner" {
+  for d in every database where d != trips
+  needs d.owner
+}
+```
 
 Two `for` lines work through every combination, and the second can use the first's name. This one checks gold tables for personal data:
 
@@ -110,11 +122,12 @@ rule agreed "Every entity has an owner" {
 | `d has pii` | It has that tag, class, setting or column |
 | `d.tags has "critical"`, `d.columns has email` | The list holds it, or holds a column with that name |
 | `d is database` | It's that kind, or built on it |
-| `d governed_by policy` | It has a line of that kind to something of that kind. A line to or from a container counts for everything in it |
+| `d == core.trips` | It's that element |
+| `d governed_by policy` | It has a line of that kind to that element, or to something of that kind. A line to or from a container counts for everything in it |
 | `count(d.columns) > 0` | `count`, `lower`, `upper`, `replace` and `join` work here |
 | `a and b`, `a or b`, `( )` | As you'd expect |
 
-A setting that isn't there compares as false. `d.rpo <= 1h` is false for a database with no `rpo`, and so is `d.rpo > 1h`. Only `!=` is true. When you want to catch the ones with nothing set, test for that first: `needs d.rpo and d.rpo <= 1h`.
+A setting that isn't there compares as false. `d.rpo <= 1h` is false for a database with no `rpo`, and so is `d.rpo > 1h`. Only `!=` is true, except that a missing setting equals `""`. When you want to catch the ones with nothing set, test for that first: `needs d.rpo and d.rpo <= 1h`.
 
 An element has these facts, and any setting its kind has: `name`, `label`, `path`, `kind`, `detail`, `meta`, `product`, `owner`, `domain`, `layer`, `tone`, `status`, `tags`, `class`, `icon`, `tip`, `parent`, `inside`, `columns`, `grain`, `unit`, `formula` and `means`.
 
@@ -134,7 +147,17 @@ rule owned "Every database has an owner" {
 }
 ```
 
-So is a kind that doesn't exist. The kind for anything at all is `any`, not `element`.
+A rule is read in full before it runs, so a mistake shows up even when nothing matches yet. A class, tag or setting that nothing has gets a warning, because `c has pi` would quietly pass every column:
+
+```{.mermarch .fails}
+class pii "Personal data"
+members = dataset "Members" { tone gold; email: string { class pii } }
+rule masked "No personal data in gold" {
+  for c in every column where c has pi and c.dataset.tone == gold
+}
+```
+
+A kind that doesn't exist is an error too. The kind for anything at all is `any`, not `element`.
 
 ```{.mermarch .fails}
 orders = database "Orders"

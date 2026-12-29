@@ -145,12 +145,9 @@ fn look(c: &mut Compiled, r: &Request, view: &str, files: &Files) -> Result<(), 
     if View::read(view).is_none() && view != "focus" {
         return Err(Diagnostic::error("E205", &Default::default(), format!("`view` can be {} or focus, not `{view}`", View::WORDS.join(", "))));
     }
-    *c = compile(&r.name, &format!("{}\nview {view}\n", r.source), files);
-    // The line that was added isn't one the writer can go to.
-    let last = r.source.lines().count() as u32;
-    for p in c.problems.iter_mut().filter(|p| *p.at.file == *r.name && p.at.line > last) {
-        p.at = Default::default();
-    }
+    *c = compile_with(&r.name, &r.source, files, &CompileOptions { draws: Some(view.into()), ..CompileOptions::default() });
+    // The line that asks for it isn't one the writer can go to.
+    c.problems.iter_mut().filter(|p| p.at.file.is_empty()).for_each(|p| p.at = Default::default());
     Ok(())
 }
 

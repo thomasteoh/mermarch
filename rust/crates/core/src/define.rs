@@ -131,6 +131,11 @@ impl Eval<'_> {
         let (env, mut bad) = (Env::default(), Vec::new());
         for s in stmts {
             match &s.node {
+                // `every column` goes through the columns of every dataset.
+                Node::Kind { name, .. } if name == "column" => {
+                    self.defined.insert(s.at.clone());
+                    bad.push(Diagnostic::error("E601", &s.at, "`column` already means the columns of a dataset, so a kind needs another name"));
+                }
                 Node::Kind { name, parent, body } => {
                     let k = types::define(name, parent.as_deref(), body, &s.at, self.cx(&env), &mut bad);
                     self.fresh.push(k);
@@ -552,6 +557,16 @@ impl Eval<'_> {
             let r = self.resolve(&x.target, ROOT, &x.env, false).map(drop);
             self.note(r);
         }
+    }
+
+    /// Whether an environment that isn't in use would declare this.
+    pub fn elsewhere(&self, name: &str) -> bool {
+        let mut found = false;
+        let text = |e: &Expr| matches!(&e.value, Value::Str(p) if matches!(&p[..], [syntax::Part::Text(t)] if t == name));
+        for (_, s) in self.shared.iter().filter(|s| s.0.starts_with("environment ")) {
+            every(&s.body, &mut |s| found |= matches!(&s.node, Node::Decl { name, .. } if text(&name.name)));
+        }
+        found
     }
 
     pub fn is_gone(&self, i: Id) -> bool {
