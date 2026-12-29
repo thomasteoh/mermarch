@@ -4,6 +4,8 @@ Mermarch follows semantic versioning. Until 1.0, a minor version can change the 
 
 ## Unreleased
 
+- Programs and the browser package no longer carry the folder paths of the machine that built them. Building from source now needs Rust 1.101.
+
 ## 0.2.0, 2026-12-29
 
 - Mermarch is now under the MIT licence.

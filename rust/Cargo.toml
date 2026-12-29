@@ -21,6 +21,8 @@ unsafe_code = "deny"
 [profile.release]
 lto = "thin"
 strip = true
+# Keeps the builder's folders and username out of the program. Needs Rust 1.101.
+trim-paths = "object"
 
 # For the browser, where every byte is downloaded.
 [profile.web]

@@ -33,7 +33,7 @@ Download the zip from the [releases page](https://github.com/thomasteoh/mermarch
 
 ### From source
 
-With Rust 1.100 or later:
+With Rust 1.101 or later:
 
 ```sh
 cargo install --locked --git https://github.com/thomasteoh/mermarch mermarch
