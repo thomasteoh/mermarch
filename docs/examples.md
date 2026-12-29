@@ -1,6 +1,6 @@
 # Worked examples
 
-Twelve complete designs for invented companies, each with its full source, several views, real command output and a change to try.
+Thirteen complete designs, twelve for invented companies and one real, each with its full source, several views, real command output and a change to try.
 
 Pick the one nearest to your problem, copy its source, and start deleting. Every page follows the same order: the brief, the source built up in stages, the views, the questions you can ask it, and one deliberate change with what the tool says about it. The drawings on this page are cut-down versions.
 
@@ -12,6 +12,7 @@ Pick the one nearest to your problem, copy its source, and start deleting. Every
 | Compare today with a target | [Moving off an old system](migration.md) |
 | Record why a design is the way it is | [Two regions](two-regions.md) |
 | Get through a privacy or security review | [Personal data](privacy.md) or [a hub and spoke network](network.md) |
+| Show how code gets to production | [From code to production](delivery.md) |
 | Put half-known facts in front of people | [Joining business systems](integration.md) |
 
 ## Applications
@@ -256,6 +257,21 @@ visits = dataset "Visits" {
   visitor: string { from raw.card_no; how "keyed hash"; masks pii }
   film: string { from raw.film }
 }
+```
+
+### From code to production
+
+How Mermarch is tested and released, from its own workflow files. It teaches icons, grids that hold arrows, and one model seen as an overview, a change and a release. [Read it](delivery.md).
+
+```{.mermarch .drawing caption="The shape of it"}
+direction right
+change = box "Change" { icon pull_request }
+ci = job "Tests" { icon test }
+site = app "Website" { icon web_app }
+release = job "Release" { icon release }
+change -> ci
+ci -> site "From main"
+ci -> release "From a tag"
 ```
 
 ## Using one of these

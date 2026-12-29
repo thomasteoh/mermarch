@@ -1,6 +1,6 @@
 # Every built-in icon
 
-There are 389, drawn for this project. They're plain outlines that take the theme's colour. Each shows what something does, and none is a vendor's logo.
+There are 401, drawn for this project. They're plain outlines that take the theme's colour. Each shows what something does, and none is a vendor's logo.
 
 Use one by its name, as in `icon vault`. [Icons, logos and pictures](icons.md) says how, and how to add your own. `mermarch icons` prints the same names, one to a line.
 
@@ -19,7 +19,7 @@ for i in ["server", "rack", "vm", "hypervisor", "desktop", "laptop", "phone", "t
 ```{.mermarch .wide caption="Storage, by name"}
 layout grid 7
 style all { look icon }
-for i in ["storage", "bucket", "disk", "volume", "file", "file_share", "archive", "tape", "backup", "snapshot", "storage_array", "data_lake", "transfer", "sync", "recycle"] {
+for i in ["storage", "bucket", "disk", "volume", "file", "file_share", "archive", "tape", "backup", "snapshot", "storage_array", "data_lake", "transfer", "sync", "recycle", "download", "upload", "zip"] {
   icon[i] = app "{i}" { icon i }
 }
 ```
@@ -49,7 +49,7 @@ for i in ["network", "subnet", "route", "route_table", "router", "switch", "gate
 ```{.mermarch .wide caption="Security, by name"}
 layout grid 7
 style all { look icon }
-for i in ["key", "vault", "secret", "lock", "certificate", "shield", "identity", "badge", "role", "policy", "directory", "scan", "bug", "threat", "siem", "hsm", "token", "mfa", "fingerprint", "audit", "compliance", "mask", "consent", "permission", "access_review", "quarantine", "check"] {
+for i in ["key", "vault", "secret", "lock", "certificate", "shield", "identity", "badge", "role", "policy", "directory", "scan", "bug", "threat", "siem", "hsm", "token", "mfa", "fingerprint", "audit", "compliance", "mask", "consent", "permission", "access_review", "quarantine", "check", "checksum"] {
   icon[i] = app "{i}" { icon i }
 }
 ```
@@ -59,7 +59,7 @@ for i in ["key", "vault", "secret", "lock", "certificate", "shield", "identity",
 ```{.mermarch .wide caption="Operations, by name"}
 layout grid 7
 style all { look icon }
-for i in ["pulse", "alert", "log", "metric", "trace", "dashboard", "incident", "status", "clock", "schedule", "cost", "budget", "quota", "tag", "config", "toggle", "automation", "runbook", "patch", "inventory", "support", "health", "on_call", "recovery"] {
+for i in ["pulse", "alert", "log", "metric", "trace", "dashboard", "incident", "status", "clock", "schedule", "cost", "budget", "quota", "tag", "config", "toggle", "automation", "runbook", "patch", "inventory", "support", "health", "on_call", "recovery", "latency", "sustainability"] {
   icon[i] = app "{i}" { icon i }
 }
 ```
@@ -69,7 +69,7 @@ for i in ["pulse", "alert", "log", "metric", "trace", "dashboard", "incident", "
 ```{.mermarch .wide caption="Delivery, by name"}
 layout grid 7
 style all { look icon }
-for i in ["repo", "branch", "commit", "pull_request", "merge", "pipeline", "runner", "build", "test", "package", "artifact", "deploy", "release", "rollback", "environment", "code", "iac", "stack", "module", "template", "sdk", "cli", "editor", "issue", "board", "wiki", "git_ops", "feature_flag", "cloud_resource", "state_file", "plan_diff", "drift", "review", "approval", "layer", "score", "flag"] {
+for i in ["repo", "branch", "commit", "pull_request", "merge", "pipeline", "runner", "build", "test", "package", "artifact", "deploy", "release", "rollback", "environment", "code", "iac", "stack", "module", "template", "sdk", "cli", "editor", "issue", "board", "wiki", "git_ops", "feature_flag", "cloud_resource", "state_file", "plan_diff", "drift", "review", "approval", "layer", "score", "flag", "lint", "compare", "script", "compiler"] {
   icon[i] = app "{i}" { icon i }
 }
 ```
@@ -89,7 +89,7 @@ for i in ["queue", "topic", "stream", "event_bus", "event", "webhook", "workflow
 ```{.mermarch .wide caption="Data, by name"}
 layout grid 7
 style all { look icon }
-for i in ["table", "view", "materialized_view", "column", "schema", "catalog", "lineage", "dataset", "ingestion", "change_feed", "transform", "notebook", "job", "quality", "data_contract", "lakehouse", "medallion", "bronze", "silver", "gold", "file_table", "semantic_model", "report", "chart", "map_chart", "spreadsheet", "share", "marketplace", "clean_room", "federation", "feature_store", "master_data", "reverse_flow", "replication", "partition", "time_travel", "query", "stage", "sandbox", "data_product", "glossary", "star_schema", "source", "filter", "join", "aggregate", "parameter"] {
+for i in ["table", "view", "materialized_view", "column", "schema", "catalog", "lineage", "dataset", "ingestion", "change_feed", "transform", "notebook", "job", "quality", "data_contract", "lakehouse", "medallion", "bronze", "silver", "gold", "file_table", "semantic_model", "report", "chart", "map_chart", "spreadsheet", "share", "marketplace", "clean_room", "federation", "feature_store", "master_data", "reverse_flow", "replication", "partition", "time_travel", "query", "stage", "sandbox", "data_product", "glossary", "star_schema", "source", "filter", "join", "aggregate", "parameter", "sort", "pie_chart"] {
   icon[i] = app "{i}" { icon i }
 }
 ```

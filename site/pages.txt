@@ -65,6 +65,7 @@ integration
 privacy
 multi-tenant
 sensors
+delivery
 = Reference
 commands
 settings

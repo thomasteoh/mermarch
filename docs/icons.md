@@ -13,7 +13,7 @@ door -[writes]-> log
 
 ## Built-in icons
 
-There are 389, drawn for this project as plain outlines so they take the theme's colour. Each shows what something does, and none is a vendor's logo. [Every built-in icon](icon-list.md) has them all, and here are some:
+There are 401, drawn for this project as plain outlines so they take the theme's colour. Each shows what something does, and none is a vendor's logo. [Every built-in icon](icon-list.md) has them all, and here are some:
 
 ```{.mermarch .wide caption="Some of the built-in icons, by name"}
 layout grid 5

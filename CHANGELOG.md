@@ -4,7 +4,8 @@ Mermarch follows semantic versioning. Until 1.0, a minor version can change the 
 
 ## Unreleased
 
-- 369 more built-in icons, 389 in all, for cloud, networks, data, AI, security, delivery, equipment, transport, business systems and people's roles. Use one by name, as in `icon vault`. The docs have a page of them, and `mermarch icons` lists the names.
+- 381 more built-in icons, 401 in all, for cloud, networks, data, AI, security, delivery, equipment, transport, business systems and people's roles. Use one by name, as in `icon vault`. The docs have a page of them, and `mermarch icons` lists the names.
+- A new worked example draws how Mermarch is tested and released.
 - 43 built-in kinds have a better icon, so drawings that use them change a little. `secret` is hidden characters, not a key, and `firewall` is a wall, not a shield. To keep an old one, set it for the kind, as in `style secret { icon key }`.
 - `look icon` draws the icon without a box, for overviews and network drawings.
 - `product "PostgreSQL"` says what something is made with, on an element or on a kind of your own. It shows before the detail. A property of your own kind can no longer be called `product`.
