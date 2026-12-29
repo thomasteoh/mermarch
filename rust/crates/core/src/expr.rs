@@ -994,8 +994,12 @@ fn fact(v: &Val, name: &str, at: &Span, cx: Cx) -> Result<Val> {
         // A later line could still change it, and order mustn't matter.
         return fail("E228", at, format!("`{}` was made by a module, so `{name}` can be read only in patterns and rules", e.path));
     }
-    // Before everything is declared, nothing has been handed down yet.
+    // Before everything is declared, nothing has been handed down yet. After
+    // that, an element without an owner is one that was told to have none.
     let above = |of: fn(&Element) -> &str| {
+        if cx.links.is_some() {
+            return some(of(e));
+        }
         let mut at = Some(i);
         while let Some(i) = at {
             if !of(&m[i]).is_empty() {

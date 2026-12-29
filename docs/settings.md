@@ -40,20 +40,20 @@ These describe the drawing as a whole.
 | `theme` | `clean`, `blueprint`, `dark`, `print`, `soft`, a file, or a block | `clean`, or what the [project file](project-file.md) says | [Themes](themes.md) |
 | `interact` | A block, [below](#interact) | The defaults below | [Interactive](interactive.md) |
 | `min_text` | A size in points, such as `5` | 6 | [Below](#smaller-text) |
-| `use` | Environment names | None. `--env` wins over it | [Environments](environments.md) |
+| `use` | The name of one environment | None. `--env` wins over it | [Environments](environments.md) |
 
 These choose what's drawn.
 
 | Setting | Values | If you leave it out | More |
 |---|---|---|---|
 | `view` | `flow`, `layers`, `map`, `board`, `concepts`, `entities`, `matrix`, `transit`, `meaning`, `focus` | `flow` | [Views](views.md) |
-| `depth` | A number of levels of containers | All of them | [Showing less](showing-less.md) |
-| `only` | Names | Everything | [Showing less](showing-less.md) |
+| `depth` | A number of levels of containers, or `all` | `all` | [Showing less](showing-less.md) |
+| `only` | Names, or `all` | Everything | [Showing less](showing-less.md) |
 | `focus` | A name | Nothing | [Focus](focus.md) |
 | `hops` | A number of steps from the focus | 3 | [Focus](focus.md) |
 | `lines` | `requests`, `data`, `access`, `operations`, `all`, or several | `all` | [Showing less](showing-less.md) |
-| `follow` | The name of a trace | Nothing | [Traces](traces.md) |
-| `show` | `columns`, `keys`, `formulas` | Boxes without columns | [Data](data.md) |
+| `follow` | The name of a trace, or `none` | Nothing | [Traces](traces.md) |
+| `show` | `columns`, `keys`, `formulas`, `none` | Boxes without columns | [Data](data.md) |
 | `labels` | `inline`, `numbered` | Numbered once there are more than six labels, or a long one | [Labels](labels.md) |
 
 And these say where things go.

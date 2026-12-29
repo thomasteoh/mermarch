@@ -201,6 +201,9 @@ view steps "Step by step" { follow order }
 - An environment holds only what differs: `extend NAME { }`, `without NAMES`, which takes their connections too, and new elements and connections. To change a column, write it again inside `extend` with what differs.
 - `as layers` and `as map` leave out connection labels. A crowded drawing numbers its labels and lists them below. `labels inline` stops that.
 - `as` is one of `flow`, `layers`, `map`, `board`, `concepts`, `entities`, `matrix`, `transit`, `meaning` or `focus`. The same word after `view` at the top of a file, with no braces, sets the type for the whole file.
+- `depth all`, `only all`, `lines all`, `show none` and `follow none` in a view undo what the file asks for.
+- `focus` decides what's shown, so don't put `only`, `trace`, `why` or another `as` beside it.
+- `check` reads every named view and environment for wrong names and settings. It judges rules in one environment at a time, so run it with `--env NAME` too.
 - A view also takes `only`, `depth 1`, `lines data, access`, `show columns`, `focus NAME`, `hops 2`, `trace NAME up`, `why NAME`, `direction` and `theme`.
 - `map` groups by `domain`. `board` needs `columns "Now", "Later"` at the top of the file, and `at "Now"` on elements.
 
@@ -217,6 +220,8 @@ logs = monitor "Logs"
 web -> api -> db
 column api, logs
 ```
+
+`style KIND { }` colours every element of a kind. `style mine { }`, with a name of your own, does nothing until an element asks for it with `style mine` in its braces. For a tag, write `style tag NAME { }`.
 
 `row a, b` and `column a, b` line things up. `layout grid 3` inside a container arranges what it holds. ## When a design is too big for one page
 

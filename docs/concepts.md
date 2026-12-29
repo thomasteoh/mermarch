@@ -232,7 +232,7 @@ mermarch table relationships nursery.mermarch
 | `direction` | Top, or in a view | `right` or `down` |
 | `labels numbered` | Top, or in a view | Moves the verbs to a key |
 
-`lines`, `show`, `trace` and `follow` do nothing here.
+`lines`, `show`, `trace`, `why`, `follow`, `focus` and `layout` do nothing here.
 
 ## What goes wrong
 

@@ -117,7 +117,7 @@ A property that takes a list isn't possible. Use a [tag](elements.md#tags), or c
 
 | Setting | What it does |
 |---|---|
-| `needed yes` | An error when nobody gives it |
+| `needed yes` | An error when nobody gives it, or gives `""` |
 | `default value` | Used when nobody gives it. The model marks it as a default, so it isn't mistaken for something a person wrote |
 | `matching "pattern"` | For `text`. The value has to match |
 | `says "words"` | What to tell someone whose value doesn't fit |

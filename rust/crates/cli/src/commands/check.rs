@@ -19,6 +19,7 @@ fn run(o: &Options) -> Outcome {
     if !c.model[ROOT].is_leaf() {
         report.add(picture(&p, &c, p.whole(), How { format: Format::Svg, hops: 0, no_refs: false, strict: true }).1);
     }
+    report.add(p.others(&c));
     if !o.facts {
         return Ok(report.finish(&p, o.json));
     }

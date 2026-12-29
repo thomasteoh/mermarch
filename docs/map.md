@@ -200,7 +200,7 @@ Colours tell territories apart and mean nothing more. They repeat after a while 
 | `follow` | Top, or in a view | Numbers a [trace](traces.md) |
 | `regions` | A theme block | The colours of the territories |
 
-`direction`, `layout`, `labels`, `row` and `column` do nothing here.
+`direction`, `layout` and `labels` do nothing here. `row` and `column` only bring the names they list together in the order.
 
 ## What goes wrong
 

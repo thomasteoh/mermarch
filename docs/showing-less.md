@@ -34,6 +34,8 @@ Each one works at the top of a file, where it applies to the whole drawing, or i
 | `trace x up` | What feeds this? | `trace bills up` |
 | `why x` | What asked for this? | `why pay` |
 
+`depth all`, `only all`, `lines all` and `show none` take a setting back, for a view that shows more than its file does, or a file that shows more than one it includes.
+
 They stack. Mermarch applies `trace` and `why` first, then `lines`, then `only`, then `depth`. So `lines data` with `depth 1` gives you the data between top-level groups.
 
 ## The whole model
@@ -153,6 +155,10 @@ depth 1
 ```
 
 Different kinds never merge. A data line and a call between the same two groups stay as two lines, since they mean different things. Volumes on merged lines add up, so a [volume](values.md) you gave each feed becomes the total between the two groups. If one line in the bunch is planned and another is live, the merged one takes no status at all.
+
+A closed group is still a container, so `style containers` colours it too.
+
+The entities and meaning views draw no groups, so `depth` can only hide what's in them. You're warned when it does.
 
 `depth 2` opens groups and shuts any groups inside those. A container deeper than the number is always a card, however little it holds.
 

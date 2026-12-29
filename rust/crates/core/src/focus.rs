@@ -183,6 +183,10 @@ pub fn focus(m: &Model, root: Id, hops: usize) -> Model {
             let n = m.leaves(i).len();
             out[i].detail = format!("{n} element{} inside", if n == 1 { "" } else { "s" }).into();
         }
+        // A container that stands as a card, which styles still know as one.
+        if out[i].is_leaf() && !m[i].is_leaf() {
+            out[i].hidden = m.leaves(i).len();
+        }
     }
     out.edges = lines.done();
     let ask = &mut out.ask;

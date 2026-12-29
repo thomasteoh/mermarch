@@ -186,7 +186,7 @@ view layers
 | `density compact` | A theme block | Smaller cards |
 | `layer data "#E7F0F7"` | A theme block | The colour of a band |
 
-`direction`, `layout`, `row`, `column` and `labels` have no effect, because the bands and domains settle the places.
+`direction`, `layout` and `labels` have no effect, because the bands and domains settle the places. `row` and `column` don't line anything up here, but they do bring the names they list together in the order.
 
 ## When it gets crowded
 

@@ -195,7 +195,7 @@ web = app "Web shop" { status retired }
 
 ### E206: a value is set twice
 
-Values don't change once they're set, and a block gives each setting once: a `title`, a rule's `severity`, or the `weight` of a line. The same code appears when `extend` changes a setting that's already there, because only an environment can do that.
+Values don't change once they're set, and a block or a named view gives each setting once: a `title`, a rule's `severity`, or the `weight` of a line. The same code appears when `extend` changes a setting that's already there, because only an environment can do that.
 
 ```{.mermarch .part file="copies.mermarch"}
 let copies = 2
@@ -602,7 +602,7 @@ No way of placing the elements worked. That's a fault in Mermarch. Try another v
 
 ### E401: nothing to draw
 
-The file only defines things, such as terms and rules. `check` accepts that. `render` can't.
+The file only defines things, such as terms and rules. `check` accepts that. `render` can't, unless there are entities, or terms and `view meaning`.
 
 ```{.mermarch .part file="words.mermarch"}
 term net_sales "Net sales" { means "Sales less refunds"; owner "Finance" }
@@ -642,7 +642,7 @@ Only the [browser package](browser.md) gives this one. The drawing hit a fault, 
 
 ### W401: the drawing isn't quite what you asked for
 
-The view left something out or moved it, and says what.
+The view left something out or moved it, and says what. You also get this when two settings can't both count, such as `focus` beside `view layers`, when `only` and `lines` between them leave nothing to draw, and for a `layout` on an element that holds nothing.
 
 ```{.mermarch .fails}
 view entities
@@ -683,9 +683,9 @@ api -[writes]-> orders
 
 What `render`, `md` and `serve` say where `check` says `E405`.
 
-### W407: a page without Focus views
+### W407: too much for one page or check
 
-An interactive page leaves out the view of each element when there are more than 1,000 of them.
+An interactive page leaves out the view of each element when there are more than 1,000 of them. In the same way, `check` stops reading environments that aren't in use once they come to over 50,000 elements. The message says how to check the rest.
 
 ### W408: words inside a picture
 
@@ -762,6 +762,13 @@ You get this for a style whose name is close to a kind, because it's likely you 
 ```{.mermarch .fails}
 style datset { fill "#FFF3D6" }
 orders = dataset "Orders"
+```
+
+A style in the drawing itself also gets this when no element has its name, tag, owner or domain. A style with a name of your own does nothing until an element asks for it, with `style name` inside its braces. For a tag, write `style tag name { ... }`.
+
+```{.mermarch .fails}
+style critical { fill "#F4E1E1" }
+orders = database "Orders" { tag critical }
 ```
 
 It also warns when a theme names a font without its files. Mermarch can't measure such a font, so words may not fit their cards.

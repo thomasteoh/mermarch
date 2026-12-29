@@ -265,6 +265,14 @@ pub fn entity_id(name: &str) -> String {
     format!("{ENTITY}{name}")
 }
 
+/// What the path of a term's card starts with.
+pub(crate) const TERM: &str = "term:";
+
+/// What a drawing calls a term.
+pub fn term_id(name: &str) -> String {
+    format!("{TERM}{name}")
+}
+
 /// What a drawing calls the group of entities in a domain.
 pub fn domain_id(name: &str) -> String {
     format!("domain:{name}")

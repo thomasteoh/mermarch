@@ -263,6 +263,11 @@ A few rules are worth knowing.
 - A named view starts from the file's own settings, then changes what you list. If the file says `lines data`, so does each view, until a view says `lines all`.
 - `only` in a view replaces the file's `only`. It doesn't narrow it further.
 - When a view asks for `as`, `focus`, `trace` or `why`, the file's own choice of those gives way.
+- `depth all`, `only all`, `lines all`, `show none` and `follow none` undo what the file asks for.
+- A `theme` named in a view starts clean, without the changes the file makes to its own theme.
+- A view sets each thing once. Two lines of `as`, or two of `title`, are an error. `only` can take several lines, which add up.
+- `focus` decides what's shown, so `only`, `trace` and `why` beside it do nothing, and neither does `focus` beside another type such as `as layers`. You're warned about either.
+- `mermarch check` looks at every named view as well as the file's own drawing. The size on paper is checked for one drawing at a time.
 - The view doesn't change the model. `mermarch trace`, `mermarch table` and every rule still see the whole file.
 - Without `--view`, you get the file's own settings and no named view.
 
@@ -272,6 +277,7 @@ What a view can set:
 |---|---|
 | `as` | Which of the ten views to draw |
 | `title` | Its own title |
+| `layout` | How this view [arranges](positions.md) the top level |
 | `only`, `depth`, `lines`, `show`, `labels`, `min_text` | [How much to show](showing-less.md) |
 | `trace x up`, `trace x down`, `follow` | [Data paths](traces.md) |
 | `why x` | Only the reasons for an element |

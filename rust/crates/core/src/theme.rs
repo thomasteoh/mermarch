@@ -2,13 +2,13 @@
 //! `dress` works out the paint for each element.
 
 use crate::Loader;
-use crate::concepts::ENTITY;
+use crate::concepts::{ENTITY, TERM, entity_id, term_id};
 use crate::diag::{Diagnostic, Result, Span, fail};
-use crate::eval::{join, one_of};
+use crate::eval::{join, one_of, path_part};
 use crate::expr::{Cx, Env, Steps, bind, lets, text, truth};
-use crate::kinds::{Dash, LAYERS, Line, Look, Shape, Texture, closest, kind, line, near};
-use crate::model::{Model, ROOT};
-use crate::syntax::{self, Node, Part, Stmt, Value};
+use crate::kinds::{Dash, LAYERS, Line, Look, Shape, Status, Texture, Tone, View, closest, kind, line, near};
+use crate::model::{Element, Model, ROOT};
+use crate::syntax::{self, Expr, Node, Part, Stmt, Value};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -286,8 +286,22 @@ fn word(name: &str, v: &str, at: &Span, words: &[&str]) -> Result<()> {
     one_of(name, v, at, words.contains(&v).then_some(()), words)
 }
 
+/// Refuses a setting that's in one block twice, because only one could count.
+/// `key` leaves out what can repeat.
+pub(crate) fn once<'a>(body: &'a [Stmt], key: impl Fn(&'a str, &'a [Expr]) -> Option<String>) -> Result<()> {
+    let mut seen: BTreeMap<String, &Span> = BTreeMap::new();
+    for s in body {
+        let Node::Set { name, args, .. } = &s.node else { continue };
+        if let Some(old) = key(name, args).and_then(|k| seen.insert(k, &s.at)) {
+            return fail("E206", &s.at, format!("`{name}` is already set at {old}"));
+        }
+    }
+    Ok(())
+}
+
 /// The lines of a block that holds only settings with one value each.
 fn pairs<'a>(body: &'a [Stmt], cx: Cx, what: &str) -> Result<Vec<(&'a str, &'a Span, String)>> {
+    once(body, |name, _| Some(name.replace("color", "colour")))?;
     let read = |s: &'a Stmt| match &s.node {
         Node::Set { name, args, body: None } if args.len() == 1 => Ok((name.as_str(), &s.at, text(&args[0], cx)?)),
         Node::Set { name, .. } => fail("E214", &s.at, format!("`{name}` takes one value")),
@@ -450,14 +464,29 @@ fn style(v: &[String], at: &Span, body: &[Stmt], cx: Cx) -> Result<StyleRule> {
         [name] if name == "all" || name == "containers" => (name.as_str(), ""),
         [name] if name == "azure" || kind(name).is_some() => ("kind", name.as_str()),
         [name] => ("name", name.as_str()),
+        [one, two] if kind(one).is_some() && kind(two).is_some() => {
+            return fail("E214", at, format!("`style` takes one kind, so write `style {one} {{ ... }}` and `style {two} {{ ... }}`"));
+        }
+        [field, name] if field == "kind" => return fail("E214", at, format!("write `style {name} {{ ... }}`, without `kind`")),
         [field, value] => {
             one_of("style", field, at, FIELDS.contains(&field.as_str()).then_some(()), FIELDS)?;
+            let words = match field.as_str() {
+                "layer" => LAYERS,
+                "status" => Status::WORDS,
+                "tone" => Tone::WORDS,
+                _ => &[],
+            };
+            // An empty one is for elements that don't say.
+            if !words.is_empty() && !value.is_empty() {
+                word(&format!("style {field}"), value, at, words)?;
+            }
             (field.as_str(), value.as_str())
         }
         _ => return fail("E214", at, "write `style dataset { ... }`, `style tag \"name\" { ... }` or a name of your own"),
     };
     let mut r = StyleRule { field: field.into(), value: value.into(), style: Style::default(), key: String::new(), at: at.clone() };
     let s = &mut r.style;
+    once(body, |name, _| Some(name.into()))?;
     let mut rest = Vec::new();
     for b in body {
         match &b.node {
@@ -792,6 +821,8 @@ pub fn choose(m: &Model, asked: Option<&str>, fallback: Option<&str>, loader: &d
         }
     };
     let own = asked.is_none_or(str::is_empty);
+    // A change in the drawing is what broke a theme that was fine without it.
+    let blame = m.ask.changed.clone().filter(|_| own).unwrap_or(at.clone());
     let dir = if own && m.ask.theme.is_some() { folder(&at.file) } else { "" };
     let mut b = build(name, dir, &at, loader)?;
     let mut bad = Vec::new();
@@ -800,12 +831,12 @@ pub fn choose(m: &Model, asked: Option<&str>, fallback: Option<&str>, loader: &d
     if !bad.is_empty() {
         return Err(bad);
     }
-    b.finish(&at)
+    b.finish(&blame)
 }
 
 /// Everything that decides an element's paint: whether it's a container, the
-/// rules that match it, and its own look and shape.
-type Match = (bool, Vec<usize>, Option<Look>, Option<Shape>);
+/// rules that match it, and its own look, shape and icon.
+type Match = (bool, Vec<usize>, Option<Look>, Option<Shape>, String);
 
 /// Rules apply in this order, then in the order they were written.
 const ORDER: &[&str] = &["all", "containers", "kind", "layer", "domain", "owner", "tone", "tag", "status", "name"];
@@ -814,8 +845,9 @@ const ORDER: &[&str] = &["all", "containers", "kind", "layer", "domain", "owner"
 pub fn dress(m: &mut Model, t: &Theme) -> Vec<Diagnostic> {
     let mut bad = Vec::new();
     let mut rules: Vec<&StyleRule> = t.rules.iter().collect();
+    let kinds = m.kinds.clone();
     // A kind the drawing declares looks like a named style until now.
-    let field = |r: &StyleRule| if r.field == "name" && m.kinds.get(&r.value).is_some() { "kind".to_string() } else { r.field.clone() };
+    let field = |r: &StyleRule| if r.field == "name" && kinds.get(&r.value).is_some() { "kind".to_string() } else { r.field.clone() };
     rules.sort_by_key(|r| ORDER.iter().position(|o| *o == field(r)));
     let fields: Vec<String> = rules.iter().map(|r| field(r)).collect();
     let mut by: BTreeMap<(&str, &str), Vec<usize>> = BTreeMap::new();
@@ -827,17 +859,27 @@ pub fn dress(m: &mut Model, t: &Theme) -> Vec<Diagnostic> {
     let mut hunts = 0;
     // Most elements share a few combinations of rules.
     let mut done: BTreeMap<Match, (Paint, String)> = BTreeMap::new();
-    for id in m.walk(ROOT) {
-        let e = &m[id];
+    let rows = !m.ask.show.is_empty();
+    // Finds the paint of one element, and the icon it has.
+    let mut paint = |e: &Element, bad: &mut Vec<Diagnostic>| {
         let inside = !e.is_leaf();
-        for want in e.style.names.iter().filter(|w| !names.contains(w.as_str())) {
-            let say = format!("`{}` uses a style called `{want}`, which isn't defined", e.path);
-            bad.push(Diagnostic::error("E505", &e.at, say).suggest(near(&mut hunts, want, names.len(), names.iter().copied())));
+        for (want, at) in e.style.names.iter().zip(&e.styled).filter(|w| !names.contains(w.0.as_str())) {
+            let mut say = format!("`{}` uses a style called `{want}`, which isn't defined", e.path);
+            let rule = kind(want).is_some() || kinds.get(want).is_some() || matches!(want.as_str(), "all" | "containers");
+            if rule {
+                say += &format!(". `style {want}` goes by what an element is, so one to ask for needs a name of its own");
+            }
+            let near = if rule { None } else { near(&mut hunts, want, names.len(), names.iter().copied()) };
+            bad.push(Diagnostic::error("E505", at, say).suggest(near));
         }
         let mut hits: Vec<usize> = Vec::new();
         let mut look_up = |field: &str, value: &str| hits.extend(by.get(&(field, value)).into_iter().flatten());
         look_up(if inside { "containers" } else { "all" }, "");
-        m.kinds.chain(&e.kind).take_while(|k| !k.core).for_each(|k| look_up("kind", &k.name));
+        // Closing a container makes it a card, and it's still a container.
+        if e.hidden > 0 {
+            look_up("containers", "");
+        }
+        kinds.chain(&e.kind).take_while(|k| !k.core).for_each(|k| look_up("kind", &k.name));
         let mut k = if e.base.is_empty() { e.kind.as_str() } else { e.base };
         loop {
             look_up("kind", k);
@@ -855,13 +897,15 @@ pub fn dress(m: &mut Model, t: &Theme) -> Vec<Diagnostic> {
         look_up("status", e.status.map_or("", |s| s.word()));
         e.tags.iter().for_each(|t| look_up("tag", t));
         e.style.names.iter().for_each(|n| look_up("name", n));
-        // `entity` is a word of the language and not a kind, so it reads as a name.
-        if e.path.starts_with(ENTITY) {
-            look_up("name", ENTITY.trim_end_matches(':'));
+        // These are words of the language and not kinds, so they read as names.
+        for word in [ENTITY, TERM] {
+            if e.path.starts_with(word) {
+                look_up("name", word.trim_end_matches(':'));
+            }
         }
         hits.sort_unstable();
         hits.dedup();
-        let key = (inside, hits, e.style.look, e.style.shape);
+        let key = (inside, hits, e.style.look, e.style.shape, e.style.icon.clone());
         if !done.contains_key(&key) {
             let mut s = Style::default();
             let mut from = &e.at;
@@ -881,24 +925,43 @@ pub fn dress(m: &mut Model, t: &Theme) -> Vec<Diagnostic> {
             bad.extend(wrong.map(|w| Diagnostic::error("E503", from, w)));
             done.insert(key.clone(), (p, s.icon));
         }
-        let (paint, icon) = &done[&key];
-        let rows = !m.ask.show.is_empty();
-        let e = &mut m[id];
-        e.paint = paint.clone();
-        if e.icon.is_empty() {
-            e.icon = icon.clone();
-        }
+        let (mut paint, icon) = done[&key].clone();
+        // What's there without a style is the icon of its kind.
+        let icon = if icon.is_empty() { e.icon.clone() } else { icon };
         // Without an icon there'd be nothing to draw, and a list or a picture
         // needs an edge round it.
         let listed = rows && !(e.fields.is_empty() && e.formula.is_empty());
-        if paint.look == Look::Icon && (listed || e.picture.is_some() || paint.hides("icon") || (e.icon.is_empty() && e.glyph().is_empty())) {
-            e.paint.look = Look::Card;
-            for (to, from) in [(&mut e.paint.fill, &t.card), (&mut e.paint.border, &t.border)] {
+        if paint.look == Look::Icon && (listed || e.picture.is_some() || paint.hides("icon") || (icon.is_empty() && e.glyph().is_empty())) {
+            paint.look = Look::Card;
+            for (to, from) in [(&mut paint.fill, &t.card), (&mut paint.border, &t.border)] {
                 if to.is_empty() {
                     to.clone_from(from);
                 }
             }
         }
+        (paint, icon)
+    };
+    for id in m.walk(ROOT) {
+        let (paint, icon) = paint(&m[id], &mut bad);
+        (m[id].paint, m[id].icon) = (paint, icon);
+    }
+    m.cards.clear();
+    // Two views make cards of their own from these, after this.
+    let cards: Vec<Element> = match m.ask.view {
+        Some(View::Entities) => {
+            m.entities.iter().map(|n| Element { path: entity_id(&n.name), owner: n.owner.clone(), domain: n.domain.clone(), at: n.at.clone(), ..card() }).collect()
+        }
+        Some(View::Meaning) => m.terms.iter().map(|n| Element { path: term_id(&n.name), owner: n.owner.clone(), at: n.at.clone(), ..card() }).collect(),
+        _ => vec![],
+    };
+    for e in cards {
+        let (mut paint, _) = paint(&e, &mut bad);
+        // They stay round and show their words, unless a style is just for them.
+        let word = e.path.split(':').next().unwrap_or_default();
+        let own = || t.rules.iter().rev().filter(|r| r.field == "name" && r.value == word);
+        paint.shape = own().find_map(|r| r.style.shape).unwrap_or(Shape::Round);
+        paint.hide = own().find_map(|r| r.style.hide.clone()).unwrap_or_default();
+        m.cards.insert(e.path, paint);
     }
     m.keys.clear();
     for ((r, used), field) in rules.iter().zip(used).zip(&fields) {
@@ -907,9 +970,9 @@ pub fn dress(m: &mut Model, t: &Theme) -> Vec<Diagnostic> {
             bad.extend(wrong.map(|w| Diagnostic::error("E503", &r.at, w)));
             m.keys.push(Key { label: r.key.clone(), paint });
         }
-        if !used && field == "name" && !(r.value == "entity" && !m.entities.is_empty()) {
+        if !used && field == "name" && !word_used(m, &r.value) {
             let near = closest(&r.value, m.kinds.names());
-            if near.is_some() {
+            if near.is_some() && !named(m, &r.value) {
                 bad.push(Diagnostic::warning("W501", &r.at, format!("nothing uses the style `{}`", r.value)).suggest(near));
             }
         }
@@ -917,6 +980,65 @@ pub fn dress(m: &mut Model, t: &Theme) -> Vec<Diagnostic> {
     let mut seen = BTreeSet::new();
     bad.retain(|b| seen.insert((b.at.clone(), b.message.clone())));
     bad
+}
+
+fn card() -> Element {
+    Element { kind: "box".into(), ..Element::default() }
+}
+
+/// Whether it's `entity` or `term`, and the file has some.
+fn word_used(m: &Model, name: &str) -> bool {
+    (name == "entity" && !m.entities.is_empty()) || (name == "term" && !m.terms.is_empty())
+}
+
+fn named(m: &Model, name: &str) -> bool {
+    m.elements[1..].iter().any(|e| e.name == name || e.path == name)
+}
+
+/// Style rules in the drawing's own file that match nothing in the design.
+/// Files that others share have rules for things one drawing lacks.
+pub(crate) fn idle(m: &Model, file: &str) -> Vec<Diagnostic> {
+    // An environment can add what a rule is for, and a file of only
+    // definitions is there for others to include.
+    if !m.environments.is_empty() || m.elements.len() < 2 {
+        return vec![];
+    }
+    let all = &m.elements[1..];
+    let tags: BTreeSet<&str> = all.iter().flat_map(|e| &e.tags).map(String::as_str).collect();
+    let owners: BTreeSet<&str> = all.iter().map(|e| &e.owner).chain(m.entities.iter().map(|n| &n.owner)).chain(m.terms.iter().map(|n| &n.owner)).map(String::as_str).collect();
+    let domains: BTreeSet<&str> = all.iter().map(|e| &e.domain).chain(m.entities.iter().map(|n| &n.domain)).map(String::as_str).collect();
+    let names: BTreeSet<&str> = all.iter().flat_map(|e| &e.style.names).map(String::as_str).collect();
+    let mut seen = BTreeSet::new();
+    let mut out = Vec::new();
+    for r in m.views.iter().map(|v| &v.ask).chain([&m.ask]).flat_map(|a| a.styles.iter()) {
+        let v = r.value.as_str();
+        if *r.at.file != *file || v.is_empty() || !seen.insert((&r.at, &r.field, v)) {
+            continue;
+        }
+        let known = match r.field.as_str() {
+            "tag" => Some(&tags),
+            "owner" => Some(&owners),
+            "domain" => Some(&domains),
+            _ => None,
+        };
+        let say = match known {
+            Some(all) if all.contains(v) => continue,
+            Some(all) => {
+                let say = format!("nothing has the {} `{v}`, so this style changes nothing", r.field);
+                out.push(Diagnostic::warning("W501", &r.at, say).suggest(closest(v, all.iter().copied())));
+                continue;
+            }
+            None if r.field != "name" || names.contains(v) || word_used(m, v) => continue,
+            None if v == "any" => "`any` isn't a style. For every element, write `style all { ... }`".into(),
+            None if m.kinds.get(v).is_some() => continue,
+            None if tags.contains(v) => format!("nothing uses the style `{v}`. It's a tag here, so write `style tag {} {{ ... }}`", path_part(v)),
+            // One that's close to a kind is probably that kind, and `dress` says so.
+            None if !named(m, v) && closest(v, m.kinds.names()).is_some() => continue,
+            None => format!("nothing uses the style `{v}`. Write `style {0}` inside an element's braces to use it, or `style tag {0} {{ ... }}` for a tag", path_part(v)),
+        };
+        out.push(Diagnostic::warning("W501", &r.at, say));
+    }
+    out
 }
 
 fn add(s: &mut Style, o: &Style) {
