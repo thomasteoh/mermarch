@@ -184,6 +184,8 @@ fn read(m: &Feeds, formula: &str, from: &[(usize, usize)]) -> Formula {
 fn column(m: &Feeds, from: &[(usize, usize)], table: &str, name: &str, f: &mut Formula) -> Bit {
     let full = if table.is_empty() { name.to_lowercase() } else { format!("{table}.{name}").to_lowercase() };
     let hits = m.named(from, table, name);
+    // Naming the only source it has says nothing new.
+    let full = if hits.is_empty() && m.only(from, table) { name.to_lowercase() } else { full };
     if hits.is_empty() && m.described(from, table) && !f.missing.contains(&full) {
         f.missing.push(full.clone());
     }
@@ -282,6 +284,11 @@ impl<'a> Feeds<'a> {
         let metrics = self.metrics.get(&low).filter(|_| table.is_empty()).map_or(&[][..], |v| v);
         let others = within(metrics, from, |i| *i).filter(|i| at(**i).field(name).is_none());
         hits.chain(others.map(|i| Bit::Col { text: at(*i).path.to_lowercase(), unit: at(*i).unit.clone(), balance: false, at: None })).take(2).collect()
+    }
+
+    /// Whether a table is the one source, and doesn't list its columns.
+    fn only(&self, from: &[(usize, usize)], table: &str) -> bool {
+        matches!(from, [(a, b)] if b - a == 1 && self.m[self.tree.order[*a]].name.eq_ignore_ascii_case(table)) && !self.described(from, table)
     }
 
     /// Whether any source says what columns it has.

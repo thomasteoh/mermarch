@@ -85,9 +85,21 @@ impl Stage<'_> {
                 }
                 if let Some(&d) = on.iter().find(|d| decisions[**d].choose.contains(&pattern.name)) {
                     picks.push((p, d, v));
-                } else if things.is_empty() || on.iter().all(|d| decisions[*d].choose.is_empty()) {
-                    let about = |t: &&(Id, Option<usize>)| WANTED.iter().any(|k| self.model().is(t.0, k));
-                    let subject = things.iter().find(about).or(things.first()).map(|t| t.0);
+                    continue;
+                }
+                let about = |t: &&(Id, Option<usize>)| WANTED.iter().any(|k| self.model().is(t.0, k));
+                let wanted = things.iter().find(about).map(|t| t.0);
+                // A decision about a database's engine says nothing about how
+                // a requirement on that database is met. It has to be about
+                // the requirement, or weigh up a pattern.
+                let settles = |d: &usize| {
+                    let d = &decisions[*d];
+                    let weighs = || d.choose.iter().chain(&d.over).any(|c| patterns.iter().any(|p| p.name == *c));
+                    !d.choose.is_empty() && wanted.is_none_or(|w| d.addresses.iter().any(|t| t.element == w) || weighs())
+                };
+                if things.is_empty() || !on.iter().any(settles) {
+                    let on: Vec<usize> = on.into_iter().filter(|d| decisions[*d].choose.is_empty()).collect();
+                    let subject = wanted.or(things.first().map(|t| t.0));
                     let o = open.entry(subject).or_default();
                     o.fits.insert(p);
                     o.decision = o.decision.or(on.first().copied().filter(|_| !things.is_empty()));

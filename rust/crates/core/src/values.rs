@@ -32,8 +32,13 @@ impl Worth {
 
 pub fn worth(s: &str) -> Worth {
     let s = s.trim();
-    if !s.starts_with(|c: char| c.is_ascii_digit()) || s.len() > 64 {
+    let below = s.strip_prefix('-');
+    if !below.unwrap_or(s).starts_with(|c: char| c.is_ascii_digit()) || s.len() > 64 {
         return Worth::Text;
+    }
+    // Only a number can be less than nothing.
+    if let Some(s) = below {
+        return number(s).map_or(Worth::Text, |n| Worth::Number(-n));
     }
     if let Some(n) = number(s) {
         return Worth::Number(n);
@@ -143,9 +148,13 @@ pub fn compare(a: &str, b: &str) -> Result<Ordering, String> {
     use Worth::*;
     let (x, y) = (worth(a), worth(b));
     let floats = |a: &f64, b: &f64| a.partial_cmp(b).unwrap_or(Ordering::Equal);
+    // `0.7s` and `700ms` are one length of time, though multiplying them out
+    // leaves a difference in the last digit.
+    let units = |a: &f64, b: &f64| if (a - b).abs() <= 1e-12 * a.abs().max(b.abs()) { Ordering::Equal } else { floats(a, b) };
     Ok(match (&x, &y) {
-        (Number(a), Number(b)) | (Duration(a), Duration(b)) => floats(a, b),
-        (Size(a, p), Size(b, q)) if p == q => floats(a, b),
+        (Number(a), Number(b)) => floats(a, b),
+        (Duration(a), Duration(b)) => units(a, b),
+        (Size(a, p), Size(b, q)) if p == q => units(a, b),
         (Date(a), Date(b)) => a.cmp(b),
         (Clock(a), Clock(b)) => a.cmp(b),
         (Size(..), Size(..)) => return Err(format!("`{a}` and `{b}` are sizes for different lengths of time, so they can't be compared")),
@@ -156,13 +165,32 @@ pub fn compare(a: &str, b: &str) -> Result<Ordering, String> {
 /// Whether two values are the same. Text is only ever equal to the same text,
 /// but a duration and a size can't be weighed against each other at all.
 pub fn same(a: &str, b: &str) -> Result<bool, String> {
-    if a == b {
+    // `true` is another way to write `yes`.
+    let word = |s: &str| match s {
+        "yes" | "true" => Some(true),
+        "no" | "false" => Some(false),
+        _ => None,
+    };
+    if a == b || (word(a).is_some() && word(a) == word(b)) {
         return Ok(true);
     }
     match (worth(a), worth(b)) {
         (Worth::Text, _) | (_, Worth::Text) => Ok(false),
         _ => compare(a, b).map(|o| o == Ordering::Equal),
     }
+}
+
+/// Compares two versions a part at a time, so `1.10` comes after `1.9`. None
+/// when either isn't one.
+pub fn versions(a: &str, b: &str) -> Option<Ordering> {
+    let parts = |s: &str| -> Option<Vec<u64>> {
+        let mut all = s.trim().trim_start_matches(['v', 'V']).split('.').map(|p| p.parse().ok()).collect::<Option<Vec<u64>>>()?;
+        while all.len() > 1 && all.last() == Some(&0) {
+            all.pop();
+        }
+        Some(all)
+    };
+    Some(parts(a)?.cmp(&parts(b)?))
 }
 
 /// A number the way people write it.
@@ -183,6 +211,17 @@ mod tests {
             assert!(compare(a, b).is_err(), "{a} {b}");
         }
         assert!(same("1h", "3600").is_err());
+        assert!(same("yes", "true") == Ok(true) && same("no", "true") == Ok(false) && less("-18", "0") && less("-2", "-1.5"));
+        // Every tenth of a unit is worth what it says.
+        for n in 1..2000 {
+            let (whole, part) = (n / 10, n % 10);
+            assert_eq!(same(&format!("{whole}.{part}s"), &format!("{}ms", n * 100)), Ok(true), "{n}");
+            assert_eq!(same(&format!("{whole}.{part} TB"), &format!("{} GB", n * 100)), Ok(true), "{n}");
+            let (under, over) = (format!("{}ms", n * 100 - 1), format!("{whole}.{part}s"));
+            assert_eq!(compare(&under, &over), Ok(Ordering::Less), "{n}");
+        }
+        assert_eq!([versions("1.10", "1.9"), versions("v2", "2.0"), versions("1.2.3", "1.2.10")], [Some(Ordering::Greater), Some(Ordering::Equal), Some(Ordering::Less)]);
+        assert_eq!(versions("2022 LTS", "1"), None);
     }
 
     #[test]

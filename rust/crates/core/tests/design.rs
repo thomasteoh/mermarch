@@ -346,7 +346,7 @@ fn relations_follow_from_either_end() {
         let r = st.model().checks[i].clone();
         st.matches(&r.each, &r.vars).iter().map(|v| st.model()[v.element("x").unwrap()].path.clone()).collect::<Vec<_>>()
     };
-    assert_eq!(paths(0), ["a", "box1"]);
-    // A line from a container is about everything in it.
+    // A line from a container is about everything in it, from either end.
+    assert_eq!(paths(0), ["a", "box1", "box1.b"]);
     assert_eq!(paths(1), ["a", "box1.b"]);
 }

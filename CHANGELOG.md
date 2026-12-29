@@ -5,6 +5,16 @@ Mermarch follows semantic versioning. Until 1.0, a minor version can change the 
 ## Unreleased
 
 - Programs and the browser package no longer carry the folder paths of the machine that built them. Building from source now needs Rust 1.101.
+- Some files that used to pass now fail, because they gave a wrong answer without saying so:
+  - A setting written twice in one block is an error. The last one used to win.
+  - A property of your own kind can't be called `name`, `path`, `kind`, `parent`, `inside`, `tags` or `columns`.
+  - Comparing a status, tone, layer or `one_of` property with a word it can never be is an error.
+- Rules read more of the design correctly. `true` equals `yes`, an element with no status is `live`, `has` sees ordinary settings and columns, a line to a container counts for what's in it, versions compare part by part, and negative numbers and units such as `0.7s` and `700ms` compare as they should.
+- A second `class`, `values` or `masks` line on a column adds to the first.
+- `diff` reports changes to rules, waivers, controls and patterns.
+- A requirement stays open until a decision is about it. A decision about something else on the same database used to hide it.
+- An environment can replace what a decision chose, and `check` warns when an environment leaves out a column's source.
+- Access lists every way a person gets in, not only the shortest.
 
 ## 0.2.0, 2026-12-29
 

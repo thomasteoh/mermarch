@@ -847,6 +847,10 @@ It only appears once at least one of the two places has a `connects_to` line, so
 
 Columns come from so many datasets that the lines between them were cut short. The lineage itself is complete, so `mermarch trace` still answers. Draw part of it with `only` or `trace`.
 
+### W708: an environment leaves out a column's source
+
+The column still says where it comes from, and that place isn't in this environment, so the lineage stops there. Give it another source in the same environment, or leave the column's dataset out too.
+
 ## Governance
 
 [Requirements and decisions](requirements.md), [rules](rules.md) and [access](access.md) explain these. Commands other than `check` print a one-line count instead of the full list.

@@ -20,6 +20,9 @@ pub(crate) const SETTINGS: &[&str] = &[
     "ref", "class", "picture", "alt",
 ];
 
+/// What a rule reads about every element besides its settings.
+const FACTS: &[&str] = &["name", "path", "kind", "tags", "columns", "inside", "parent"];
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum PropType {
     Text,
@@ -213,7 +216,7 @@ fn line(k: &mut KindDef, s: &Stmt, cx: Cx) -> Result<()> {
     match &s.node {
         Node::Field(f) => {
             let p = property(f, at, cx)?;
-            if SETTINGS.contains(&p.name.as_str()) || RESERVED.contains(&p.name.as_str()) {
+            if SETTINGS.contains(&p.name.as_str()) || RESERVED.contains(&p.name.as_str()) || FACTS.contains(&p.name.as_str()) {
                 return fail("E601", at, format!("`{}` already has a meaning on every element, so a property needs another name", p.name));
             }
             if let Some(old) = k.props.get(&p.name) {

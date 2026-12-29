@@ -84,12 +84,13 @@ Nobody marked `contact` as personal. The class came down the lineage, and a colu
 |---|---|
 | `d.owner` | It's set |
 | `not d.owner` | It isn't |
-| `d.status == live`, `!=` | It's this, or it's anything but |
+| `d.status == live`, `!=` | It's this, or it's anything but. An element with no status is `live` |
+| `d.version >= "1.10"` | Versions compare part by part, so 1.10 comes after 1.9 |
 | `r.rpo <= 1h`, `<`, `>`, `>=` | Numbers, sizes, lengths of time and dates, each compared as what it is |
 | `d has pii` | It has that tag, class, setting or column |
-| `d.tags has "critical"` | The list holds it |
+| `d.tags has "critical"`, `d.columns has email` | The list holds it, or holds a column with that name |
 | `d is database` | It's that kind, or built on it |
-| `d governed_by policy` | It has a line of that kind to something of that kind |
+| `d governed_by policy` | It has a line of that kind to something of that kind. A line to or from a container counts for everything in it |
 | `count(d.columns) > 0` | `count`, `lower`, `upper`, `replace` and `join` work here |
 | `a and b`, `a or b`, `( )` | As you'd expect |
 
@@ -98,6 +99,8 @@ A setting that isn't there compares as false. `d.rpo <= 1h` is false for a datab
 An element has these facts, and any setting its kind has: `name`, `label`, `path`, `kind`, `detail`, `meta`, `owner`, `domain`, `layer`, `tone`, `status`, `tags`, `class`, `icon`, `tip`, `parent`, `inside`, `columns`, `grain`, `unit`, `formula` and `means`.
 
 A column has `name`, `label`, `path`, `dataset`, `type`, `key`, `unit`, `means`, `entity`, `null`, `values`, `balance`, `watermark`, `how`, `class` and `masks`.
+
+`yes` and `true` are the same answer, and so are `no` and `false`. A status, tone, layer or `one_of` property can only be one of its words, so a rule that compares it with any other word, such as `d.tone == glod`, is an error.
 
 Leave off the name and the word means something else, so that's caught:
 

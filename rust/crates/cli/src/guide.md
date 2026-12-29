@@ -89,7 +89,7 @@ park = station "Park gate" { bikes 24 }
 park.kiosk -[data]-> office
 ```
 
-`name[key]` makes one element for each turn of a loop, and `site[north].hub` is how to point at one later. `range(1, 4)` counts 1, 2, 3, 4. `{ }` inside text puts a value in. Conditions use `==`, `!=`, `<`, `<=`, `>`, `>=`, `and`, `or`, `not` and `in`. `given` types are `text`, `number`, `yes_no`, `duration`, `size`, `date`, `one_of(a, b)`, `list`, `element` and `elements`. `include "other.mermarch"` reads another file in the same folder or below it.
+`name[key]` makes one element for each turn of a loop, and `site[north].hub` is how to point at one later. `range(1, 4)` counts 1, 2, 3, 4. `{ }` inside text puts a value in. Conditions use `==`, `!=`, `<`, `<=`, `>`, `>=`, `has`, `is`, `and`, `or` and `not`. `given` types are `text`, `number`, `yes_no`, `duration`, `size`, `date`, `one_of(a, b)`, `list`, `element` and `elements`. `include "other.mermarch"` reads another file in the same folder or below it.
 
 ## Data
 

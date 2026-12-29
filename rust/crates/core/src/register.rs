@@ -186,7 +186,10 @@ fn access(m: &Model) -> Result<String, String> {
         let who = a.members(to);
         left = left.checked_sub(1 + who.len()).ok_or("so many people have access that the table would be too long to read")?;
         let inside = if m[on].is_leaf() { "" } else { " and everything in it" };
-        let who: Vec<String> = who.into_iter().filter(|w| !m.is(w.0, "role")).map(|w| cell(&m[w.0].label)).collect();
+        // Each comes once here, however many ways in they have.
+        let mut who: Vec<Id> = who.into_iter().map(|w| w.0).filter(|w| !m.is(*w, "role")).collect();
+        who.dedup();
+        let who: Vec<String> = who.into_iter().map(|w| cell(&m[w].label)).collect();
         t.row(&[format!("{}{inside}", cell(&m[on].label)), cell(&m[to].label), cell(&e.label), if who.is_empty() { "Nobody yet".into() } else { who.join(", ") }]);
     }
     Ok(t.0)
