@@ -208,6 +208,101 @@ view release { follow release }
 view overview "The four workflows" { depth 1 }
 ```
 
+```{.mermarch .drawing caption="All of it. Select the drawing to see it at full size."}
+# The real thing. The four .yml files are in .github/workflows.
+title "How Mermarch is tested and released"
+direction down
+min_text 4
+labels inline
+
+maintainer = person "Maintainer" { icon developer }
+bot = app "Dependabot" "Monthly updates" { icon robot_account }
+
+source = group "GitHub repository" {
+  icon repo
+  layout grid 3
+  change = box "Pull request" "Anyone can open one" { icon pull_request }
+  main = box "main" "Every merge" { icon branch }
+  tag = box "Version tag" "v0.2.0-rc.1, then v0.2.0" { icon tag }
+  change -> main
+}
+
+ci = group "CI" "ci.yml" {
+  icon test
+  layout grid 1
+  rust = group "Rust job" {
+    layout grid 3
+    lint = job "Static checks" "Scripts, workflows, format" { icon lint }
+    licences = job "Dependencies" "Licences and advisories" { icon compliance }
+    tests = job "Tests" "Every crate and example" { icon test }
+    lint -> licences -> tests
+  }
+  web = group "Browser job" {
+    layout grid 3
+    wasm = job "Browser package" "Rust to WebAssembly" { icon compiler }
+    same = job "Same drawings" "In Node and Chromium" { icon compare }
+    site = job "Website" "Built, then clicked through" { icon browser }
+    wasm -> same -> site
+  }
+}
+
+website = group "Website" "main.yml" {
+  icon internet
+  layout grid 1
+  deploy = job "Deploy" "What CI built" { icon deploy }
+  pages = app "Docs and playground" { icon web_app; product "GitHub Pages" }
+  deploy -> pages
+}
+
+release = group "Release" "release.yml" {
+  icon release
+  layout grid 3
+  agree = job "Version check" "Tag, code and changelog" { icon check }
+  build = job "Build five programs" "All on Linux, with zig" { icon compiler }
+  sums = job "Checksums" "After a trial drawing" { icon checksum }
+  files = storage "Release files" { icon package; product "GitHub Releases" }
+  publish = job "Publish" "Programs, page, package" { icon upload }
+  sign = job "Sign" "A record of the build" { icon certificate }
+  agree -> build -> sums -> sign -> publish -[writes]-> files
+}
+
+systems = group "Other systems" "systems.yml" {
+  icon server
+  layout grid 1
+  runners = group "Runs the release, then every test" {
+    layout grid 3
+    for s in ["Linux", "Linux on ARM", "Windows", "macOS", "macOS on Intel"] {
+      on[s] = job "{s}" { icon runner }
+    }
+  }
+  match = job "Same drawings" "Compared with Linux" { icon compare }
+  runners -> match
+}
+
+install = app "Install script" "Checks the checksum" { icon script }
+user = person "Someone drawing" { icon architect }
+
+maintainer -> source
+bot -> source
+source -> ci "Every change, merge and tag"
+ci -> website "From main"
+ci -> release "From a tag"
+release -> website "Real releases only"
+release -> systems "Start, don't wait"
+release -[data]-> install -> user
+website -> user
+
+trace change "A change reaches the website" {
+  maintainer -> source "Opens a pull request, then merges it" -> ci "Tests both times" -> website "Puts up what CI built" -> user "Reads the new docs"
+}
+trace release "A release reaches a laptop" {
+  maintainer -> source "Pushes a version tag" -> ci "Tests it again" -> release "Builds, signs and publishes" -> install "Downloads and checks" -> user "Runs it"
+}
+view change { follow change }
+view release { follow release }
+view overview "The four workflows" { depth 1 }
+```
+
 Three choices keep it to one page:
 
 - **Arrows join the groups, not the steps inside.** That lets each group be a grid, with arrows only between neighbours. When an arrow ran from CI straight to the version check, the release became one long row and the page was four times as wide as it was high.
@@ -429,13 +524,13 @@ ci -[operations]-> website
 tag -> release
 
 rule tested "Nothing is published untested" {
-  for w in [website, release]
+  for w in every job where w != ci
   needs w.operated_by has ci
   says "{w} doesn't wait for the tests"
 }
 ```
 
-Rules look at the kind of an arrow, so these two use `operations` and not a plain `->`.
+Rules look at the kind of an arrow, so the one from CI is `operations`, where a plain arrow would say nothing.
 
 ## The icons
 
