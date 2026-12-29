@@ -55,7 +55,7 @@ daily = dataset "Trips by day" { retention "a while" }
 
 ## Columns
 
-A column is a name, a colon and a type. Braces hold the rest.
+A column is a name, a colon and a type. Braces hold the rest. Settings have no colon, so `owner finance` says who owns the table, and `owner: string` is a column called `owner`.
 
 ```mermarch
 show columns

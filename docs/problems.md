@@ -29,7 +29,7 @@ Codes that start with E are errors, and W is for warnings. Three things change h
 
 The commands below use `check`, which reports the most. `mermarch check FILE --problems json` gives the same list with the code, line, column and length as separate values, which [checking designs in CI](ci.md) uses. In an editor, [the language server](editors.md) underlines them as you type.
 
-One mistake can cause others further down. Fix the first message, then check again.
+Problems come in the order you'd read them, your file first and then the files it includes. One mistake can cause others further down. Fix the first message, then check again.
 
 ## Reading the text
 
@@ -51,6 +51,8 @@ The character isn't part of the language here. Names use letters, numbers, `_` a
 ```{.mermarch .fails}
 web -> api%
 ```
+
+The same code covers signs from other languages, such as `-->`, `&&` or a single quote, and the message says what to write instead. If you're [coming from Mermaid](from-mermaid.md), expect a few.
 
 ### E103: something else was expected
 
@@ -97,12 +99,14 @@ row web
 
 ### E107: a name can't be written that way
 
-Declare one name at a time. Put an element inside another with braces, not dots. A name also needs some text, all on one line.
+Declare one name at a time. Put an element inside another with braces, not dots. A name also needs some text, all on one line. A view, a module and a rule have a name without quotes, and then a label if you want one.
 
 ```{.mermarch .fails}
 core = group "Core"
 core.api = service "Orders API"
 ```
+
+`yes`, `no`, `true`, `false`, `and`, `or` and `not` already mean something, so `let`, `for` and `given` can't use them. A value's name can't start with a digit either.
 
 ### E108: a name on its own
 
@@ -115,7 +119,7 @@ payments
 
 ### E109: a setting has no value
 
-Usually a colour without quotes, because `#` starts a comment.
+The message shows what the setting takes. Often it's a colour without quotes, because `#` starts a comment.
 
 ```{.mermarch .fails}
 theme { paper #FFFFFF }
@@ -128,7 +132,7 @@ Blocks, tests, lists and modules can go 64 deep. A file can be included through 
 
 ### E111: a control character
 
-The line holds a character that can't be drawn, such as an escape code or a null. The message gives its number. Delete it, or retype the line. It often comes from pasting out of a PDF or a terminal.
+The line holds a character that can't be drawn or seen, such as an escape code, a null or a space of no width. The message gives its number. Delete it, or retype the line. It often comes from pasting out of a PDF or a terminal.
 
 ### E112: a character code that doesn't exist
 
@@ -137,6 +141,25 @@ The line holds a character that can't be drawn, such as an escape code or a null
 ```{.mermarch .fails}
 web = app "Orders \u{zz} stock"
 ```
+
+### E113: a file that can't be laid out
+
+`mermarch fmt` stops at an open string or bracket, because it can't tell what belongs where. It leaves the file as it was. Close the string or bracket, then run it again.
+
+### W101: braces that aren't filled in
+
+Braces in text hold the name of a value. A sum or a function is shown as you typed it, which is seldom what you want.
+
+```{.mermarch .fails}
+let sites = ["Perth", "Hobart"]
+shops = app "Shops in {count(sites)} cities"
+```
+
+Give the result a name first, as in `let many = count(sites)`, and write `{many}`. For real braces, write `\{`.
+
+### W102: a block attribute that's close to a known one
+
+`mermarch md` found an attribute after ```` ```mermarch ```` that it doesn't know and that looks like a slip, such as `captoin` for `caption`. The [attributes](documents.md#what-a-block-can-say) are listed with what each one does. Attributes for other tools are left alone.
 
 ## Names and values
 
@@ -185,7 +208,7 @@ web = app "Web shop" { status retired }
 
 ### E206: a value is set twice
 
-Values don't change once they're set. The same code appears when `extend` changes a setting that's already there, because only an environment can do that.
+Values don't change once they're set, and a record has each field once. The same code appears when `extend` changes a setting that's already there, because only an environment can do that.
 
 ```{.mermarch .part file="copies.mermarch"}
 let copies = 2
@@ -270,6 +293,20 @@ The message shows the form to use. It covers settings with too many values, a va
 view board
 web = app "Web shop" { owner "Shop team", "Data team" }
 ```
+
+A comma joins the values of one setting. Use `;` or a new line to start another:
+
+```{.mermarch .fails}
+web = app "Web shop" { tag shop, web, owner "Shop team" }
+```
+
+A setting has no colon. With one, it would be a column:
+
+```{.mermarch .fails}
+web = app "Web shop" { owner: finance }
+```
+
+A column can still have a setting's name. `owner: string` is a column, because `string` is a type of data. If the type is a word of your own, put the name in quotes, as in `"owner": staff_code`.
 
 ### E215: columns and keys together
 

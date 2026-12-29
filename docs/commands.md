@@ -176,7 +176,7 @@ mermarch check stock.mermarch --strict
 
 ### fmt
 
-`mermarch fmt FILE...` lays out source the one way, in place. It only moves spaces: words, comments and lines stay where they are, and the drawing doesn't change.
+`mermarch fmt FILE...` lays out source the one way, in place. It only moves spaces: words, comments and lines stay where they are, and the drawing doesn't change. It takes only `.mermarch` files, so a Markdown file is safe from it. With `-o OUT` it writes one file somewhere else.
 
 ```{.text file="messy.mermarch"}
 web=app "Web shop"{owner "Shop team"}

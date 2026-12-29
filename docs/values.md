@@ -44,9 +44,9 @@ store = database "Loans" "Kept {days} days"
 
 ## Putting values in text
 
-`{name}` in quotes is replaced by the value, and `{main.id}` reaches into a record. It works in labels, settings, quoted names and line labels.
+`{name}` in quotes is replaced by the value, spaces inside the braces make no difference, and `{main.id}` reaches into a record. It works in labels, settings, quoted names and line labels.
 
-The braces hold a name and nothing more. There's no sum, function or condition inside them. Work the value out first:
+The braces hold a name and nothing more. There's no sum, function or condition inside them. If you write one, it's shown as you typed it, with a warning. Work the value out first:
 
 ```mermarch
 let branches = ["central", "harbour", "hill"]
