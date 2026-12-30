@@ -128,7 +128,7 @@ fn examples_are_clean() {
     let m = model(&load("board.mermarch").unwrap());
     let s = draw(&m, false);
     assert_eq!(faults(&m, &s), Vec::<String>::new());
-    assert_eq!((s.width, s.height), (730.0, 436.0), "the size Go gives");
+    assert_eq!((s.width, s.height), (730.0, 436.0), "the size it has always been");
 }
 
 #[test]

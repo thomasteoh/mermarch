@@ -17,10 +17,9 @@ cargo fmt --all
 | Command line | `rust/crates/cli` |
 | Browser and Node | `rust/crates/wasm` |
 | Pandoc filter | `rust/pandoc` |
+| Built-in icons | `icons`. Run `icons/build.py` after a change |
 | Documentation | `docs`, built into a website by `site` |
 | Release and CI scripts | `ci` |
-
-`cmd`, `internal` and `pandoc` are the old Go prototype, kept for reference and not built.
 
 ## Documentation
 
