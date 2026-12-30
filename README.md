@@ -125,9 +125,9 @@ Before writing a .mermarch file, run `mermarch guide`. After each change, run `m
 | `rust` | The program, the browser package and the pandoc filter |
 | `docs` | The documentation |
 | `examples` | Files to start from. `governed.mermarch` uses most of the language |
-| `samples` | Some of them drawn |
+| `icons` | The built-in icons, one SVG file each |
+| `samples` | The drawing at the top of this page |
 | `site`, `ci`, `brand` | The website, the release scripts and the logo |
-| `cmd`, `internal`, `pandoc` | The older Go prototype, kept for reference |
 
 [CONTRIBUTING.md](CONTRIBUTING.md) covers building and testing. [RELEASING.md](RELEASING.md) covers releases.
 
