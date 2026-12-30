@@ -409,6 +409,7 @@ fn draw(full: &Model, job: &Job, faces: &Faces, sheet: &mut Sheet, o: &Page, ids
     m.keys.clear();
     m.refs.clear();
     m.ask.logo = None;
+    m.ask.legend = None;
     // The page steps through a trace itself.
     m.ask.follow = None;
     let mut scene = arrange(&m, faces, o.theme.compact).map_err(|e| Diagnostic::error("E400", &Default::default(), e.to_string()))?;

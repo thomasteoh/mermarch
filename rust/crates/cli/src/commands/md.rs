@@ -123,7 +123,7 @@ impl Job<'_> {
             }
             return out;
         }
-        let how = How { format: self.format, hops: self.o.hops, no_refs: true, strict: false };
+        let how = How { format: self.format, hops: self.o.hops, no_refs: true, strict: false, output: None };
         let (bytes, bad) = picture(self.p, &c, what, how);
         out.problems.extend(place(bad));
         let Some(bytes) = bytes else { return out };

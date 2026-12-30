@@ -11,10 +11,11 @@ fn run(o: &Options) -> Outcome {
     let p = Project::open(o.file("render")?, o)?;
     let ending = || o.out.as_ref()?.extension()?.to_str().map(String::from);
     let format = Format::read(&o.format.clone().or_else(ending).unwrap_or("svg".into()))?;
+    o.output.fits(format)?;
     let c = p.compile();
     let mut report = Report::default();
     report.add(c.problems.clone());
-    let (bytes, bad) = picture(&p, &c, p.whole(), How { format, hops: o.hops, no_refs: o.no_refs, strict: false });
+    let (bytes, bad) = picture(&p, &c, p.whole(), How { format, hops: o.hops, no_refs: o.no_refs, strict: false, output: Some(&o.output) });
     report.add(bad);
     let fine = report.tell(&p, o, "render");
     match bytes {

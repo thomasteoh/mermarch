@@ -88,6 +88,9 @@ fn scene(width: f64, height: f64) -> Scene {
         boxes: vec![],
         routes: vec![],
         key_rule: None,
+        key_sides: None,
+        page: None,
+        bare: width,
         key: vec![],
         samples: vec![],
         swatches: vec![],
@@ -336,7 +339,10 @@ fn rich(t: &Theme) -> Scene {
 fn keep(name: &str, out: &str) {
     roxmltree::Document::parse(out).unwrap_or_else(|e| panic!("{name}: {e}"));
     #[cfg(feature = "pixels")]
-    let (png, pdf) = (mermarch_render::pixels::png(out, 2.0, 1.0).unwrap(), mermarch_render::pixels::pdf(out, 1.0).unwrap());
+    let (png, pdf) = (
+        mermarch_render::pixels::png(out, &mermarch_render::pixels::Png { zoom: 2.0, ..Default::default() }).unwrap(),
+        mermarch_render::pixels::pdf(out, &mermarch_render::pixels::Print { scale: 1.0, ..Default::default() }).unwrap(),
+    );
     if let Some(d) = std::env::var_os("DRAW_TO").map(std::path::PathBuf::from) {
         std::fs::create_dir_all(&d).unwrap();
         std::fs::write(d.join(format!("{name}.svg")), out).unwrap();
@@ -371,7 +377,7 @@ fn only_web_addresses_become_links() {
     assert!(!out.contains("javascript") && out.contains("&quot;2&quot;"));
     #[cfg(feature = "pixels")]
     {
-        let pdf = mermarch_render::pixels::pdf(&out, 1.0).unwrap();
+        let pdf = mermarch_render::pixels::pdf(&out, &mermarch_render::pixels::Print { scale: 1.0, ..Default::default() }).unwrap();
         assert_eq!(pdf.windows(7).filter(|w| w == b"/URI(ht").count(), 2);
     }
 }
@@ -465,7 +471,8 @@ fn every_format_draws() {
         let d = svg(&s, &Setup::new(&t, &Faces::new(&t), &find));
         assert!(d.missing.is_empty());
         keep(&media.replace('/', "-"), &d.svg);
-        let image = resvg::tiny_skia::Pixmap::decode_png(&mermarch_render::pixels::png(&d.svg, 1.0, 1.0).unwrap()).unwrap();
+        let image =
+            resvg::tiny_skia::Pixmap::decode_png(&mermarch_render::pixels::png(&d.svg, &mermarch_render::pixels::Png { zoom: 1.0, ..Default::default() }).unwrap()).unwrap();
         let red = |x, y| image.pixel(x, y).is_some_and(|p| p.red() > 180 && p.green() < 60);
         // It fills the 24 pixel slot across, and keeps its height at a third.
         assert!(red(30, 36) && red(50, 36) && !red(40, 28) && !red(40, 44), "{media}");
@@ -479,7 +486,7 @@ fn damage_shows_past_a_good_header() {
         let (media, data) = (media.to_string(), data.to_vec());
         let find = move |_: &str| Some(Picture { media: media.clone(), data: data.clone() });
         let c = compile("t.mermarch", "a = app \"A\" { icon \"acme/a\" }\n", &|_: &str| None);
-        draw(&c, &Options { theme: &Theme::default(), icons: &find }).unwrap()
+        draw(&c, &Options::new(&Theme::default(), &find)).unwrap()
     };
     let good = png(300, 100);
     assert!(hold("image/png", &good).problems.is_empty());
@@ -527,7 +534,7 @@ fn no_picture_can_stop_a_drawing() {
                 }
             }
             let find = |_: &str| Some(Picture { media: media.clone(), data: data.clone() });
-            draw(&c, &Options { theme: &Theme::default(), icons: &find }).unwrap();
+            draw(&c, &Options::new(&Theme::default(), &find)).unwrap();
         }
     }
 }
@@ -556,7 +563,7 @@ fn found(name: &str) -> Option<Picture> {
 fn pictures_get_room_and_keep_their_shape() {
     for view in ["flow", "layers", "board\ncolumns \"Now\", \"Next\""] {
         let c = compile("t.mermarch", &format!("{PICTURES}view {view}\n"), &|_: &str| None);
-        let d = draw(&c, &Options { theme: &Theme::default(), icons: &found }).unwrap();
+        let d = draw(&c, &Options::new(&Theme::default(), &found)).unwrap();
         keep(&format!("room-{}", &view[..4]), &d.svg);
         assert!(c.problems.is_empty() && d.problems.is_empty(), "{:?} {:?}", c.problems, d.problems);
         let logo = &d.scene.logo.as_ref().unwrap().rect;
@@ -584,7 +591,7 @@ fn a_photo_is_shown_the_way_up_it_was_taken() {
     data.extend(&plain[2..]);
     let c = compile("t.mermarch", "a = app \"A\" { picture \"./a.jpg\"; alt \"A\" }\n", &|_: &str| None);
     let find = |_: &str| Some(Picture { media: "image/jpeg".into(), data: data.clone() });
-    let d = draw(&c, &Options { theme: &Theme::default(), icons: &find }).unwrap();
+    let d = draw(&c, &Options::new(&Theme::default(), &find)).unwrap();
     assert!(d.problems.is_empty(), "{:?}", d.problems);
     let p = &d.scene.boxes[0].picture.as_ref().unwrap().rect;
     assert!((p.h / p.w - 3.0).abs() < 1e-9, "24 by 8 on its side is 8 by 24");
@@ -594,7 +601,7 @@ fn a_photo_is_shown_the_way_up_it_was_taken() {
 #[test]
 fn planned_lines_are_two_thin_ones() {
     let c = compile("t.mermarch", "a = app \"A\"\nb = app \"B\"\nc = app \"C\"\na -> b\nb -[access]-> c { status planned }\n", &|_: &str| None);
-    let d = draw(&c, &Options { theme: &Theme::default(), icons: &NoIcons }).unwrap();
+    let d = draw(&c, &Options::new(&Theme::default(), &NoIcons)).unwrap();
     keep("planned", &d.svg);
     assert!(d.scene.samples.iter().any(|k| k.text.text == "Planned"));
     assert_eq!(d.svg.matches(r##"stroke="#FFFFFF" stroke-width="2""##).count(), 2, "the line and the legend");
@@ -603,7 +610,7 @@ fn planned_lines_are_two_thin_ones() {
 #[test]
 fn a_missing_picture_is_a_warning_with_a_place() {
     let c = compile("t.mermarch", "a = app \"A\"\nb = app \"B\" { icon \"acme/none\" }\nc = azure.key_vault \"C\"\n", &|_: &str| None);
-    let d = draw(&c, &Options { theme: &Theme::default(), icons: &Pack }).unwrap();
+    let d = draw(&c, &Options::new(&Theme::default(), &Pack)).unwrap();
     let said: Vec<String> = d.problems.iter().map(ToString::to_string).collect();
     assert_eq!(said, ["t.mermarch:2: warning: there's no picture `acme/none`, so a neutral one is used [W402]"]);
 }
@@ -632,11 +639,11 @@ fn a_theme_brings_its_own_fonts() {
 #[test]
 fn unconfirmed_is_marked_in_any_view() {
     let mut c = compile("t.mermarch", "a = app \"A\"\nb = app \"B\"\nc = app \"C\"\na -> b \"asks\"\nb -[data]-> c\n", &|_: &str| None);
-    let plain = draw(&c, &Options { theme: &Theme::default(), icons: &NoIcons }).unwrap();
+    let plain = draw(&c, &Options::new(&Theme::default(), &NoIcons)).unwrap();
     assert!(!plain.svg.contains("Not confirmed"));
     c.model.elements[2].status = Some(Status::Unconfirmed);
     c.model.edges[0].status = Some(Status::Unconfirmed);
-    let d = draw(&c, &Options { theme: &Theme::default(), icons: &NoIcons }).unwrap();
+    let d = draw(&c, &Options::new(&Theme::default(), &NoIcons)).unwrap();
     keep("unconfirmed", &d.svg);
     assert_eq!(d.svg.matches(">?<").count(), 3, "one card, one line and the legend");
     let (r, tag) = (d.scene.routes[0].doubt.unwrap(), d.scene.routes[0].tag.as_ref().unwrap().rect);
@@ -671,7 +678,7 @@ fn an_icon_that_isnt_there_is_a_warning() {
     let says = |src: &str| {
         let c = mermarch_core::compile("t", src, &|_: &str| None);
         let t = mermarch_core::Theme::default();
-        let d = mermarch_render::draw(&c, &mermarch_render::Options { theme: &t, icons: &mermarch_render::NoIcons }).unwrap();
+        let d = mermarch_render::draw(&c, &mermarch_render::Options::new(&t, &mermarch_render::NoIcons)).unwrap();
         d.problems.iter().map(|p| p.to_string()).collect::<Vec<_>>().join("\n")
     };
     assert!(says("a = app { icon sheild }").contains("no built-in icon called `sheild`, so none is drawn, did you mean `shield`?"));

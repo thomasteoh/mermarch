@@ -19,7 +19,7 @@ mod raster;
 mod subset;
 mod svg;
 
-pub use draw::{Drawing, Options, draw, shown};
+pub use draw::{Drawing, Options, draw, draw_at, shown};
 pub use fonts::Faces;
 pub use mermaid::mermaid;
 pub use pictures::{Icons, NoIcons, Picture};

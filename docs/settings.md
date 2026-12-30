@@ -34,12 +34,16 @@ These describe the drawing as a whole.
 
 | Setting | Values | If you leave it out | More |
 |---|---|---|---|
-| `title` | Text | No title | [Language](language.md) |
+| `title` | Text. It names the file and the page, and a standalone picture shows it | No title | [Language](language.md) |
 | `alt` | Text for people who can't see the drawing | It's written from the model | [Language](language.md) |
 | `logo` | A picture | No logo | [Themes](themes.md) |
 | `theme` | `clean`, `blueprint`, `dark`, `print`, `soft`, a file, or a block | `clean`, or what the [project file](project-file.md) says | [Themes](themes.md) |
 | `interact` | A block, [below](#interact) | The defaults below | [Interactive](interactive.md) |
 | `min_text` | A size in points, such as `5` | 6 | [Below](#smaller-text) |
+| `legend` | `bottom`, `top`, `left`, `right`, `none` | `bottom` | [Pictures that stand alone](standalone.md) |
+| `caption` | Text, for a standalone picture | No caption | [Pictures that stand alone](standalone.md) |
+| `footer` | 1 to 6 texts, for a standalone picture | No footer | [Pictures that stand alone](standalone.md) |
+| `border` | `on`, `off`, for a standalone picture | `on` | [Pictures that stand alone](standalone.md) |
 | `use` | The name of one environment | None. `--env` wins over it | [Environments](environments.md) |
 
 These choose what's drawn.

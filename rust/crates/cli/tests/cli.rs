@@ -763,3 +763,65 @@ fn a_misspelt_attribute_on_a_block_is_pointed_out() {
     let r = run(&d.0, &["md", "a.md", "-o", "b.md"]);
     assert_eq!((r.code, r.err.trim()), (0, "a.md:3: warning: a block has no `captoin` attribute, did you mean `caption`? [W102]"));
 }
+
+const PAGE: &str = "title \"Loans\"\ncaption \"How a book is lent.\"\nfooter \"Desk team\"\na = app \"A\" { status planned }\na -> b\na -[data]-> c\n";
+
+/// Width, height, colour type and pixels per metre of a PNG.
+fn png_facts(b: &[u8]) -> (u32, u32, u8, u32) {
+    let n = |at: usize| u32::from_be_bytes(b[at..at + 4].try_into().unwrap());
+    let phys = b.windows(4).position(|w| w == b"pHYs").unwrap();
+    (n(16), n(20), b[25], n(phys + 4))
+}
+
+#[test]
+fn a_standalone_picture_comes_out_as_asked() {
+    let d = Dir::new("page");
+    d.put("a.mermarch", PAGE);
+    let render = |more: &[&str]| {
+        let r = run(&d.0, &[&["render", "a.mermarch"], more].concat());
+        assert_eq!(r.code, 0, "{more:?} {}", r.err);
+        std::fs::read(d.0.join(more[more.len() - 1])).unwrap()
+    };
+    let text = |b: Vec<u8>| String::from_utf8(b).unwrap();
+    let plain = text(render(&["-o", "p.svg"]));
+    assert!(!plain.contains("How a book is lent") && !plain.contains("Desk team"));
+    let svg = text(render(&["--standalone", "--size", "800x600", "-o", "s.svg"]));
+    assert!(svg.contains("How a book is lent.") && svg.contains("Desk team") && svg.contains(r#"width="800" height="600""#));
+    let bare = text(render(&["--standalone", "--border=off", "--legend", "none", "--background", "none", "-o", "b.svg"]));
+    assert!(!bare.contains("Planned</text>") && !bare.contains(r#"<rect width="100%""#) && svg.contains("Planned</text>"));
+    // The command line has the last word.
+    assert!(text(render(&["--theme", "dark", "--background", "#101820", "-o", "c.svg"])).contains(r##"height="100%" fill="#101820""##));
+
+    assert_eq!(png_facts(&render(&["--size", "1600x900", "-o", "a.png"])).0, 1600);
+    assert_eq!(png_facts(&render(&["--size", "a4", "-o", "a.png"])), (3508, 2480, 2, 11811));
+    assert_eq!(png_facts(&render(&["--size", "a4-landscape", "--density", "150", "--background", "none", "-o", "a.png"])), (1754, 1240, 6, 5906));
+    assert_eq!(png_facts(&render(&["--size", "100mm", "--density", "254", "-o", "a.png"])).0, 1000);
+    let (one, two) = (png_facts(&render(&["--density", "100", "-o", "a.png"])), png_facts(&render(&["--density", "200", "-o", "a.png"])));
+    assert!(two.0.abs_diff(2 * one.0) < 2 && two.3 == 7874);
+
+    let has = |b: &[u8], w: &str| b.windows(w.len()).any(|x| x == w.as_bytes());
+    let pdf = render(&["--size", "a5-portrait", "-o", "a.pdf"]);
+    assert!(has(&pdf, "Loans") && has(&pdf, "/ToUnicode"), "a title, and letters to select");
+    assert!(!has(&render(&["--text", "outlines", "-o", "a.pdf"]), "/ToUnicode"));
+}
+
+#[test]
+fn an_option_with_nothing_to_do_is_refused() {
+    let d = Dir::new("refused");
+    d.put("a.mermarch", PAGE);
+    for (args, want) in [
+        ("render a.mermarch --size a4 -o a.html", "`--size` does nothing for html"),
+        ("render a.mermarch --standalone -o a.html", "already stands on its own"),
+        ("render a.mermarch --legend top -o a.mmd", "`--legend` does nothing for mermaid"),
+        ("render a.mermarch --density 300 -o a.pdf", "no pixels"),
+        ("render a.mermarch --text outlines -o a.png", "for text in a PDF"),
+        ("render a.mermarch --border off -o a.svg", "goes with `--standalone`"),
+        ("check a.mermarch --standalone", "`--standalone` is for `render`"),
+        ("render a.mermarch --background #FFFFFE --theme dark -o a.svg", "--background: this theme is hard to read"),
+        ("render a.mermarch --size 30000x30000 -o a.png", "too large for a PNG"),
+    ] {
+        let r = run(&d.0, &args.split(' ').collect::<Vec<_>>());
+        assert!(r.code != 0 && r.err.contains(want), "{args}: {} {}", r.code, r.err);
+        assert_eq!(d.list(), ["a.mermarch"], "{args}");
+    }
+}

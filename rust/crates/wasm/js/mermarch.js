@@ -18,6 +18,7 @@ export async function load(from = new URL("./mermarch.wasm", import.meta.url)) {
       source: String(source),
       theme: options.theme ?? null,
       view: options.view ?? null,
+      standalone: options.standalone === true,
       files: files.map(([name, data]) => [name, data.length]),
       failed: [],
     };

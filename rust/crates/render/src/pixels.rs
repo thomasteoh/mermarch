@@ -6,6 +6,7 @@ use base64::{Engine, prelude::BASE64_STANDARD};
 use flate2::{Compression, write::DeflateEncoder};
 use krilla::action::LinkAction;
 use krilla::annotation::{LinkAnnotation, Target};
+use krilla::metadata::Metadata;
 use krilla_svg::{SurfaceExt, SvgSettings};
 use resvg::{tiny_skia, usvg};
 use std::io::Write;
@@ -54,20 +55,54 @@ fn embedded(svg: &str) -> Vec<fonts::File> {
         .collect()
 }
 
-/// `zoom` is pixels per CSS pixel. `scale` is the size on the page.
-pub fn png(svg: &str, zoom: f32, scale: f32) -> Result<Vec<u8>, String> {
+/// How to turn a drawing into a PNG.
+#[derive(Clone, Copy, Debug)]
+pub struct Png {
+    /// Pixels for each CSS pixel.
+    pub zoom: f32,
+    /// Exactly how many across and down, whatever `zoom` says.
+    pub dots: Option<(u32, u32)>,
+    /// The density the file gives, which decides its size in a document.
+    pub dpi: f32,
+    /// Keeps what's see-through. Without it the page has to be opaque.
+    pub clear: bool,
+}
+
+/// How to turn a drawing into a PDF.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Print<'a> {
+    /// The size on the page.
+    pub scale: f32,
+    /// Draws text as shapes, so it can't be selected or searched.
+    pub outlines: bool,
+    /// What the file says about itself.
+    pub title: &'a str,
+    pub about: &'a str,
+}
+
+impl Default for Png {
+    fn default() -> Self {
+        Self { zoom: 3.0, dots: None, dpi: 288.0, clear: false }
+    }
+}
+
+pub fn png(svg: &str, o: &Png) -> Result<Vec<u8>, String> {
     let t = tree(svg)?;
-    let size = t.size().to_int_size().scale_by(zoom).ok_or("the drawing is empty")?;
+    let own = || t.size().to_int_size().scale_by(o.zoom);
+    let size = o.dots.map_or_else(own, |(w, h)| usvg::tiny_skia_path::IntSize::from_wh(w, h)).ok_or("the drawing is empty")?;
+    // Stretched by less than a pixel, so the edge isn't half covered.
+    let (across, down) = o.dots.map_or((o.zoom, o.zoom), |(w, h)| (w as f32 / t.size().width(), h as f32 / t.size().height()));
+    let zoom = across.max(down);
     // Few programs open a picture larger than this.
     if size.width() as u64 * size.height() as u64 > 200_000_000 {
-        return Err(format!("{} by {} pixels is too large for a PNG, use SVG or PDF", size.width(), size.height()));
+        return Err(format!("{} by {} pixels is too large for a PNG, use fewer, SVG or PDF", size.width(), size.height()));
     }
     if work(t.root(), zoom as f64) > MOST_WORK {
         return Err("a picture in it is too complicated for a PNG, use SVG or PDF".into());
     }
-    encode(size.width(), size.height(), 96.0 * zoom / scale, |from, high| {
+    encode(size.width(), size.height(), o.dpi, o.clear, |from, high| {
         let mut p = tiny_skia::Pixmap::new(size.width(), high)?;
-        resvg::render(&t, tiny_skia::Transform::from_row(zoom, 0.0, 0.0, zoom, 0.0, -(from as f32)), &mut p.as_mut());
+        resvg::render(&t, tiny_skia::Transform::from_row(across, 0.0, 0.0, down, 0.0, -(from as f32)), &mut p.as_mut());
         Some(p)
     })
 }
@@ -114,15 +149,23 @@ fn work(g: &usvg::Group, zoom: f64) -> f64 {
     sum
 }
 
-pub fn pdf(svg: &str, scale: f32) -> Result<Vec<u8>, String> {
+pub fn pdf(svg: &str, o: &Print) -> Result<Vec<u8>, String> {
     let t = tree(svg)?;
-    let k = 0.75 * scale; // CSS pixels to points
+    let k = 0.75 * o.scale; // CSS pixels to points
     let (w, h) = (t.size().width() * k, t.size().height() * k);
     let size = krilla::geom::Size::from_wh(w, h).ok_or("the drawing is empty")?;
     let mut doc = krilla::Document::new();
+    let mut facts = Metadata::new();
+    if !o.title.is_empty() {
+        facts = facts.title(o.title.into());
+    }
+    if !o.about.is_empty() {
+        facts = facts.description(o.about.into());
+    }
+    doc.set_metadata(facts);
     let mut page = doc.start_page_with(krilla::page::PageSettings::new(size));
     let mut s = page.surface();
-    s.draw_svg(&t, size, SvgSettings::default()).ok_or("the drawing can't be written as PDF")?;
+    s.draw_svg(&t, size, SvgSettings { embed_text: !o.outlines, ..SvgSettings::default() }).ok_or("the drawing can't be written as PDF")?;
     s.finish();
     for (r, link) in links(svg) {
         let Some(r) = krilla::geom::Rect::from_xywh(r[0] * k, r[1] * k, r[2] * k, r[3] * k) else { continue };
@@ -154,21 +197,39 @@ fn links(svg: &str) -> Vec<([f32; 4], String)> {
 const BAND: u32 = 512;
 
 /// Draws and packs a page in bands, several at once, so a large one is never
-/// all in memory. The page is always opaque, so transparency is left out.
-fn encode(wide: u32, high: u32, dpi: f32, draw: impl Fn(u32, u32) -> Option<tiny_skia::Pixmap> + Sync) -> Result<Vec<u8>, String> {
+/// all in memory. Transparency is left out unless it's `clear`.
+fn encode(wide: u32, high: u32, dpi: f32, clear: bool, draw: impl Fn(u32, u32) -> Option<tiny_skia::Pixmap> + Sync) -> Result<Vec<u8>, String> {
     let count = high.div_ceil(BAND);
     let bands = many(count as usize, |i| {
         let from = i as u32 * BAND;
         let p = draw(from, BAND.min(high - from)).ok_or("the drawing is too large")?;
         let across = wide as usize * 4;
+        // A see-through pixel is stored at full strength, so it's worked out
+        // before rows are compared.
+        let strong: Vec<u8> = if clear {
+            p.pixels()
+                .iter()
+                .flat_map(|c| {
+                    let c = c.demultiply();
+                    [c.red(), c.green(), c.blue(), c.alpha()]
+                })
+                .collect()
+        } else {
+            vec![]
+        };
+        let rows = if clear { &strong[..] } else { p.data() };
         let none = vec![0; across];
         let mut last = &none[..];
-        let mut line = vec![0u8; wide as usize * 3 + 1];
+        let mut line = vec![0u8; wide as usize * if clear { 4 } else { 3 } + 1];
         let mut out = DeflateEncoder::new(Vec::new(), Compression::fast());
         let mut sum = Adler::default();
-        for row in p.data().chunks_exact(across) {
-            for ((to, now), was) in line[1..].as_chunks_mut::<3>().0.iter_mut().zip(row.as_chunks::<4>().0).zip(last.as_chunks::<4>().0) {
-                *to = [now[0].wrapping_sub(was[0]), now[1].wrapping_sub(was[1]), now[2].wrapping_sub(was[2])];
+        for row in rows.chunks_exact(across) {
+            if clear {
+                line[1..].iter_mut().zip(row).zip(last).for_each(|((to, now), was)| *to = now.wrapping_sub(*was));
+            } else {
+                for ((to, now), was) in line[1..].as_chunks_mut::<3>().0.iter_mut().zip(row.as_chunks::<4>().0).zip(last.as_chunks::<4>().0) {
+                    *to = [now[0].wrapping_sub(was[0]), now[1].wrapping_sub(was[1]), now[2].wrapping_sub(was[2])];
+                }
             }
             last = row;
             sum.add(&line);
@@ -184,7 +245,7 @@ fn encode(wide: u32, high: u32, dpi: f32, draw: impl Fn(u32, u32) -> Option<tiny
 
     let mut out = Vec::new();
     let mut e = png::Encoder::new(&mut out, wide, high);
-    e.set_color(png::ColorType::Rgb);
+    e.set_color(if clear { png::ColorType::Rgba } else { png::ColorType::Rgb });
     e.set_depth(png::BitDepth::Eight);
     // Word needs the resolution to show the picture at the right size.
     let ppm = (dpi / 0.0254).round() as u32;
@@ -288,7 +349,7 @@ mod tests {
                 resvg::render(&t, tiny_skia::Transform::from_translate(0.0, -(from as f32)), &mut p.as_mut());
                 Some(p)
             };
-            let file = encode(320, high, 96.0, draw).unwrap();
+            let file = encode(320, high, 96.0, false, draw).unwrap();
             // Reading it checks every checksum.
             let mut r = png::Decoder::new(std::io::Cursor::new(&file)).read_info().unwrap();
             let mut got = vec![0; r.output_buffer_size().unwrap()];

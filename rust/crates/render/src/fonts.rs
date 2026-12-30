@@ -32,6 +32,7 @@ const RAISED_SIZE: f64 = 0.72;
 /// Size, weight and family for each text style.
 pub fn style(s: Style) -> (f64, u16, bool) {
     match s {
+        Style::Page => (20.0, 600, false),
         Style::Title => (14.0, 600, false),
         Style::Head => (13.0, 600, false),
         Style::Text => (12.0, 400, false),

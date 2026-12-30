@@ -227,6 +227,15 @@ column api, logs
 
 `row a, b` and `column a, b` line things up. `layout grid 3` inside a container arranges what it holds.
 
+## A picture on its own
+
+`title`, `caption "..."`, `footer "Team" "Version 3"`, `border off` and `legend right` at the top of a file, or in a view, describe a picture with no document around it. `legend` always applies, and is `bottom`, `top`, `left`, `right` or `none`. The rest show only with `--standalone`:
+
+```sh
+mermarch render FILE --standalone --size 1600x900 -o slide.png   # or a4, a3-landscape, 1600, 160mm
+mermarch render FILE --background none --density 300 -o clear.png
+```
+
 ## When a design is too big for one page
 
 `check` fails with `E405` when the whole file, drawn as one picture, would print under 6 points on A4. A real system usually does. Say what the file draws when nobody names a view, and let views show the rest:

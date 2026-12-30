@@ -174,7 +174,7 @@ impl Mcp {
         if !c.failed() {
             all.add(meaning::review(&c.model));
             if !c.model[ROOT].is_leaf() {
-                all.add(picture(&p, &c, p.whole(), How { format: Format::Svg, hops: 0, no_refs: false, strict: true }).1);
+                all.add(picture(&p, &c, p.whole(), How { format: Format::Svg, hops: 0, no_refs: false, strict: true, output: None }).1);
             }
             all.add(p.others(&c));
         }
@@ -228,7 +228,7 @@ impl Mcp {
             Some(f) => return Err(format!("`format` should be svg or mermaid, not `{f}`")),
         };
         let (p, c) = self.model(a)?;
-        let (bytes, bad) = picture(&p, &c, p.whole(), How { format, hops: 0, no_refs: false, strict: false });
+        let (bytes, bad) = picture(&p, &c, p.whole(), How { format, hops: 0, no_refs: false, strict: false, output: None });
         let bytes = bytes.ok_or_else(|| lines(&p, bad))?;
         String::from_utf8(bytes).map_err(|e| e.to_string())
     }

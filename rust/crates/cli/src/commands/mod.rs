@@ -88,5 +88,9 @@ pub fn run(args: &[String]) -> Outcome {
         let hint = closest(name, ALL.iter().map(|c| c.name)).map_or(". Run `mermarch help` for the list".into(), |c| format!(", did you mean `{c}`?"));
         return Err(format!("there's no command called `{name}`{hint}"));
     };
-    (c.run)(&Options::read(&args[1..])?)
+    let o = Options::read(&args[1..])?;
+    if let Some(flag) = o.output.given.first().filter(|_| *name != "render") {
+        return Err(format!("`--{flag}` is for `render`, and `{name}` doesn't use it"));
+    }
+    (c.run)(&o)
 }

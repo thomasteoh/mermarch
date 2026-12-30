@@ -286,6 +286,17 @@ pub struct Warning {
     pub text: String,
 }
 
+/// What a standalone drawing has round it.
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct Sheet {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub border: Option<Rect>,
+    /// The line above the footer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rule: Option<[Point; 2]>,
+    pub texts: Vec<Text>,
+}
+
 #[derive(Clone, Debug, Serialize)]
 pub struct Scene {
     pub format: u32,
@@ -299,6 +310,9 @@ pub struct Scene {
     pub boxes: Vec<Box>,
     pub routes: Vec<Route>,
     pub key_rule: Option<f64>,
+    /// Where the rule starts and ends, when it isn't the whole width.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub key_sides: Option<[f64; 2]>,
     pub key: Vec<Badge>,
     /// The steps of a followed trace, as numbers on the lines.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -306,6 +320,11 @@ pub struct Scene {
     pub samples: Vec<Sample>,
     pub swatches: Vec<Swatch>,
     pub sources: Vec<Source>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub page: Option<Sheet>,
+    /// How wide it is without its legend.
+    #[serde(skip)]
+    pub bare: f64,
     #[serde(skip)]
     pub warnings: Vec<Warning>,
 }

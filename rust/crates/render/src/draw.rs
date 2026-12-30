@@ -5,12 +5,20 @@ use crate::{Faces, Icons, Missing, Setup, glyphs, svg};
 use mermarch_core::concepts::{entity_id, term_id};
 use mermarch_core::kinds::{closest, kind};
 use mermarch_core::{Compiled, Diagnostic, Element, Id, Model, ROOT, Severity, Span, Theme, focus, theme, view};
-use mermarch_layout::{Scene, arrange};
+use mermarch_layout::{Page, Scene, arrange, page};
 use std::collections::BTreeSet;
 
 pub struct Options<'a> {
     pub theme: &'a Theme,
     pub icons: &'a dyn Icons,
+    /// Makes a page of it, with the drawing's title and other words.
+    pub page: Option<Page>,
+}
+
+impl<'a> Options<'a> {
+    pub fn new(theme: &'a Theme, icons: &'a dyn Icons) -> Self {
+        Self { theme, icons, page: None }
+    }
 }
 
 pub struct Drawing {
@@ -29,9 +37,16 @@ pub fn shown(m: &Model) -> Model {
 
 /// Draws what the source asks for. Problems from compiling aren't repeated.
 pub fn draw(c: &Compiled, o: &Options) -> Result<Drawing, Diagnostic> {
+    draw_at(c, o, |_| None)
+}
+
+/// The same, with the size in CSS pixels that an SVG comes out at. It can
+/// depend on the scene.
+pub fn draw_at(c: &Compiled, o: &Options, size: impl Fn(&Scene) -> Option<(f64, f64)>) -> Result<Drawing, Diagnostic> {
     let mut m = shown(&c.model);
     let mut problems = theme::dress(&mut m, o.theme);
     problems.extend(view::blank(&m));
+    m.ask.room = o.page.and_then(|p| p.sides).map(|s| (s.wide - 2.0 * s.edge, s.high - 2.0 * s.edge, s.turns));
     let faces = Faces::new(o.theme).with_pictures(&m, o.icons);
     problems.extend(faces.problems.iter().map(|p| Diagnostic::warning("W403", &Span::default(), p.clone())));
     let place = |m: &Model| arrange(m, &faces, o.theme.compact).map_err(|e| Diagnostic::error("E400", &Span::default(), e.to_string()));
@@ -44,11 +59,14 @@ pub fn draw(c: &Compiled, o: &Options) -> Result<Drawing, Diagnostic> {
             scene = place(&m)?;
         }
     }
+    if let Some(p) = &o.page {
+        page(&mut scene, &m, &faces, p);
+    }
     problems.extend(scene.warnings.iter().map(|w| Diagnostic { severity: Severity::Warning, ..Diagnostic::warning("W401", &w.at, w.text.clone()) }));
     let hidden = m.elements.iter().filter(|e| !e.is_leaf()).filter_map(|e| Some((&e.path, &e.picture.as_ref()?.1)));
     problems.extend(hidden.map(|(path, at)| Diagnostic::warning("W402", at, format!("`{path}` holds other elements, so its picture isn't drawn"))));
     problems.extend(m.elements.iter().filter_map(|e| unknown(e, &m, o.theme)));
-    let d = svg(&scene, &Setup::new(o.theme, &faces, o.icons));
+    let d = svg(&scene, &Setup { size: size(&scene), ..Setup::new(o.theme, &faces, o.icons) });
     problems.extend(d.missing.iter().filter_map(|x| missing(&m, x, o.icons)));
     Ok(Drawing { scene, svg: d.svg, problems })
 }

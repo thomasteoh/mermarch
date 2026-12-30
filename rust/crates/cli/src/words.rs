@@ -48,8 +48,30 @@ const VIEWS: &[&str] = &["flow", "layers", "map", "board", "concepts", "entities
 const YES: &[&str] = &["yes", "no"];
 
 /// What a named view can set for itself, out of what a file can.
-const VIEWED: &[&str] =
-    &["title", "direction", "depth", "labels", "show", "hops", "lines", "min_text", "theme", "interact", "only", "focus", "trace", "why", "follow", "use", "logo", "alt"];
+const VIEWED: &[&str] = &[
+    "title",
+    "direction",
+    "depth",
+    "labels",
+    "show",
+    "hops",
+    "lines",
+    "min_text",
+    "theme",
+    "interact",
+    "only",
+    "focus",
+    "trace",
+    "why",
+    "follow",
+    "use",
+    "logo",
+    "alt",
+    "caption",
+    "footer",
+    "border",
+    "legend",
+];
 
 impl Setting {
     /// Whether it can be written in a place.
@@ -86,6 +108,10 @@ pub const SETTINGS: &[Setting] = &[
     s("follow", Where::Top, "Numbers the steps of a named trace", &[]),
     s("why", Where::Top, "Keeps only the reasons for an element", &[]),
     s("logo", Where::Top, "A picture at the top of the drawing", &[]),
+    s("caption", Where::Top, "Words under the drawing, in a standalone picture", &[]),
+    s("footer", Where::Top, "Small print at the foot of a standalone picture, such as `footer \"Data team\" \"Version 3\"`", &[]),
+    s("border", Where::Top, "Whether a standalone picture has a line round it", &["on", "off"]),
+    s("legend", Where::Top, "Where the legend goes", LegendAt::WORDS),
     s("extend", Where::Both, "Adds settings to an element from somewhere else", &[]),
     s("alt", Where::Both, "The picture or drawing in words, for people who can't see it", &[]),
     s("picture", Where::Element, "A large image across the card", &[]),

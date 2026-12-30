@@ -57,9 +57,9 @@ fn run(o: &Options) -> Outcome {
     say("arrange", &mut || drop(arrange(&v, &faces, t.compact)));
     say("svg", &mut || drop(svg(&s, &setup)));
     say("html", &mut || drop(html(&c, &page)));
-    say("pdf", &mut || drop(pixels::pdf(&d, 1.0)));
+    say("pdf", &mut || drop(pixels::pdf(&d, &pixels::Print { scale: 1.0, ..Default::default() })));
     if s.width * s.height < 4e6 {
-        say("png", &mut || drop(pixels::png(&d, 3.0, 1.0)));
+        say("png", &mut || drop(pixels::png(&d, &pixels::Png::default())));
     }
     if o.facts {
         println!("{}", json!({ "sizes": sizes, "ms": times.into_iter().collect::<BTreeMap<_, _>>() }));

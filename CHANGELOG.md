@@ -6,6 +6,11 @@ Mermarch follows semantic versioning. Until 1.0, a minor version can change the 
 
 ### New
 
+- `mermarch render --standalone` makes a picture for a slide, a poster or an email, with the title above it, a caption and footer below, and a border. `caption`, `footer` and `border` go in the file beside `title`.
+- `legend right` moves the legend to the `top`, `left` or `right`, or takes it out with `none`. `--legend` does it for one picture.
+- `render` takes `--size` (`a4`, `1600x900`, `160mm`), `--density` for the dots per inch of a PNG, `--background` for a see-through or coloured page, and `--text outlines` for a PDF whose letters are shapes.
+- A theme can set `background none`, and a `frame` with the colour, width, corners and margin of a standalone picture.
+- A PDF's properties give its title and caption.
 - 381 more built-in icons, 401 in all, for cloud, networks, data, AI, security, delivery, equipment, transport, business systems and people's roles. Use one by name, as in `icon vault`. The docs have a page of them, and `mermarch icons` lists the names.
 - `look icon` draws the icon without a box, for overviews and network drawings.
 - `product "PostgreSQL"` says what something is made with, on an element or on a kind of your own. It shows before the detail. A property of your own kind can no longer be called `product`.
@@ -20,6 +25,7 @@ Mermarch follows semantic versioning. Until 1.0, a minor version can change the 
 
 ### Files that may now fail or draw differently
 
+- `caption`, `footer`, `border` and `legend` are settings of a drawing now, so a plain `box` can no longer have a property with one of those names. A kind of your own still can.
 - Some files that used to pass now fail, because they gave a wrong answer without saying so:
   - A setting written twice in one block is an error. The last one used to win.
   - A property of your own kind can't be called `name`, `path`, `kind`, `parent`, `inside`, `tags` or `columns`.

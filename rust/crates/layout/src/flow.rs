@@ -229,7 +229,13 @@ fn direct(m: &Model, measure: Measure, small: bool) -> Result<Scene, Failed> {
     if a != b {
         return Ok(if b < a { down } else { right });
     }
-    let fit = |s: &Scene| (PAGE.0 / s.width).min(PAGE.1 / s.height).min(1.0);
+    let fit = |s: &Scene| match m.ask.room {
+        None => (PAGE.0 / s.width).min(PAGE.1 / s.height).min(1.0),
+        Some((w, h, turns)) => {
+            let fill = |w: f64, h: f64| (w / s.width).min(h / s.height);
+            if turns { fill(w, h).max(fill(h, w)) } else { fill(w, h) }
+        }
+    };
     Ok(if fit(&down) > fit(&right) * 1.02 { down } else { right })
 }
 

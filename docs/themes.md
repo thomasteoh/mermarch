@@ -172,6 +172,8 @@ for l in ["application", "data"] {
 | `density` | `normal`, `compact` | How much space there is |
 | `font` | See [fonts](#fonts) | The typefaces |
 | `style` | See [styles](styles.md) | How some elements look |
+| `background` | `paper`, `none` | Whether there's a page behind the drawing at all. See [pictures that stand alone](standalone.md#whats-behind-it) |
+| `frame` | A block | The edge of a [standalone picture](standalone.md#the-frame-in-a-theme) |
 | `interact` | A block | How an [interactive page](interactive.md) behaves |
 | `extends` | A theme name or file | What this theme starts from |
 

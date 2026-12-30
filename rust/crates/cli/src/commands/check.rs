@@ -25,7 +25,7 @@ fn run(o: &Options) -> Outcome {
     report.add(meaning::review(&c.model));
     // A file that only defines terms has no drawing to judge.
     if !c.model[ROOT].is_leaf() {
-        report.add(picture(&p, &c, p.whole(), How { format: Format::Svg, hops: 0, no_refs: false, strict: true }).1);
+        report.add(picture(&p, &c, p.whole(), How { format: Format::Svg, hops: 0, no_refs: false, strict: true, output: None }).1);
     }
     report.add(p.others(&c));
     if !o.facts {
