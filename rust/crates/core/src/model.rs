@@ -137,6 +137,9 @@ pub struct Field {
     pub entity: String,
     pub unit: String,
     pub term: String,
+    /// What it is, in words that are only about this column.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub note: String,
     pub null: String,
     pub values: Vec<String>,
     pub balance: bool,
@@ -158,6 +161,9 @@ pub struct Field {
     /// Classes that stop here, by the author's claim.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub masks: Vec<String>,
+    /// Whether a traced drawing only knows that data could come this way.
+    #[serde(skip)]
+    pub maybe: bool,
     /// Whether an incremental load can tell new rows by it.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub watermark: bool,
@@ -190,6 +196,8 @@ pub struct Edge {
     pub unit: String,
     /// How many connections this one stands for.
     pub count: usize,
+    /// The columns it joins, by position, in a drawing that traces a column.
+    pub rows: (Option<usize>, Option<usize>),
     pub at: Span,
 }
 
@@ -299,6 +307,8 @@ pub struct Ask {
     pub trace: Option<Along>,
     /// Keeps only the reasons for an element.
     pub why: Option<Target>,
+    /// Whether cards list only the columns that a trace reached.
+    pub path: bool,
     /// The named trace whose steps are numbered.
     pub follow: Option<String>,
 }

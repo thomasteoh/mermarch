@@ -34,6 +34,8 @@ term net_sales "Net sales" {
 | `owner` | Who settles arguments about it |
 | `also` | Other words for the same thing. One or more, with commas |
 
+On the [interactive page](interactive.md#look-into-a-column), a column that points at a term opens to show the term's definition and owner.
+
 `means` on a column or a metric points at a term by its short name. A term that isn't defined is an error. One with no owner or no definition is a warning, because an unowned definition drifts.
 
 ```{.mermarch .fails}

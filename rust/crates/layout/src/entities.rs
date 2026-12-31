@@ -161,6 +161,7 @@ fn line(from: Id, to: Id, many: bool, optional: bool, label: Rich, tip: String, 
         volume: 0.0,
         unit: String::new(),
         count: 1,
+        rows: (None, None),
         at: at.clone(),
     }
 }

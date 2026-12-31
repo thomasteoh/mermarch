@@ -222,6 +222,7 @@ show columns
 | `class` | Names of classes | [Personal data](personal-data.md) |
 | `masks` | Classes that stop here | [Personal data](personal-data.md) |
 | `means` | A term | [Terms](terms.md) |
+| `note` | What it holds, in words | [Data](data.md) |
 | `unit` | Text | [Terms](terms.md) |
 | `balance` | `yes`, `no`. A balance can't be added up over time | [Terms](terms.md) |
 | `null` | What an empty value means. `yes` if it can be empty, `no` if it never is | [Data](data.md) |

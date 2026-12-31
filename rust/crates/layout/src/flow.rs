@@ -212,6 +212,10 @@ fn direct(m: &Model, measure: Measure, small: bool) -> Result<Scene, Failed> {
             plain = g.plain;
         }
     };
+    // Lines can only meet a row from the side.
+    if m.edges.iter().any(|e| e.rows != (None, None)) {
+        return Ok(draw(false)?.0);
+    }
     if let Some(d) = m.ask.direction {
         return Ok(draw(d == Direction::Down)?.0);
     }
@@ -693,9 +697,10 @@ impl<'a> Engine<'a> {
         // both. Joining both would draw A to C when only A to B, D to B and D
         // to C exist.
         let m = self.m;
-        let fans_of = |i: usize| -> [(Id, Line, End, usize); 2] {
+        let aimed = m.edges.iter().any(|e| e.rows != (None, None));
+        let fans_of = |i: usize| -> [(Id, Line, End, usize, Option<usize>); 2] {
             let e = &m.edges[i];
-            [(e.from, e.line, e.tail, 0), (e.to, e.line, e.head, 1)]
+            [(e.from, e.line, e.tail, 0, e.rows.0), (e.to, e.line, e.head, 1, e.rows.1)]
         };
         let mut fans: BTreeMap<_, usize> = BTreeMap::new();
         for i in 0..self.ends.len() {
@@ -741,7 +746,11 @@ impl<'a> Engine<'a> {
                     let [a, b] = fans_of(i);
                     let hub = if fans[&b] > fans[&a] { b } else { a };
                     let end = if out { e.tail } else { e.head };
-                    let port = format!("n{card}-{}-{}-{k}-{}-{}", e.line.name(), end.word(), hub.0.0, hub.3);
+                    let row = if out { e.rows.0 } else { e.rows.1 };
+                    let mut port = format!("n{card}-{}-{}-{k}-{}-{}", e.line.name(), end.word(), hub.0.0, hub.3);
+                    if aimed {
+                        port += &format!("-{row:?}-{:?}", hub.4);
+                    }
                     if ports.insert(port.clone()) {
                         if v["layoutOptions"].is_null() {
                             v["layoutOptions"] = json!({});
@@ -749,7 +758,7 @@ impl<'a> Engine<'a> {
                         // ELK gives a container more ports for the lines that
                         // go inside it, and fails if these are held in place.
                         if v.get("width").is_some() {
-                            v["layoutOptions"]["elk.portConstraints"] = "FIXED_SIDE".into();
+                            v["layoutOptions"]["elk.portConstraints"] = if aimed { "FIXED_POS" } else { "FIXED_SIDE" }.into();
                         }
                         if self.of(card).is_some_and(|e| e.paint.look == Look::Icon) {
                             let (r, (wide, low)) = (self.rect[card], self.card[card].icon_end());
@@ -757,7 +766,11 @@ impl<'a> Engine<'a> {
                             v["layoutOptions"]["elk.spacing.portsSurrounding"] =
                                 if self.down { format!("[top=0,left={side},bottom=0,right={side}]") } else { format!("[top=8,left=0,bottom={},right=0]", r.h - low) }.into();
                         }
-                        push(&mut v["ports"], json!({"id": port, "width": 0, "height": 0, "layoutOptions": {"elk.port.side": self.side(out)}}));
+                        let mut spot = json!({"id": port, "width": 0, "height": 0, "layoutOptions": {"elk.port.side": self.side(out)}});
+                        if aimed && v.get("width").is_some() {
+                            (spot["x"], spot["y"]) = (if out { self.rect[card].w } else { 0.0 }.into(), self.card[card].row(row).into());
+                        }
+                        push(&mut v["ports"], spot);
                     }
                     ids.push(port);
                     parts.push(Inner::default());

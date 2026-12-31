@@ -93,6 +93,8 @@ pub struct Card {
     small: bool,
     frame: Frame,
     art: Option<Image>,
+    /// The first line of each thing in the list, which can take several.
+    first: Vec<usize>,
     /// Words were left out, from the end of the text or the middle of its ID.
     pub cut: Option<Cut>,
 }
@@ -127,14 +129,20 @@ pub fn list(m: &Model, n: &Element) -> Vec<Row> {
                 continue;
             }
             let mut right = f.kind.split('(').next().unwrap_or("").to_string();
-            if f.key {
+            if m.ask.path {
+                // There, how a column is made says more than its unit or class.
+                for word in [f.how.as_str(), if f.maybe { "perhaps" } else { "" }].into_iter().filter(|w| !w.is_empty()) {
+                    right += if right.is_empty() { "" } else { ", " };
+                    right += word;
+                }
+            } else if f.key {
                 right += if right.is_empty() { "key" } else { ", key" };
             } else if !f.entity.is_empty() {
                 right += &format!(" → {}", m.entity(&f.entity).map_or(f.entity.as_str(), |e| &e.label));
             } else if !f.unit.is_empty() {
                 right += &format!(", {}", f.unit);
             }
-            for c in &f.classes {
+            for c in f.classes.iter().filter(|_| !m.ask.path) {
                 right += if right.is_empty() { "" } else { ", " };
                 right += &c.class;
             }
@@ -191,8 +199,9 @@ impl Card {
         let title = lines(Style::Title, &e.label, 3, tw);
         let detail = if e.paint.hides("detail") { vec![] } else { lines(Style::Text, &e.under(), 4, tw) };
         let room = w - 2.0 * f.pad;
-        let mut rows = Vec::new();
+        let (mut rows, mut first) = (Vec::new(), Vec::new());
         for r in list(m, e) {
+            first.push(rows.len());
             let left = lines(r.style, &r.left, 12, room);
             let beside = left.len() == 1 && width(measure, r.style, &left[0]) + 14.0 + width(measure, Style::Text, &r.right) <= room;
             rows.extend(left.into_iter().map(|l| Row { left: l, right: "".into(), style: r.style }));
@@ -205,7 +214,7 @@ impl Card {
         let (meta, middle) = if e.paint.hides("meta") { (vec![], false) } else { wrap_id(measure, Style::Mono, &e.meta, tw, 2) };
         let cut = if ends { Some(Cut::End) } else { middle.then_some(Cut::Middle) };
         let art = art(measure, e, w - 2.0 * f.pad, if small { 72.0 } else { 112.0 });
-        let mut c = Card { w, title, meta, detail, rows, small, cut, frame: f, art, ..Card::default() };
+        let mut c = Card { w, title, meta, detail, rows, first, small, cut, frame: f, art, ..Card::default() };
         c.head = c.words();
         if f.tile {
             c.head += f.icon + f.gap;
@@ -223,6 +232,15 @@ impl Card {
     /// its side and not its corner.
     pub fn icon_end(&self) -> (f64, f64) {
         (self.frame.wide - 8.0, self.frame.top + self.frame.icon - 4.0)
+    }
+
+    /// How far down the middle of something in the list is, or of the title.
+    pub fn row(&self, k: Option<usize>) -> f64 {
+        let art = self.art.as_ref().map_or(0.0, |a| a.rect.h + ART_GAP);
+        match k.and_then(|k| self.first.get(k)) {
+            Some(&n) => art + self.frame.top + self.head + 2.0 * ROW_GAP + (n as f64 + 0.5) * ROW_H,
+            None => art + self.frame.top + self.head / 2.0,
+        }
     }
 
     /// Without a list or a picture, which make a card taller than the others.

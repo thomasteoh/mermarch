@@ -271,6 +271,9 @@ fn columns(m: &Model) -> String {
     for i in m.walk(ROOT) {
         for f in &m[i].fields {
             let mut means = Vec::new();
+            if !f.note.is_empty() {
+                means.push(f.note.trim_end_matches('.').to_string());
+            }
             if f.key {
                 means.push("Key".to_string());
             }

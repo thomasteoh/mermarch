@@ -358,6 +358,7 @@ fn changed(old: Field, new: Field, said: &BTreeSet<&str>) -> Field {
         match *word {
             "unit" => f.unit = new.unit.clone(),
             "means" => f.term = new.term.clone(),
+            "note" => f.note = new.note.clone(),
             "null" => f.null = new.null.clone(),
             "values" => f.values = new.values.clone(),
             "balance" => f.balance = new.balance,
@@ -1311,7 +1312,7 @@ impl Eval<'_> {
                 self.bad.push(Diagnostic::warning("W201", at, format!("no type is called `{}`, so it's read as it stands", f.word)).suggest(near));
             }
         }
-        const WORDS: &[&str] = &["unit", "means", "null", "values", "balance", "class", "from", "how", "masks", "watermark"];
+        const WORDS: &[&str] = &["unit", "means", "note", "null", "values", "balance", "class", "from", "how", "masks", "watermark"];
         let mut got = self.settings(body, env, "a column", WORDS, &["values", "class", "masks"])?;
         let class_at = got.get("class").map(|x| x.0.clone());
         for (word, (at, v)) in &mut got {
@@ -1344,6 +1345,8 @@ impl Eval<'_> {
             entity,
             unit: take("unit").join(""),
             term: take("means").join(""),
+            note: take("note").join(""),
+            maybe: false,
             null,
             values: take("values"),
             balance: yes[0],
@@ -1674,6 +1677,7 @@ impl Eval<'_> {
                 volume: volume.0,
                 unit: volume.1.clone(),
                 count: 1,
+                rows: (None, None),
                 status,
                 origin: self.maker.clone(),
                 at: p.at.clone(),

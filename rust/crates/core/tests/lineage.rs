@@ -585,3 +585,63 @@ fn columns_share_types() {
     // It's still free as a name and as a property.
     model("kind shop.tap : service { type: text }\nt = shop.tap { type big }\n");
 }
+
+/// Each card's columns, `?` on one that's only possible, then the lines that
+/// join a column to a column.
+fn drawn(src: &str) -> (String, String) {
+    let v = shown(src);
+    let cards = v.walk(mermarch_core::ROOT).into_iter().filter(|&i| !v[i].fields.is_empty());
+    let cards = cards.map(|i| format!("{}({})", v[i].path, v[i].fields.iter().map(|f| format!("{}{}", f.name, if f.maybe { "?" } else { "" })).collect::<Vec<_>>().join(",")));
+    let end = |i: Id, row: Option<usize>| format!("{}{}", v[i].path, row.map_or(String::new(), |k| format!(".{}", v[i].fields[k].name)));
+    let mut lines: Vec<String> = v.edges.iter().filter(|e| e.rows != (None, None)).map(|e| format!("{}>{}", end(e.from, e.rows.0), end(e.to, e.rows.1))).collect();
+    lines.sort();
+    (cards.collect::<Vec<_>>().join(" "), lines.join(" "))
+}
+
+const SALES: &str = "till = dataset { id: int key; amount: int; mail: string }\n\
+    clean = dataset { id: int { from till.id }; amount: int { from till.amount }; who: string { from till.mail } }\n\
+    day = dataset { total: int { from clean.amount }; mean: int { from clean.amount, clean.id } }\n\
+    till -[data]-> clean -[data]-> day\nshow columns\n";
+
+#[test]
+fn a_traced_column_is_drawn_by_its_columns() {
+    let (cards, lines) = drawn(&format!("{SALES}trace day.total up"));
+    assert_eq!((cards.as_str(), lines.as_str()), ("till(amount) clean(amount) day(total)", "clean.amount>day.total till.amount>clean.amount"));
+    let (cards, lines) = drawn(&format!("{SALES}trace till.mail down"));
+    assert_eq!((cards.as_str(), lines.as_str()), ("till(mail) clean(who)", "till.mail>clean.who"));
+    // Tracing a whole dataset, or not asking for columns, is as it was.
+    assert_eq!(drawn(&format!("{SALES}trace day up")).1, "");
+    assert_eq!(drawn(&format!("{}trace day.total up", SALES.replace("show columns", ""))).1, "");
+}
+
+#[test]
+fn a_flow_down_the_page_lists_the_columns_and_joins_the_cards() {
+    let (cards, lines) = drawn(&format!("{SALES}direction down\ntrace day.total up"));
+    assert_eq!((cards.as_str(), lines.as_str()), ("till(amount) clean(amount) day(total)", ""));
+}
+
+#[test]
+fn a_column_nobody_can_name_is_marked() {
+    let src = "a = dataset { x: int; y: int }\nb = dataset { z: int }\na -[data]-> b\nshow columns\ntrace b.z up";
+    assert_eq!(drawn(src).0, "a(Any column?) b(z)");
+}
+
+#[test]
+fn a_column_line_goes_through_the_pipeline() {
+    let src = "a = dataset { x: int; y: int }\np = pipeline\nb = dataset { z: int { from a.x } }\nidle = pipeline\na -[data]-> p -[writes]-> b\na -[data]-> idle\nshow columns\ntrace b.z up";
+    let v = shown(src);
+    assert!(v.find("p").is_some() && v.find("idle").is_none());
+    let (_, lines) = drawn(src);
+    assert!(lines.starts_with("a.x>p") && lines.contains(">b.z"), "{lines}");
+}
+
+#[test]
+fn a_note_on_a_column_is_kept() {
+    let m = model("a = dataset { x: int { note \"Rounded to cents\" } }\nenvironment dev { extend a { x: int { unit AUD } } }");
+    let f = m[m.find("a").unwrap()].field("x").unwrap();
+    assert_eq!(f.note, "Rounded to cents");
+    let src = "a = dataset { x: int { note \"Rounded to cents\" } }\nenvironment dev { extend a { x: int { unit AUD } } }";
+    let c = compile_with("t", src, &example, &CompileOptions { env: Some("dev".into()), ..Default::default() });
+    let f = c.model[c.model.find("a").unwrap()].field("x").unwrap();
+    assert_eq!((f.note.as_str(), f.unit.as_str()), ("Rounded to cents", "AUD"));
+}

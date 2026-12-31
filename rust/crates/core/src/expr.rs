@@ -676,7 +676,7 @@ const FACTS: &[&str] = &[
     "name", "path", "label", "kind", "detail", "meta", "product", "tip", "icon", "owner", "domain", "layer", "tone", "status", "tags", "tag", "class", "unit", "formula", "means",
     "grain", "columns", "entities", "inside", "parent",
 ];
-const COLUMN: &[&str] = &["name", "label", "path", "dataset", "type", "key", "unit", "means", "entity", "null", "values", "balance", "watermark", "how", "class", "masks"];
+const COLUMN: &[&str] = &["name", "label", "path", "dataset", "type", "key", "unit", "means", "note", "entity", "null", "values", "balance", "watermark", "how", "class", "masks"];
 const ENTITY: &[&str] = &["name", "label", "means", "owner", "domain", "key", "parent", "related", "tables"];
 
 /// Whether a setting has something in it.
@@ -684,7 +684,7 @@ fn stated(v: &Val, name: &str, at: &Span, cx: Cx) -> Result<bool> {
     let known = match (v, cx.m) {
         (Val::E(i), Some(m)) if name == "status" => return Ok(m[*i].status.is_some()),
         (Val::E(_), _) => STATED.contains(&name) || relation_word(name).is_some(),
-        (Val::C(..), _) => ["type", "class", "key", "unit", "means", "entity", "null", "values", "balance", "watermark", "how", "masks"].contains(&name),
+        (Val::C(..), _) => ["type", "class", "key", "unit", "means", "note", "entity", "null", "values", "balance", "watermark", "how", "masks"].contains(&name),
         (Val::N(_), _) => ["means", "owner", "domain", "key", "parent", "related", "tables"].contains(&name),
         _ => false,
     };
@@ -1018,6 +1018,7 @@ fn fact(v: &Val, name: &str, at: &Span, cx: Cx) -> Result<Val> {
                 "key" => f.key.into(),
                 "unit" => some(&f.unit),
                 "means" => some(&f.term),
+                "note" => some(&f.note),
                 "entity" => some(&f.entity),
                 "null" => some(&f.null),
                 "values" => Val::texts(&f.values),

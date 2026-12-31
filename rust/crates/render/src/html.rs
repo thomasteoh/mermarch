@@ -167,6 +167,18 @@ struct World<'a> {
     base: Option<usize>,
     elements: Vec<facts::Element<'a>>,
     links: Vec<facts::Link<'a>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    terms: Vec<facts::Meaning<'a>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    flow: Option<facts::Flow>,
+}
+
+impl<'a> World<'a> {
+    fn new(m: &'a Model, by: &Order, refs: &[&mermarch_core::Reference]) -> Self {
+        let flow = facts::flow(m, &by.list, &by.at);
+        let terms = if flow.is_some() { facts::meanings(m) } else { vec![] };
+        Self { base: None, elements: facts::elements(m, &by.list, &by.at, refs), links: facts::links(m, &by.at), terms, flow }
+    }
 }
 
 /// A named view, and the trace it follows.
@@ -276,12 +288,12 @@ pub fn html(c: &Compiled, o: &Page) -> Result<(String, Vec<Diagnostic>), Diagnos
         refs.extend(more);
     }
     let bad = |e: serde_json::Error| Diagnostic::error("E403", &Default::default(), e.to_string());
-    let mut worlds = vec![World { base: None, elements: facts::elements(&full, order, &own.at, &refs), links: facts::links(&full, &own.at) }];
+    let mut worlds = vec![World::new(&full, &own, &refs)];
     let (mut named, mut world) = (vec![], vec![]);
     // Most views share the file's own environment, so its facts are there once.
     let mut told = if o.named.is_empty() { vec![] } else { vec![serde_json::to_string(&worlds[0]).map_err(bad)?] };
     for (n, by) in o.named.iter().zip(&others) {
-        let w = World { base: None, elements: facts::elements(&n.model, &by.list, &by.at, &refs), links: facts::links(&n.model, &by.at) };
+        let w = World::new(&n.model, by, &refs);
         let text = serde_json::to_string(&w).map_err(bad)?;
         let same = told.iter().position(|x| *x == text);
         named.push(Choice { name: &n.name, label: &n.label, walk: n.model.ask.follow.as_deref() });
@@ -297,7 +309,7 @@ pub fn html(c: &Compiled, o: &Page) -> Result<(String, Vec<Diagnostic>), Diagnos
     // Tables have relationships in place of connections, and entities too.
     for (v, list) in relations {
         let (m, by) = views[v].n.map_or((&full, &own), |n| (&o.named[n].model, &others[n]));
-        worlds.push(World { base: Some(views[v].e), elements: facts::extras(m, by.list.len()), links: facts::relations(list) });
+        worlds.push(World { base: Some(views[v].e), elements: facts::extras(m, by.list.len()), links: facts::relations(list), terms: vec![], flow: None });
         views[v].e = worlds.len() - 1;
     }
     let name = o.opens.filter(|x| o.named.iter().any(|n| n.name == *x));

@@ -89,6 +89,9 @@ pub fn view(full: &Model, depth: usize) -> Model {
         r.members.retain(|i| shown[i.0 as usize]);
     }
     m.rules.retain(|r| r.members.len() > 1);
+    if let Some(p) = on.as_ref().and_then(|on| on.path.as_ref()) {
+        crate::columns::draw(&mut m, full, p);
+    }
     m
 }
 

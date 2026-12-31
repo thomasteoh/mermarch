@@ -81,6 +81,7 @@ fn drawing(m: &Model) -> Model {
                 volume: 0.0,
                 unit: String::new(),
                 count: 1,
+                rows: (None, None),
                 at: e.at.clone(),
             });
         }

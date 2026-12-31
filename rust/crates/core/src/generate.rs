@@ -268,6 +268,7 @@ fn addresses(from: Id, to: Id, status: Option<Status>, origin: Origin, at: &Span
         volume: 0.0,
         unit: String::new(),
         count: 1,
+        rows: (None, None),
         at: at.clone(),
     }
 }

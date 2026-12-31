@@ -124,7 +124,7 @@ shop -[data]-> raw -[derives]-> daily -[data]-> net -[serves]-> sales
 - `from` follows data by column. Its value is one or more `dataset.column`. It draws the line between the two datasets, so they don't need an arrow as well. A pipeline that does the work can run beside it: `nightly -[writes]-> daily`.
 - A `class` follows data downstream until a column says `masks`. Put it on the column. On a whole element it covers every column that doesn't mask it.
 - A `database`, `source` or `storage` can list columns too, so `from` can reach back to where data starts.
-- Other column settings: `values`, `null "still open"` (what empty means, or `null no` for never empty), `balance yes`, `watermark yes`.
+- Other column settings: `note "Rounded to cents"` (what it holds), `values`, `null "still open"` (what empty means, or `null no` for never empty), `balance yes`, `watermark yes`.
 - `type money: decimal(18, 2) { unit "AUD" }` names a type to use again. Its classes and the column's own add up.
 - A `formula` names columns of what feeds the metric. If two sources have the column, write `orders.amount`.
 
@@ -206,7 +206,7 @@ view steps "Step by step" { follow order }
 - `depth all`, `only all`, `lines all`, `show none` and `follow none` in a view undo what the file asks for.
 - `focus` decides what's shown, so don't put `only`, `trace`, `why` or another `as` beside it.
 - `check` reads every named view and environment for wrong names and settings. It judges rules in one environment at a time, so run it with `--env NAME` too.
-- A view also takes `only`, `depth 1`, `lines data, access`, `show columns`, `focus NAME`, `hops 2`, `trace NAME up`, `why NAME`, `direction` and `theme`.
+- A view also takes `only`, `depth 1`, `lines data, access`, `show columns`, `focus NAME`, `hops 2`, `trace NAME up` (with `show columns` and a column, as in `trace daily.total up`, it draws lines from column to column), `why NAME`, `direction` and `theme`.
 - `map` groups by `domain`. `board` needs `columns "Now", "Later"` at the top of the file, and `at "Now"` on elements.
 
 ## Arranging and looks

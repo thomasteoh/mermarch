@@ -133,7 +133,7 @@ The page opens on the view the file asks for. A file with `view layers` opens on
 
 ## Point at something
 
-A card's tooltip gives its name, its `tip` or detail, kind, owner and status, how many columns it has and up to four metrics. A line's tooltip gives its labels, volume and style. That's the place for a sentence that matters but would crowd the card:
+A card's tooltip gives its name, its `tip` or detail, kind, owner and status, how many columns it has and up to four metrics. A line's tooltip gives its labels, volume and style, and up to five of the columns that go along it, such as `email → buyer, sha256`. That's the place for a sentence that matters but would crowd the card:
 
 ```{.mermarch .interactive}
 oven = service "Oven control" "Two per bakery" {
@@ -161,6 +161,42 @@ Click a card to pick it. The page then follows everything connected to it, step 
 A panel opens with what the model knows: kind, layer, owner, status, tags, references, columns, metrics, and lists of what it comes from and goes to. The names in those lists are buttons, so you can move along a chain without going back to the drawing. "Focus on this" does what a double-click does.
 
 Click the same card again, click an empty spot, or press Escape to clear it.
+
+## Look into a column
+
+The drawing says how many columns a table has and leaves it there. The rest is in the panel. Click a card, then a column in its list, and the column opens to show:
+
+- its `note`, and the [term](terms.md) it stands for, with the definition and owner
+- its class, what it hides, the values it can hold and what an empty one means
+- the columns it comes from and the columns made from it, each a button that goes there
+
+```{.mermarch .interactive}
+class pii "Personal data"
+term net_sales "Net sales" { means "Sales less refunds, without tax"; owner "Finance" }
+
+till = dataset "Till sales" {
+  sale_id: string key
+  email: string { class pii; note "Only if the buyer wants a receipt" }
+  amount: decimal(18, 2) { unit AUD }
+}
+load = pipeline "Nightly load"
+clean = dataset "Clean sales" {
+  sale_id: string key { from till.sale_id }
+  buyer: string { from till.email; how "sha256"; masks pii }
+  amount: decimal(18, 2) { from till.amount; means net_sales; unit AUD }
+}
+daily = dataset "Sales by day" {
+  total: decimal(18, 2) { from clean.amount; how "summed" }
+  buyers: int { from clean.buyer; how "counted once each" }
+}
+extract = dataset "Extract for the accountant" { line: string }
+till -[data]-> load -[writes]-> clean -[data]-> daily
+clean -[data]-> extract
+```
+
+Click Clean sales and then `amount`. Only the tables and lines on that column's path stay bright, and each card on it names the column it uses. A dashed label starting with "perhaps" or "any column" means nobody has said which column it is, as with the extract. That's [coarse lineage](lineage.md#coarse-lineage), and `from` settles it. "Trace" picks the direction, as it does for a card.
+
+"Find" takes a column as well. Type `clean.amount` and press Enter. To print the same path, use [`trace`](lineage.md#follow-it-up-or-down) with `show columns`.
 
 ## Colour by a fact
 
@@ -205,6 +241,7 @@ As you use the page, its address changes to match. Copy the address, send it, an
 |---|---|
 | `#view=flow&depth=1` | The overview |
 | `#view=flow&pick=stats.busy&way=up` | Busy titles, and what leads to it |
+| `#view=flow&pick=clean&column=amount` | One column, and its path |
 | `#view=layers&colour=owner` | Layers, coloured by owner |
 | `#view=focus&root=core.loans` | Focus on Loans |
 | `#view=named&name=reports` | A named view |
@@ -219,6 +256,7 @@ Every key it knows:
 | `depth` | The level of detail, with `view=flow`. `0` is everything |
 | `root` | The element in the middle, with `view=focus` |
 | `pick` | The element that's picked |
+| `column` | A column of the picked element, by name |
 | `way` | `both`, `up` or `down` |
 | `lines` | The line styles to show, such as `Request,Data`. The others are `Access` and `Operations`, and the capitals count |
 | `colour` | `layer`, `domain`, `owner`, `status`, or `tag:` and a tag |

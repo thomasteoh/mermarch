@@ -618,6 +618,7 @@ fn column(c: &Field, path: &dyn Fn(&Target) -> String) -> Facts {
         ("entity", c.entity.clone()),
         ("unit", c.unit.clone()),
         ("means", c.term.clone()),
+        ("note", c.note.clone()),
         ("null", c.null.clone()),
         ("values", sorted(c.values.iter().cloned())),
         ("balance", yes(c.balance)),

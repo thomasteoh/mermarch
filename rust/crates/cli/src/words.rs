@@ -162,6 +162,7 @@ pub const SETTINGS: &[Setting] = &[
     s("volume", Where::Line, "How much moves along it, such as \"40 GB/day\"", &[]),
     s("unit", Where::Column, "What the column is measured in", &[]),
     s("means", Where::Column, "The business term it stands for", &[]),
+    s("note", Where::Column, "What the column is, in words that are only about this one", &[]),
     s("null", Where::Column, "What an empty value means", &[]),
     s("values", Where::Column, "The values it can hold", &[]),
     s("balance", Where::Column, "Whether it's a level at a point in time, which can't be added up over dates", YES),
