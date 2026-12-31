@@ -46,6 +46,8 @@ mermarch render orders.mermarch -o orders.svg
 
 Change `.svg` to `.png`, `.pdf` or `.html` for another format. The HTML is one offline page that people can search and click through.
 
+For a slide or a poster, add `--standalone --size 1600x900` to get the title, caption, footer and a border. See [pictures that stand alone](https://thomasteoh.github.io/mermarch/docs/standalone.html).
+
 **4. Keep it open while you edit.** This redraws in your browser each time you save:
 
 ```sh

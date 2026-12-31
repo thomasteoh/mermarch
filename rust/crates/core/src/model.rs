@@ -282,6 +282,15 @@ pub struct Ask {
     /// A picture at the top of the drawing, and the same in words.
     pub logo: Option<(String, Span)>,
     pub alt: Option<(String, Span)>,
+    /// Words under a standalone drawing, and the small print at its foot.
+    pub caption: String,
+    pub footer: Vec<String>,
+    /// Whether a standalone drawing has a line round it.
+    pub border: Option<bool>,
+    pub legend: Option<LegendAt>,
+    /// The width and height of the page to fill, in any unit, and whether it
+    /// can lie on its side. Whoever draws it says so, never the source.
+    pub room: Option<(f64, f64, bool)>,
     /// What the drawing changes in its theme. `theme::choose` applies it.
     pub changes: Arc<Vec<Change>>,
     /// Where the last of those changes is.

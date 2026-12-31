@@ -1,13 +1,15 @@
 //! One drawing in one format, shared by `render`, `md` and `check`.
 
+use crate::output::Output;
 use crate::project::Project;
 use crate::report::NOTE;
 use mermarch_core::kinds::View;
 use mermarch_core::{Compiled, Diagnostic, Model, ROOT, theme, view};
 use mermarch_layout::Scene;
 use mermarch_render::html::{Named, Page, html};
+use mermarch_render::pixels::{self, Png, Print};
 pub use mermarch_render::shown;
-use mermarch_render::{Options, draw, mermaid, pixels};
+use mermarch_render::{Options, draw_at, mermaid};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Format {
@@ -29,6 +31,9 @@ impl Format {
             _ => return Err(format!("can't write `{s}`, use svg, png, pdf, html or mermaid")),
         })
     }
+    pub fn name(self) -> &'static str {
+        if self == Self::Mermaid { "mermaid" } else { self.ending() }
+    }
     /// The ending of a file in this format.
     pub fn ending(self) -> &'static str {
         match self {
@@ -43,12 +48,14 @@ impl Format {
 
 /// How to draw, apart from the drawing itself.
 #[derive(Clone, Copy)]
-pub struct How {
+pub struct How<'a> {
     pub format: Format,
     pub hops: usize,
     pub no_refs: bool,
     /// Text too small to read is an error, not a warning.
     pub strict: bool,
+    /// What `render` was asked for.
+    pub output: Option<&'a Output>,
 }
 
 fn whole(code: &'static str, message: String) -> Diagnostic {
@@ -100,7 +107,9 @@ fn attempt(p: &Project, c: &Compiled, what: Piece, how: How, problems: &mut Vec<
         let how = if m.terms.is_empty() { "" } else { ". To draw the terms, add `view meaning`" };
         return Err(vec![whole("E401", format!("nothing to draw{how}"))]);
     }
-    let theme = p.theme(&c.model)?;
+    let none = Output::default();
+    let out = how.output.unwrap_or(&none);
+    let theme = p.theme_with(&c.model, &out.changes())?;
     if theme.fonts.iter().all(Option::is_none) && !theme.sans.starts_with("Mermarch Sans") {
         problems.push(Diagnostic::warning("W501", &Default::default(), "the theme names a font without its files, so words may not fit their cards"));
     }
@@ -125,14 +134,21 @@ fn attempt(p: &Project, c: &Compiled, what: Piece, how: How, problems: &mut Vec<
     if how.no_refs {
         c.model.refs.clear(); // the marks stay, for the document's own list
     }
-    let d = draw(&c, &Options { theme: &theme, icons: p }).map_err(|e| vec![e])?;
+    c.model.ask.legend = out.legend.or(c.model.ask.legend);
+    let page = out.page(c.model.ask.border, &theme);
+    let size = |s: &Scene| if how.format == Format::Svg { out.box_of(s) } else { None };
+    let d = draw_at(&c, &Options { page, ..Options::new(&theme, p) }, size).map_err(|e| vec![e])?;
     problems.extend(d.problems);
-    problems.extend(readable(&d.scene, c.model.ask.min_text, how.strict));
-    let scale = fit(&d.scene) as f32;
+    let (s, natural) = (&d.scene, fit(&d.scene));
+    let scale = out.box_of(s).map_or(natural, |b| b.0 / s.width);
+    problems.extend(readable(scale, out.size.is_some(), c.model.ask.min_text, how.strict));
     let late = |e: String| vec![whole("E404", e)];
     match how.format {
-        Format::Png => pixels::png(&d.svg, 3.0, scale).map_err(late),
-        Format::Pdf => pixels::pdf(&d.svg, scale).map_err(late),
+        Format::Png => {
+            let (dots, dpi) = out.pixels(s, natural).map_or((None, 96.0 * 3.0 / natural as f32), |(w, h, d)| (Some((w, h)), d as f32));
+            pixels::png(&d.svg, &Png { dots, dpi, clear: theme.clear, ..Png::default() }).map_err(late)
+        }
+        Format::Pdf => pixels::pdf(&d.svg, &Print { scale: scale as f32, outlines: out.outlines, title: &s.title, about: &c.model.ask.caption }).map_err(late),
         _ => Ok(d.svg.into_bytes()),
     }
 }
@@ -157,12 +173,13 @@ pub fn fit(s: &Scene) -> f64 {
 
 /// Card titles are 14 pixels. Under about 6 points on paper they stop being
 /// readable.
-fn readable(s: &Scene, least: Option<f64>, strict: bool) -> Option<Diagnostic> {
-    let pt = 14.0 * 0.75 * fit(s);
+fn readable(scale: f64, sized: bool, least: Option<f64>, strict: bool) -> Option<Diagnostic> {
+    let pt = 14.0 * 0.75 * scale;
     if pt >= least.unwrap_or(6.0).min(6.0) {
         return None;
     }
-    let msg = format!("titles will print at {pt:.1}pt on A4, use `lines`, `depth` or `only` to show less");
+    let at = if sized { "at this size" } else { "on A4" };
+    let msg = format!("titles will print at {pt:.1}pt {at}, use `lines`, `depth` or `only` to show less");
     Some(if strict {
         whole("E405", format!("{msg}, or allow it with `min_text {:.1}`", (pt * 10.0).floor() / 10.0))
     } else {

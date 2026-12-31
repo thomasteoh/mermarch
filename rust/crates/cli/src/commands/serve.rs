@@ -75,7 +75,7 @@ fn draw(file: &str, o: &Options, shown: &Mutex<Shown>, watch: &mut Watch) {
         Err(e) => (None, json!([{ "severity": "error", "text": e }]), None),
         Ok(p) => {
             let c = p.compile();
-            let (page, bad) = picture(&p, &c, p.whole(), How { format: Format::Html, hops: o.hops, no_refs: o.no_refs, strict: false });
+            let (page, bad) = picture(&p, &c, p.whole(), How { format: Format::Html, hops: o.hops, no_refs: o.no_refs, strict: false, output: None });
             let mut report = Report::default();
             report.add(c.problems.iter().cloned().chain(bad));
             if !c.failed() {

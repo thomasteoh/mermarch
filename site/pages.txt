@@ -46,6 +46,7 @@ rules
 access
 = Using it
 documents
+standalone
 ci
 editors
 agents

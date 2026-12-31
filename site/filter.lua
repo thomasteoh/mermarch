@@ -18,7 +18,7 @@
 --   ```{.help}                        the options every command takes
 --
 -- A drawing also takes `caption="..."`, `view=NAME`, `env=NAME`, `theme=NAME`
--- and `today=DATE`. Files from `examples` can be included by name.
+-- and `today=DATE`, and other options of `render` go in `as="--standalone"`. Files from `examples` can be included by name.
 
 local program = assert(os.getenv("MERMARCH"), "set MERMARCH")
 local work = assert(os.getenv("WORK"), "set WORK")
@@ -62,6 +62,7 @@ local function options(block)
   for _, k in ipairs({ "view", "env", "theme", "today" }) do
     if block.attributes[k] then r = r .. " --" .. k .. " " .. quote(block.attributes[k]) end
   end
+  if block.attributes.as then r = r .. " " .. block.attributes.as end
   return r
 end
 

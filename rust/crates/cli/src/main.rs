@@ -8,6 +8,7 @@ mod format;
 mod http;
 mod names;
 mod outline;
+mod output;
 mod project;
 mod report;
 mod rpc;

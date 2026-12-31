@@ -232,7 +232,7 @@ fn closed_levels_and_the_whole_are_there() {
 fn labels_match_the_container_behind_them() {
     let src = "style soft { fill \"#CFE3F3\"; opacity 0.5 }\nstyle deep { fill \"#D1568A\"; opacity 0.4 }\na = group \"Outer\" {\nstyle soft\nb = group \"Inner\" {\nstyle deep\nx = app \"X\"\ny = app \"Y\" { status unconfirmed }\nx -> y \"words\"\n}\n}\n";
     let c = compile("t.mermarch", src, &|_: &str| None);
-    let still = mermarch_render::draw(&c, &mermarch_render::Options { theme: &Theme::default(), icons: &NoIcons }).unwrap().svg;
+    let still = mermarch_render::draw(&c, &mermarch_render::Options::new(&Theme::default(), &NoIcons)).unwrap().svg;
     let tag = &still[still.find("class=\"ln tag\"").unwrap()..];
     let fill = &tag[tag.find("fill=\"").unwrap() + 6..][..7];
     let d = data(&page(src));

@@ -70,6 +70,9 @@ struct Request<'a> {
     source: String,
     theme: Option<String>,
     view: Option<String>,
+    /// Adds the title, caption, footer and border.
+    #[serde(default)]
+    standalone: bool,
     /// Names, each with the length of its contents.
     files: Vec<(String, usize)>,
     /// Runs of the layout engine that ended an earlier module. See
@@ -166,7 +169,8 @@ fn picture(r: &Request, c: &Compiled, files: &Files) -> (Value, Vec<Diagnostic>)
     if r.job == "page" {
         return page(r, c, &theme, files).unwrap_or_else(|e| (none, e));
     }
-    match draw(c, &Options { theme: &theme, icons: files }) {
+    let page = r.standalone.then(|| mermarch_layout::Page { words: true, border: c.model.ask.border != Some(false), margin: theme.frame.margin, sides: None });
+    match draw(c, &Options { page, ..Options::new(&theme, files) }) {
         Err(e) => (none, vec![e]),
         Ok(d) if r.job == "check" => (none, d.problems),
         Ok(d) => (json!({ "svg": d.svg, "width": d.scene.width, "height": d.scene.height }), d.problems),

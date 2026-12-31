@@ -267,6 +267,10 @@ words! { Texture { None "none", Hatch "hatch", Crosshatch "crosshatch", Dots "do
 words! { Dash { Solid "solid", Dashed "dashed", Dotted "dotted", Long "long" } }
 words! { View { Flow "flow", Layers "layers", Map "map", Board "board", Entities "entities", Matrix "matrix", Transit "transit", Meaning "meaning", Concepts "concepts" } }
 words! { Labels { Inline "inline", Numbered "numbered" } }
+words! {
+    /// Where the legend goes.
+    LegendAt { Bottom "bottom", Top "top", Left "left", Right "right", None "none" }
+}
 words! { Show { Columns "columns", Keys "keys", Formulas "formulas" } }
 
 /// The best spelling suggestion within two edits. A short word is allowed one,

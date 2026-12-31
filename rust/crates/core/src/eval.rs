@@ -40,6 +40,10 @@ pub(crate) const TOP: &[&str] = &[
     "use",
     "follow",
     "logo",
+    "caption",
+    "footer",
+    "border",
+    "legend",
     "control",
 ];
 
@@ -285,6 +289,8 @@ fn fixed(name: &str, word: &str) -> bool {
         "direction" => matches!(word, "LR" | "TB" | "TD") || Direction::read(word).is_some(),
         "view" | "as" => word == "focus" || View::read(word).is_some(),
         "labels" => Labels::read(word).is_some(),
+        "legend" => LegendAt::read(word).is_some(),
+        "border" => matches!(word, "on" | "off"),
         "lines" => word == "all" || line(word).is_some(),
         "show" => Show::read(word).is_some(),
         "look" => Look::read(word).is_some(),
@@ -299,7 +305,29 @@ fn fixed(name: &str, word: &str) -> bool {
 }
 
 /// Settings of a drawing that hold one value, so a second line is a mistake.
-const ONCE: &[&str] = &["title", "direction", "depth", "labels", "show", "view", "as", "hops", "columns", "bands", "lines", "min_text", "use", "follow", "logo", "alt", "layout"];
+const ONCE: &[&str] = &[
+    "title",
+    "direction",
+    "depth",
+    "labels",
+    "show",
+    "view",
+    "as",
+    "hops",
+    "columns",
+    "bands",
+    "lines",
+    "min_text",
+    "use",
+    "follow",
+    "logo",
+    "alt",
+    "layout",
+    "caption",
+    "footer",
+    "border",
+    "legend",
+];
 
 /// Checks the drawing's settings, which hold one value for a whole file.
 fn given_once(stmts: &[Stmt]) -> Result<()> {
@@ -353,7 +381,7 @@ fn changed(old: Field, new: Field, said: &BTreeSet<&str>) -> Field {
 /// What to say when a setting gets several values. Words without quotes were
 /// meant as one text.
 fn one_value(name: &str, args: &[Expr], v: &[String]) -> String {
-    const FREE: &[&str] = &["title", "label", "detail", "tip", "meta", "product", "owner", "domain", "means", "unit", "alt", "formula"];
+    const FREE: &[&str] = &["title", "caption", "label", "detail", "tip", "meta", "product", "owner", "domain", "means", "unit", "alt", "formula"];
     let plain = FREE.contains(&name) && args.iter().all(|a| syntax::as_word(a).is_some());
     let words = if plain { format!(". Text goes in double quotes, as in `{name} \"{}\"`", v.join(" ")) } else { String::new() };
     format!("`{name}` takes one value{words}")
@@ -842,7 +870,7 @@ impl Eval<'_> {
         if (TOP.contains(&name) || INSIDE.contains(&name) || matches!(name, "layout" | "alt")) && (body.is_some() || v.is_empty()) {
             return fail("E214", at, format!("`{name}` takes a value, not a block"));
         }
-        let many = matches!(name, "tag" | "grain" | "show" | "columns" | "bands" | "lines" | "at");
+        let many = matches!(name, "tag" | "grain" | "show" | "columns" | "bands" | "lines" | "at" | "footer");
         if (TOP.contains(&name) || INSIDE.contains(&name) || name == "alt") && !many && v.len() > 1 {
             return fail("E214", at, one_value(name, args, &v));
         }
@@ -852,6 +880,17 @@ impl Eval<'_> {
             "use" => self.wanted = Some((one, at.clone())),
             "follow" => self.hold(at, env, crate::define::What::Follow(one)),
             "title" => self.m.ask.title = one,
+            "caption" => self.m.ask.caption = one,
+            "footer" if v.len() > 6 => return fail("E214", at, "`footer` takes 6 texts at most"),
+            "footer" => self.m.ask.footer = v.into_iter().filter(|t| !t.trim().is_empty()).collect(),
+            "legend" => self.m.ask.legend = Some(one_of(name, &one, at, LegendAt::read(&one), LegendAt::WORDS)?),
+            "border" if one.starts_with('#') => {
+                return fail("E205", at, format!("`border` can be on or off. Its colour is part of the theme, as in `theme clean {{ frame {{ border \"{one}\" }} }}`"));
+            }
+            "border" => {
+                one_of(name, &one, at, matches!(one.as_str(), "on" | "off").then_some(()), &["on", "off"])?;
+                self.m.ask.border = Some(one == "on");
+            }
             "direction" => {
                 // Mermaid's own names work too.
                 let w = match one.as_str() {

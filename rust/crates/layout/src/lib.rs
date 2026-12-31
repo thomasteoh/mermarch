@@ -1,5 +1,6 @@
 //! Turns a model into a scene: every box, line and word with its position.
 
+mod aside;
 mod bare;
 mod board;
 mod card;
@@ -16,6 +17,7 @@ mod matrix;
 mod meanings;
 mod near;
 mod pack;
+mod page;
 mod pictures;
 mod scene;
 mod strands;
@@ -23,6 +25,7 @@ mod text;
 mod trail;
 mod transit;
 
+pub use page::{Page, Sides, page};
 pub use pictures::pictures;
 pub use scene::*;
 
@@ -33,6 +36,8 @@ use mermarch_core::{Model, Run};
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Style {
+    /// The title of a standalone drawing.
+    Page,
     Title,
     Head,
     Text,
@@ -85,6 +90,7 @@ pub fn arrange(m: &Model, measure: Measure, compact: bool) -> Result<Scene, Fail
     };
     trail::mark(&mut s, all, measure, follow);
     doubt::mark(&mut s, m, measure);
+    aside::place(&mut s, m, measure);
     pictures::left_out(&mut s, m, measure);
     pictures::logo(&mut s, m, measure);
     pictures::describe(&mut s);

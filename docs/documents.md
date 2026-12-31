@@ -344,6 +344,7 @@ mermarch md open.md
 
 ## See also
 
+- [Pictures that stand alone](standalone.md), for a slide, a poster or an email.
 - [Tables](tables.md), for every table a block can write.
 - [Interactive drawings](interactive.md), for what readers can do with one.
 - [Checking designs in CI](ci.md), to build documents on every change.

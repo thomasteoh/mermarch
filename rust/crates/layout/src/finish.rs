@@ -102,6 +102,9 @@ pub fn scene(m: &Model, measure: Measure, plan: Plan) -> Scene {
         title: m.ask.title.clone(),
         description: describe(m),
         width,
+        bare: width,
+        page: None,
+        key_sides: None,
         height,
         logo: None,
         ground,
@@ -164,6 +167,7 @@ fn key(measure: Measure, s: &mut Scene, mut items: Vec<(usize, &Rich)>) {
         }
     }
     let cw = (w - 8.0 - 24.0 * (cols - 1) as f64) / cols as f64;
+    s.bare = w;
     s.key_rule = Some(s.height + 6.0);
     let top = s.height + 16.0;
     let mut bottom = top;
@@ -187,7 +191,7 @@ fn key(measure: Measure, s: &mut Scene, mut items: Vec<(usize, &Rich)>) {
 }
 
 /// Where the legend starts.
-fn under(s: &Scene) -> f64 {
+pub fn under(s: &Scene) -> f64 {
     let tops = s.samples.iter().map(|k| k.at.y - if k.share > 0.0 { 14.0 } else { 18.0 }).chain(s.swatches.iter().map(|k| k.at.y - 8.0));
     tops.chain(s.sources.iter().filter_map(|k| k.texts.first()).map(|t| t.y - 20.0)).fold(s.height, f64::min)
 }
@@ -312,7 +316,7 @@ fn sources(m: &Model, measure: Measure, s: &mut Scene) {
             }
             texts.push(place(Style::Small, Ink::Muted, Anchor::Start, 22.0, y + 10.0, l));
         }
-        s.width = s.width.max(22.0 + widest(measure, Style::Small, &lines) + 4.0);
+        let mut far = 22.0 + widest(measure, Style::Small, &lines) + 4.0;
         if !r.link.is_empty() {
             let link = shorten(measure, Style::Small, &r.link, room);
             let w = measure.width(Style::Small, &link);
@@ -323,9 +327,10 @@ fn sources(m: &Model, measure: Measure, s: &mut Scene) {
                     (x, y) = (22.0, y + 16.0);
                 }
             }
-            s.width = s.width.max(x + w + 4.0);
+            far = far.max(x + w + 4.0);
             texts.push(place(Style::Small, Ink::Ink, Anchor::Start, x, y + 10.0, &link.into()));
         }
+        (s.width, s.bare) = (s.width.max(far), s.bare.max(far));
         out.push(Source { key: r.key.clone(), link: r.link.clone(), texts });
         y += 19.0;
     }

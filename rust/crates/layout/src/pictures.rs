@@ -1,13 +1,14 @@
 //! Which pictures a drawing needs, and room for a logo above it.
 
 use crate::card::{has_icon, vendor};
-use crate::{Ground, Image, Measure, Rect, Scene, Warning};
+use crate::{Ground, Image, Measure, Point, Rect, Scene, Text, Warning};
 use mermarch_core::{Model, ROOT};
 use std::collections::BTreeSet;
 
 const LOGO: f64 = 36.0;
 const WIDEST: f64 = 240.0;
-const GAP: f64 = 20.0;
+/// Under the logo.
+pub const GAP: f64 = 20.0;
 
 /// The names of every icon, picture and logo a drawing may show, for a
 /// renderer to look up before it's asked for their proportions.
@@ -31,7 +32,8 @@ pub fn logo(s: &mut Scene, m: &Model, measure: Measure) {
     let Some((name, _)) = &m.ask.logo else { return };
     let Some(ratio) = measure.picture(name) else { return };
     let (w, h) = within(ratio, WIDEST, LOGO);
-    lower(s, h + GAP);
+    shift(s, 0.0, h + GAP);
+    s.height += h + GAP;
     s.width = s.width.max(w + 8.0);
     let alt = m.ask.alt.as_ref().map_or("", |a| &a.0).to_string();
     s.logo = Some(Image { rect: Rect { x: 4.0, y: 4.0, w, h }, name: name.clone(), alt });
@@ -65,43 +67,52 @@ pub fn left_out(s: &mut Scene, m: &Model, measure: Measure) {
     }
 }
 
-/// Moves everything down.
-fn lower(s: &mut Scene, by: f64) {
+/// Moves everything.
+pub fn shift(s: &mut Scene, dx: f64, dy: f64) {
+    let point = |p: &mut Point| (p.x, p.y) = (p.x + dx, p.y + dy);
+    let rect = |r: &mut Rect| (r.x, r.y) = (r.x + dx, r.y + dy);
+    let text = |t: &mut Text| (t.x, t.y) = (t.x + dx, t.y + dy);
+    if dx != 0.0 && s.key_rule.is_some() {
+        let [a, b] = s.key_sides.unwrap_or([4.0, s.width - 4.0]);
+        s.key_sides = Some([a + dx, b + dx]);
+    }
+    s.logo.iter_mut().for_each(|l| rect(&mut l.rect));
     for g in &mut s.ground {
         match g {
-            Ground::Band { rect, texts, .. } => {
-                rect.y += by;
-                texts.iter_mut().for_each(|t| t.y += by);
+            Ground::Band { rect: r, texts, .. } => {
+                rect(r);
+                texts.iter_mut().for_each(text);
             }
-            Ground::Region { cells, coast, .. } => cells.iter_mut().chain(coast.iter_mut().flatten()).for_each(|p| p.y += by),
-            Ground::Title { text, .. } => text.y += by,
-            Ground::Rules { lines } => lines.iter_mut().flatten().for_each(|p| p.y += by),
+            Ground::Region { cells, coast, .. } => cells.iter_mut().chain(coast.iter_mut().flatten()).for_each(point),
+            Ground::Title { text: t, .. } => text(t),
+            Ground::Rules { lines } => lines.iter_mut().flatten().for_each(point),
         }
     }
     for b in &mut s.boxes {
-        b.rect.y += by;
-        b.stop.iter_mut().for_each(|r| r.y += by);
-        b.doubt.iter_mut().chain(b.tone.iter_mut().map(|t| &mut t.1)).chain(b.rule.iter_mut().map(|r| &mut r.0)).for_each(|p| p.y += by);
-        b.icon.iter_mut().for_each(|i| i.y += by);
-        b.picture.iter_mut().map(|p| &mut p.rect).chain(&mut b.patches).for_each(|r| r.y += by);
-        b.texts.iter_mut().for_each(|t| t.y += by);
+        rect(&mut b.rect);
+        b.stop.iter_mut().for_each(rect);
+        b.doubt.iter_mut().chain(b.tone.iter_mut().map(|t| &mut t.1)).chain(b.rule.iter_mut().map(|r| &mut r.0)).for_each(point);
+        b.icon.iter_mut().for_each(|i| (i.x, i.y) = (i.x + dx, i.y + dy));
+        b.picture.iter_mut().map(|p| &mut p.rect).chain(&mut b.patches).for_each(rect);
+        b.texts.iter_mut().for_each(text);
     }
     for r in &mut s.routes {
-        r.points.iter_mut().chain(&mut r.doubt).chain(r.marks.iter_mut().map(|m| &mut m.0)).for_each(|p| p.y += by);
+        r.points.iter_mut().chain(&mut r.doubt).chain(r.marks.iter_mut().map(|m| &mut m.0)).for_each(point);
+        // Only level stretches hop, so these are positions along x.
+        r.hops.iter_mut().for_each(|h| (h.from, h.to) = (h.from + dx, h.to + dx));
         if let Some(t) = &mut r.tag {
-            t.rect.y += by;
-            t.text.y += by;
+            rect(&mut t.rect);
+            text(&mut t.text);
         }
     }
-    s.key_rule.iter_mut().for_each(|y| *y += by);
+    s.key_rule.iter_mut().for_each(|y| *y += dy);
     for k in s.key.iter_mut().chain(&mut s.steps) {
-        k.centre.y += by;
-        k.texts.iter_mut().for_each(|t| t.y += by);
+        point(&mut k.centre);
+        k.texts.iter_mut().for_each(text);
     }
     s.samples.iter_mut().map(|k| (&mut k.at, &mut k.text)).chain(s.swatches.iter_mut().map(|k| (&mut k.at, &mut k.text))).for_each(|(p, t)| {
-        p.y += by;
-        t.y += by;
+        point(p);
+        text(t);
     });
-    s.sources.iter_mut().flat_map(|k| &mut k.texts).for_each(|t| t.y += by);
-    s.height += by;
+    s.sources.iter_mut().flat_map(|k| &mut k.texts).for_each(text);
 }

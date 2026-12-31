@@ -4,7 +4,8 @@
 
 use mermarch_core::{Theme, compile, theme::choose};
 use mermarch_render::html::{Page, html};
-use mermarch_render::{NoIcons, Options, Picture, draw, mermaid, pixels};
+use mermarch_render::pixels::{Png, Print, pdf, png};
+use mermarch_render::{NoIcons, Options, Picture, draw, mermaid};
 
 const DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../examples");
 
@@ -41,9 +42,14 @@ fn all(src: &str, page: bool) -> Vec<(&'static str, Vec<u8>)> {
     let c = compile("t.mermarch", src, &load);
     assert!(!c.failed(), "{:?}", c.problems);
     let t: Theme = choose(&c.model, None, None, &load).unwrap();
-    let svg = draw(&c, &Options { theme: &t, icons: &picture }).unwrap().svg;
-    let mut out =
-        vec![("png", pixels::png(&svg, 1.0, 1.0).unwrap()), ("pdf", pixels::pdf(&svg, 1.0).unwrap()), ("svg", svg.into_bytes()), ("mermaid", mermaid(&c.model, &t).into_bytes())];
+    let d = draw(&c, &Options::new(&t, &picture)).unwrap();
+    let svg = d.svg;
+    let mut out = vec![
+        ("png", png(&svg, &Png { zoom: 1.0, ..Png::default() }).unwrap()),
+        ("pdf", pdf(&svg, &Print { scale: 1.0, ..Print::default() }).unwrap()),
+        ("svg", svg.into_bytes()),
+        ("mermaid", mermaid(&c.model, &t).into_bytes()),
+    ];
     if page {
         out.push(("html", html(&c, &Page { theme: &t, icons: &NoIcons, hops: 0, named: &[], opens: None }).unwrap().0.into_bytes()));
     }

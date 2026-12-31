@@ -9,7 +9,7 @@ fn drawn(src: &str, icons: &dyn Icons) -> Drawing {
     let c = compile("t.mermarch", src, &|_: &str| None);
     assert!(!c.failed(), "{:?}\n{src}", c.problems);
     let theme = choose(&c.model, None, None, &|_: &str| None).unwrap();
-    draw(&c, &Options { theme: &theme, icons }).unwrap()
+    draw(&c, &Options::new(&theme, icons)).unwrap()
 }
 
 /// Every entry in the key.

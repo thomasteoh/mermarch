@@ -72,11 +72,13 @@ pub struct Setup<'a> {
     /// For an interactive page, which has its own styles, legend, sources and
     /// tooltips. Lines carry what the page needs to redraw their hops.
     pub page: bool,
+    /// How large it comes out in CSS pixels, when that isn't its own size.
+    pub size: Option<(f64, f64)>,
 }
 
 impl<'a> Setup<'a> {
     pub fn new(theme: &'a Theme, faces: &'a Faces, icons: &'a dyn Icons) -> Self {
-        Self { theme, faces, icons, prefix: "", fonts: true, page: false }
+        Self { theme, faces, icons, prefix: "", fonts: true, page: false, size: None }
     }
 }
 
@@ -271,13 +273,17 @@ pub fn svg(s: &Scene, o: &Setup) -> Drawn {
     let title = if s.title.is_empty() { "Diagram" } else { &s.title };
     let height = if o.page { legend_top(s).unwrap_or(s.height) } else { s.height };
     let (wd, h) = (N(s.width), N(height));
+    let (out_w, out_h) = o.size.map_or((N(s.width), N(height)), |z| (N(z.0), N(z.1)));
     let mut out = String::with_capacity(body.len() + 60_000);
-    w!(out, r#"<svg xmlns="http://www.w3.org/2000/svg" width="{wd}" height="{h}" viewBox="0 0 {wd} {h}" role="img" aria-label="{}">"#, Esc(title));
+    w!(out, r#"<svg xmlns="http://www.w3.org/2000/svg" width="{out_w}" height="{out_h}" viewBox="0 0 {wd} {h}" role="img" aria-label="{}">"#, Esc(title));
     out.push('\n');
     if !o.page {
         w!(out, "<title>{}</title>\n<desc>{}</desc>\n<style>\n{}</style>\n", Esc(title), Esc(&s.description), sheet.style());
     }
-    w!(out, "<defs>\n{}</defs>\n<rect width=\"100%\" height=\"100%\" fill=\"{}\"/>\n", sheet.defs(), o.theme.paper);
+    w!(out, "<defs>\n{}</defs>\n", sheet.defs());
+    if !o.theme.clear || o.page {
+        w!(out, "<rect width=\"100%\" height=\"100%\" fill=\"{}\"/>\n", o.theme.paper);
+    }
     out.push_str(&body);
     out.push_str("</svg>\n");
     Drawn { svg: out, width: s.width, height, missing: sheet.missing() }
@@ -311,6 +317,8 @@ pub struct Sheet<'a> {
     missing: BTreeSet<Missing>,
     /// The colour behind the words of each open container, by depth.
     behind: Vec<String>,
+    /// It holds the title of a page.
+    titled: bool,
 }
 
 /// A picture drawn once, 24 pixels tall, and reused by its id.
@@ -352,6 +360,7 @@ impl<'a> Sheet<'a> {
             pictures: BTreeMap::new(),
             missing: BTreeSet::new(),
             behind: Vec::new(),
+            titled: false,
         }
     }
 
@@ -393,6 +402,10 @@ impl<'a> Sheet<'a> {
         for (k, st) in [("title", Style::Title), ("head", Style::Head), ("text", Style::Text), ("small", Style::Small), ("mono", Style::Mono), ("badge", Style::Badge)] {
             let (size, weight, code) = fonts::style(st);
             w!(out, ".{k}{{font-family:{};font-size:{}px;font-weight:{weight}}}\n", if code { &mono } else { &sans }, N(size));
+        }
+        if self.titled {
+            let (size, weight, _) = fonts::style(Style::Page);
+            w!(out, ".page{{font-family:{sans};font-size:{}px;font-weight:{weight}}}\n", N(size));
         }
         if self.used.slanted() {
             w!(out, ".slant{{font-family:{};font-style:italic;font-weight:400}}\n", f.italic());
@@ -590,7 +603,8 @@ impl<'a> Sheet<'a> {
             self.texts(&k.texts, &[]);
         }
         if let Some(y) = s.key_rule {
-            w!(self.out, r#"<path d="M4 {}H{}" stroke="{}"/>"#, N(y), N(s.width - 4.0), t.border);
+            let [a, b] = s.key_sides.unwrap_or([4.0, s.width - 4.0]);
+            w!(self.out, r#"<path d="M{} {}H{}" stroke="{}"/>"#, N(a), N(y), N(b), t.border);
             self.out.push('\n');
         }
         for k in &s.key {
@@ -604,6 +618,35 @@ impl<'a> Sheet<'a> {
         if !o.page {
             self.legend(s);
         }
+        if let Some(p) = &s.page {
+            self.sheet(p);
+        }
+    }
+
+    /// The words and the edge of a page.
+    fn sheet(&mut self, p: &mermarch_layout::Sheet) {
+        let (t, f) = (self.t, &self.t.frame);
+        if let Some(r) = &p.border {
+            // All of the line is inside the edge.
+            let (w, colour) = (f.width, if f.border.is_empty() { &t.border } else { &f.border });
+            w!(
+                self.out,
+                r#"<rect x="{}" y="{}" width="{}" height="{}" rx="{}" fill="none" stroke="{colour}" stroke-width="{}"/>"#,
+                N(r.x + w / 2.0),
+                N(r.y + w / 2.0),
+                N(r.w - w),
+                N(r.h - w),
+                N(f.radius),
+                N(w)
+            );
+            self.out.push('\n');
+        }
+        if let Some([a, b]) = p.rule {
+            w!(self.out, r#"<path d="M{} {}H{}" stroke="{}"/>"#, N(a.x), N(a.y), N(b.x), t.border);
+            self.out.push('\n');
+        }
+        self.titled |= p.texts.iter().any(|t| t.style == Style::Page);
+        self.texts(&p.texts, &[]);
     }
 
     /// A line of a legend, 28 pixels long, with its words.
@@ -1051,6 +1094,7 @@ impl<'a> Sheet<'a> {
     fn words_in(&mut self, texts: &[Text], ink: &str, muted: &str) {
         for t in texts {
             let class = match t.style {
+                Style::Page => "page",
                 Style::Title => "title",
                 Style::Head => "head",
                 Style::Text => "text",

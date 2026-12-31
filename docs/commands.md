@@ -107,6 +107,15 @@ cat test.mmd
 | `--theme T` | Use another theme, by name or file |
 | `--hops N` | Set how many steps a Focus view on an HTML page shows each way |
 | `--no-refs` | Leave out the list of references, when the document around it has its own |
+| `--standalone` | Add the file's title, caption and footer, and a border |
+| `--border off` | Leave the border out |
+| `--legend PLACE` | Put the legend at the `bottom`, `top`, `left` or `right`, or leave it out with `none` |
+| `--background B` | Leave the page out with `none`, or give it a colour |
+| `--size S` | Set the size, such as `a4`, `1600x900` or `160mm` |
+| `--density N` | Set a PNG's dots per inch |
+| `--text outlines` | Draw a PDF's letters as shapes |
+
+[Pictures that stand alone](standalone.md) covers the last seven.
 
 An open decision or a broken rule doesn't stop a drawing. It prints one line that says where to read more. If there's an error in the source, `render` ends with 1 and leaves the old output file as it was.
 

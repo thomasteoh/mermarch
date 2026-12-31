@@ -18,7 +18,7 @@ fn lay(src: &str) -> Scene {
 
 fn draw(src: &str) -> String {
     let c = compile("t.mermarch", src, &load);
-    mermarch_render::draw(&c, &Options { theme: &Theme::default(), icons: &NoIcons }).unwrap().svg
+    mermarch_render::draw(&c, &Options::new(&Theme::default(), &NoIcons)).unwrap().svg
 }
 
 /// A small fixed generator, so a failure can be repeated.
@@ -185,7 +185,7 @@ fn odd_text_stays_valid() {
         let out = draw(&format!("a = app \"{label}\"\n"));
         assert!(!out.contains('\u{7}') && !out.contains("<b>"));
         #[cfg(feature = "pixels")]
-        mermarch_render::pixels::png(&out, 1.0, 1.0).unwrap();
+        mermarch_render::pixels::png(&out, &mermarch_render::pixels::Png { zoom: 1.0, ..Default::default() }).unwrap();
     }
 }
 

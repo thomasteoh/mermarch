@@ -1,5 +1,6 @@
 //! Options, which any command takes and can come before or after the files.
 
+use crate::output::{self, Output};
 use mermarch_core::kinds::closest;
 use std::path::PathBuf;
 
@@ -14,6 +15,13 @@ pub const HELP: &str = "  -o OUT             output file, standard output if not
   --no-refs          leave the list of references off, for a document that prints its own
   --view NAME        draw this named view of the file
   --env NAME         draw this environment of the design
+  --standalone       render only, add the title, caption, footer and a border
+  --border B         on or off, for a standalone picture
+  --legend L         render only, bottom, top, left, right or none
+  --background B     render only, none for see-through, paper, or a colour such as \"#F4F6F8\"
+  --size S           render only, a4, a3-landscape, 1600, 1600x900, 160mm or 160x90mm
+  --density N        png only, dots per inch, 300 for a size on paper if not set
+  --text T           pdf only, letters you can select, or outlines
   --today DATE       the date to judge due dates by, such as 2026-12-25
   --strict           treat warnings as errors
   --against FILE     bench only, fail if a step is over 10% slower than in this saved --json
@@ -49,6 +57,7 @@ pub struct Options {
     pub strict: bool,
     pub check: bool,
     pub port: u16,
+    pub output: Output,
 }
 
 impl Options {
@@ -71,6 +80,10 @@ impl Options {
                 "strict" => Some(&mut o.strict),
                 "json" => Some(&mut o.facts),
                 "check" => Some(&mut o.check),
+                "standalone" => {
+                    o.output.set("standalone", given.as_deref().unwrap_or("true"))?;
+                    continue;
+                }
                 _ => None,
             };
             if let Some(switch) = switch {
@@ -79,11 +92,16 @@ impl Options {
             }
             const FLAGS: [&str; 18] =
                 ["o", "format", "theme", "dir", "assets", "name", "line", "hops", "problems", "no-refs", "view", "env", "today", "strict", "check", "port", "json", "against"];
-            if !FLAGS.contains(&flag) {
-                let hint = closest(flag, FLAGS.into_iter().filter(|f| f.len() > 1)).map_or(String::new(), |c| format!(", did you mean `--{c}`?"));
+            let page = output::FLAGS.into_iter().find(|f| *f == flag);
+            if !FLAGS.contains(&flag) && page.is_none() {
+                let hint = closest(flag, FLAGS.into_iter().chain(output::FLAGS).filter(|f| f.len() > 1)).map_or(String::new(), |c| format!(", did you mean `--{c}`?"));
                 return Err(format!("there's no option called `{a}`{hint}"));
             }
             let v = given.or_else(|| it.next().cloned()).ok_or_else(|| format!("`{a}` needs a value after it"))?;
+            if let Some(page) = page {
+                o.output.set(page, &v)?;
+                continue;
+            }
             let number = |most: usize| v.parse::<usize>().ok().filter(|n| *n <= most).ok_or_else(|| format!("`{a}` needs a whole number, not `{v}`"));
             match flag {
                 "o" => o.out = Some(v.into()),
@@ -157,6 +175,13 @@ mod tests {
             ("--today 2026-02-29", "a date such as"),
             ("--today 26-1-1", "a date such as"),
             ("--port 70000", "whole number"),
+            ("--legend rihgt", "did you mean `right`?"),
+            ("--border yes", "on or off"),
+            ("--background white", "a colour such as"),
+            ("--density 5", "from 30 to 1200"),
+            ("--density nan", "from 30 to 1200"),
+            ("--text curves", "letters or outlines"),
+            ("--sized a4", "did you mean `--size`?"),
         ] {
             assert!(read(args).unwrap_err().contains(want), "{args}");
         }

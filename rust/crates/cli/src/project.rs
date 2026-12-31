@@ -4,7 +4,7 @@
 use crate::args::Options;
 use crate::draw::{Piece, look};
 use crate::files::{Files, Folder, NOT_UTF8, Packs, Unsaved, picture, real, say, show};
-use mermarch_core::theme::{choose, load};
+use mermarch_core::theme::{Change, choose_with, load};
 use mermarch_core::{CompileOptions, Compiled, Date, Diagnostic, Loader, Model, Span, Theme, compile_with, parts};
 use mermarch_render::{Icons, Picture};
 use std::io::Read;
@@ -187,7 +187,18 @@ impl Project {
     }
 
     pub fn theme(&self, m: &Model) -> Result<Theme, Vec<Diagnostic>> {
-        choose(m, self.theme.as_deref(), self.fallback.as_deref(), &self.files).map_err(|mut bad| {
+        self.theme_with(m, &[])
+    }
+
+    /// The theme with changes from the command line.
+    pub fn theme_with(&self, m: &Model, last: &[Change]) -> Result<Theme, Vec<Diagnostic>> {
+        choose_with(m, self.theme.as_deref(), self.fallback.as_deref(), last, &self.files).map_err(|mut bad| {
+            if !last.is_empty() && choose_with(m, self.theme.as_deref(), self.fallback.as_deref(), &[], &self.files).is_ok() {
+                // The theme is fine without what the command line changed.
+                bad.truncate(1);
+                bad.iter_mut().for_each(|d| d.at = Span { file: "--background".into(), ..Span::default() });
+                return bad;
+            }
             // A name nobody has as a theme isn't a file to point into.
             for d in bad.iter_mut().filter(|d| !is_file(&d.at.file)) {
                 let asked = self.theme.as_deref() == Some(&*d.at.file);

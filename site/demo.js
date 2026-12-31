@@ -6,7 +6,7 @@ const [box, source, colour, drawing, says, back, open] = ["demo", "demo-source",
 const examples = JSON.parse(document.getElementById("demo-examples").textContent);
 const tabs = [...box.querySelectorAll(".bar button")];
 const views = [...box.querySelectorAll("[data-view]")];
-const WORDS = new Set("title direction show class type source let module given for in every where if else style rule says needs from masks owner has and or not key view include".split(" "));
+const WORDS = new Set("title caption footer border legend direction show class type source let module given for in every where if else style rule says needs from masks owner has and or not key view include".split(" "));
 
 let mermarch, starting, warm, focus, view = "";
 

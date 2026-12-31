@@ -46,6 +46,10 @@ pub struct Theme {
     #[serde(skip)]
     pub italic: Option<Arc<Vec<u8>>>,
     pub interact: Interact,
+    /// Leaves out the page behind the drawing. `paper` still fills the gaps
+    /// that keep words clear of lines.
+    pub clear: bool,
+    pub frame: Frame,
     #[serde(skip)]
     pub rules: Vec<StyleRule>,
 }
@@ -62,6 +66,23 @@ pub struct Stroke {
 pub struct Tint {
     pub fill: Colour,
     pub ink: Colour,
+}
+
+/// The edge of a standalone drawing.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Frame {
+    /// Empty for the theme's own border colour.
+    pub border: Colour,
+    pub width: f64,
+    pub radius: f64,
+    /// Between the edge and what's inside it.
+    pub margin: f64,
+}
+
+impl Default for Frame {
+    fn default() -> Self {
+        Self { border: String::new(), width: 1.0, radius: 0.0, margin: 24.0 }
+    }
 }
 
 /// How an interactive page responds to a pointer.
@@ -209,6 +230,8 @@ impl Default for Theme {
             fonts: [None, None, None],
             italic: None,
             interact: Interact::default(),
+            clear: false,
+            frame: Frame::default(),
             rules: vec![],
         }
     }
@@ -241,6 +264,11 @@ pub enum Change {
     LineWidth(Line, f64),
     LineDash(Line, Dash),
     Interact(String, String),
+    /// Whether to leave out the page behind the drawing.
+    Clear(bool),
+    FrameColour(Colour),
+    /// `width`, `radius` or `margin`.
+    FrameSize(String, f64),
 }
 
 /// Changes and style rules in the order they were read.
@@ -268,7 +296,7 @@ const LARGEST_FONT: usize = 8 << 20;
 /// Every element is matched against the rules that could apply to it.
 const MOST_RULES: usize = 1000;
 
-fn colour(v: &str, at: &Span) -> Result<Colour> {
+pub fn colour(v: &str, at: &Span) -> Result<Colour> {
     if v.len() == 7 && v.starts_with('#') && v[1..].bytes().all(|b| b.is_ascii_hexdigit()) {
         return Ok(v.into());
     }
@@ -318,7 +346,7 @@ pub(crate) fn setting(s: &Stmt, cx: Cx, dir: &str, out: &mut Read) -> Result<()>
     };
     let at = &s.at;
     let v: Vec<String> = args.iter().map(|a| text(a, cx)).collect::<Result<_>>()?;
-    if body.is_some() && !matches!(name.as_str(), "line" | "style" | "interact") {
+    if body.is_some() && !matches!(name.as_str(), "line" | "style" | "interact" | "frame") {
         return fail("E214", at, format!("`{name}` doesn't take a block"));
     }
     let count = |low: usize, high: usize, what: &str| {
@@ -329,6 +357,28 @@ pub(crate) fn setting(s: &Stmt, cx: Cx, dir: &str, out: &mut Read) -> Result<()>
         "paper" | "ink" | "muted" | "border" | "card" | "glyph" | "badge" => {
             count(1, 1, "one colour")?;
             out.changes.push(Change::Colour(name.clone(), colour(&v[0], at)?));
+        }
+        "background" => {
+            count(1, 1, "`paper` or `none`")?;
+            if v[0].starts_with('#') {
+                return fail("E205", at, format!("`background` can be paper or none. For a colour, write `paper \"{}\"`", v[0]));
+            }
+            word(name, &v[0], at, &["paper", "none"])?;
+            out.changes.push(Change::Clear(v[0] == "none"));
+        }
+        "frame" => {
+            if body.is_empty() || !v.is_empty() {
+                return fail("E214", at, "write `frame { border \"#0A6FB5\"; width 2; margin 32 }`");
+            }
+            for (k, at, v) in pairs(body, cx, "`frame`")? {
+                out.changes.push(match k {
+                    "border" => Change::FrameColour(colour(&v, at)?),
+                    "width" => Change::FrameSize(k.into(), number(k, &v, at, 0.5, 6.0)?),
+                    "radius" => Change::FrameSize(k.into(), number(k, &v, at, 0.0, 24.0)?),
+                    "margin" => Change::FrameSize(k.into(), number(k, &v, at, 8.0, 96.0)?),
+                    _ => return unknown("`frame`", k, at, &["border", "width", "radius", "margin"]),
+                });
+            }
         }
         "surfaces" => {
             count(2, 2, "two colours, for containers and the containers inside them")?;
@@ -375,8 +425,27 @@ pub(crate) fn setting(s: &Stmt, cx: Cx, dir: &str, out: &mut Read) -> Result<()>
         }
         "extends" => return fail("E502", at, "`extends` goes first in a theme file. In a drawing, write the base after `theme`, such as `theme dark { ... }`"),
         _ => {
-            const ALL: &[&str] =
-                &["paper", "ink", "muted", "border", "card", "glyph", "badge", "surfaces", "font", "radius", "density", "line", "layer", "regions", "style", "interact", "extends"];
+            const ALL: &[&str] = &[
+                "paper",
+                "ink",
+                "muted",
+                "border",
+                "card",
+                "glyph",
+                "badge",
+                "surfaces",
+                "font",
+                "radius",
+                "density",
+                "line",
+                "layer",
+                "regions",
+                "style",
+                "interact",
+                "background",
+                "frame",
+                "extends",
+            ];
             return Err(Box::new(Diagnostic::error("E502", at, format!("a theme can't set `{name}`")).suggest(closest(name, ALL.iter().copied()))));
         }
     }
@@ -701,6 +770,15 @@ impl Build {
             Change::LineWidth(l, v) => t.lines[*l as usize].width = *v,
             Change::LineDash(l, v) => t.lines[*l as usize].dash = *v,
             Change::Interact(k, v) => t.interact.set(k, v),
+            Change::Clear(v) => t.clear = *v,
+            Change::FrameColour(v) => t.frame.border = v.clone(),
+            Change::FrameSize(k, v) => {
+                *match k.as_str() {
+                    "width" => &mut t.frame.width,
+                    "radius" => &mut t.frame.radius,
+                    _ => &mut t.frame.margin,
+                } = *v
+            }
             Change::Font { mono, name, files, at } => {
                 let mut got = [None, None, None];
                 for (to, f) in got.iter_mut().zip(files) {
@@ -811,6 +889,11 @@ fn amend<'a>(b: &mut Build, changes: impl IntoIterator<Item = &'a Change>, loade
 /// Picks the theme for a drawing. One asked for on the command line replaces
 /// the drawing's own, but the drawing's style rules and `interact` stay.
 pub fn choose(m: &Model, asked: Option<&str>, fallback: Option<&str>, loader: &dyn Loader) -> std::result::Result<Theme, Vec<Diagnostic>> {
+    choose_with(m, asked, fallback, &[], loader)
+}
+
+/// The same with changes of the caller's own, which have the last word.
+pub fn choose_with(m: &Model, asked: Option<&str>, fallback: Option<&str>, last: &[Change], loader: &dyn Loader) -> std::result::Result<Theme, Vec<Diagnostic>> {
     let plain = |name: &str| Span { file: name.into(), line: 1, col: 1, len: 0 };
     let (name, at) = match (asked.filter(|a| !a.is_empty()), &m.ask.theme) {
         (Some(a), _) => (a, plain(a)),
@@ -826,7 +909,7 @@ pub fn choose(m: &Model, asked: Option<&str>, fallback: Option<&str>, loader: &d
     let dir = if own && m.ask.theme.is_some() { folder(&at.file) } else { "" };
     let mut b = build(name, dir, &at, loader)?;
     let mut bad = Vec::new();
-    amend(&mut b, m.ask.changes.iter().filter(|c| own || matches!(c, Change::Interact(..))), loader, &mut bad);
+    amend(&mut b, m.ask.changes.iter().filter(|c| own || matches!(c, Change::Interact(..))).chain(last), loader, &mut bad);
     b.t.rules.extend(m.ask.styles.iter().cloned());
     if !bad.is_empty() {
         return Err(bad);

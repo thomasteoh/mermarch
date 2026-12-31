@@ -9,6 +9,9 @@ export interface Options {
   theme?: string;
   /** It wins over the view in the source. */
   view?: "flow" | "layers" | "map" | "board" | "concepts" | "entities" | "matrix" | "transit" | "meaning" | "focus";
+  /** For `draw`, adds the title, caption, footer and border that the source
+   * and the theme ask for. */
+  standalone?: boolean;
   /** What to call the source in problems. */
   name?: string;
 }

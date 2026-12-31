@@ -18,7 +18,7 @@ fn run(o: &Options) -> Outcome {
     let mut scene = None;
     if !c.failed() {
         match p.theme(&c.model) {
-            Ok(t) => match draw(&c, &Draw { theme: &t, icons: &p }) {
+            Ok(t) => match draw(&c, &Draw::new(&t, &p)) {
                 Ok(d) => {
                     report.add(d.problems);
                     scene = Some(d.scene);

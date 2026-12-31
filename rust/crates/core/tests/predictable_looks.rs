@@ -250,3 +250,45 @@ fn a_kind_of_group_acts_like_one() {
     };
     assert_eq!(format!("{:?}", with("site")), format!("{:?}", with("group")));
 }
+
+#[test]
+fn words_for_a_standalone_drawing_are_read_and_checked() {
+    let src = format!("title \"T\"\ncaption \"C\"\nfooter \"One\" \"Two\"\nlegend right\nborder off\n{M}view v \"V\" {{ caption \"Mine\"; legend none; border on }}");
+    let ask = with(&src, None, None).model.ask;
+    assert_eq!((ask.caption.as_str(), &ask.footer[..], ask.legend, ask.border), ("C", &["One".to_string(), "Two".into()][..], Some(LegendAt::Right), Some(false)));
+    let ask = one(&src, "v").ask;
+    assert_eq!((ask.title.as_str(), ask.caption.as_str(), ask.footer.len(), ask.legend, ask.border), ("T", "Mine", 2, Some(LegendAt::None), Some(true)));
+    // A word stays a word when something has the same name.
+    let ask = with(&format!("let right = \"left\"\nlegend right\nborder on\n{M}"), None, None).model.ask;
+    assert_eq!((ask.legend, ask.border), (Some(LegendAt::Right), Some(true)));
+    for (line, want) in [
+        ("legend rihgt", "bottom, top, left, right, none"),
+        ("legend right\nlegend left", "already set"),
+        ("caption How it works", "Text goes in double quotes"),
+        ("caption", "needs a value"),
+        ("border \"#0A6FB5\"", "theme clean { frame { border"),
+        ("border yes", "on, off"),
+        ("footer \"1\" \"2\" \"3\" \"4\" \"5\" \"6\" \"7\"", "6 texts"),
+        ("theme { background \"#0A6FB5\" }", "write `paper"),
+        ("theme { background clear }", "paper, none"),
+        ("theme { frame { widht 2 } }", "width"),
+        ("theme { frame { width 40 } }", "0.5 to 6"),
+        ("theme { frame \"thick\" }", "write `frame {"),
+        ("theme { frame { width 1; width 2 } }", "already set"),
+        ("d = app \"D\" { legend right }", "top level"),
+    ] {
+        let c = read(&format!("{line}\n{M}"));
+        let found = say(&c.problems);
+        assert!(c.failed() && found.contains(want), "{line}: {found}");
+    }
+}
+
+#[test]
+fn a_theme_sets_the_frame_and_the_background() {
+    let t = |src: &str, asked: Option<&str>| choose(&read(&format!("{src}\n{M}")).model, asked, None, &example).unwrap();
+    let mine = "theme dark { background none; frame { border \"#0A6FB5\"; width 2; radius 8; margin 40 } }";
+    let got = t(mine, None);
+    assert_eq!((got.clear, got.frame.border.as_str(), got.frame.width, got.frame.radius, got.frame.margin), (true, "#0A6FB5", 2.0, 8.0, 40.0));
+    let plain = t(mine, Some("print"));
+    assert!(!plain.clear && plain.frame == Default::default(), "another theme replaces the drawing's own");
+}
