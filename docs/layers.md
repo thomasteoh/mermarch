@@ -56,7 +56,7 @@ office = group "Office" {
 }
 ```
 
-`layer` belongs to one element. A container passes down its domain and owner, but its layer stays with it. The word has to be one of the six:
+`layer` belongs to one element. A container passes down its domain and owner, but its layer stays with it. The word has to be one of the six, and anything else is an error:
 
 ```{.mermarch .fails}
 view layers
@@ -190,7 +190,7 @@ view layers
 
 ## When it gets crowded
 
-Width is the limit. Each domain takes a card's width or two, and past four or five cards across, titles on A4 drop under 6 points. `mermarch check` says so:
+Width is the limit. Each domain takes a card's width or two, and past four or five cards across, titles on A4 drop under 6 points. `mermarch check` gives that as an error:
 
 ```{.mermarch .fails}
 view layers

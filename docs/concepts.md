@@ -161,7 +161,7 @@ view flow
 
 `mermarch check` compares the two, once at least one table holds an entity.
 
-**An idea that no table holds.** Either nobody has built it, or a column doesn't say what it identifies.
+**An idea that no table holds.** Either nobody has built it, or a column doesn't say what it identifies. `refund` has that trouble here, so there's a warning:
 
 ```{.mermarch .fails}
 view concepts
@@ -173,7 +173,7 @@ orders = dataset "Orders" { order_id: string key }
 
 A kind counts as held when its parent is, because trade buyers sit in the same table as the rest.
 
-**"Many" where a table has room for one.** Each row below is one order with one gardener, so an order can't be shared:
+**"Many" where a table has room for one.** Each row below is one order with one gardener, so an order can't be shared, and there's a warning:
 
 ```{.mermarch .fails}
 view concepts
@@ -185,7 +185,7 @@ orders = dataset "Orders" { order_id: string key; gardener_id: string -> gardene
 
 One of the two is wrong, and only the business knows which. It stays quiet when it can't be sure: when nothing says how many, when two columns point at the same entity, or when another relationship between the same two would explain the column.
 
-A table whose columns stand for no entity isn't a problem by itself, because raw data often starts that way. To hold some tables to it, write a [rule](rules.md):
+A table whose columns stand for no entity isn't a problem by itself, because raw data often starts that way. To hold some tables to it, write a [rule](rules.md). `extras` fails this one:
 
 ```{.mermarch .fails}
 view concepts
@@ -236,7 +236,7 @@ mermarch table relationships nursery.mermarch
 
 ## What goes wrong
 
-An entity joined to a system. An arrow can't mean both, so point a column at the entity instead:
+An entity joined to a system. Point a column at the entity instead, because an arrow can't mean both and gives an error:
 
 ```{.mermarch .fails}
 entity order "Order" { means "One sale" }
@@ -252,7 +252,7 @@ entity order "Order" { means "One sale" }
 gardener -> order
 ```
 
-An arrow both ways. Pick the way that makes a sentence:
+An arrow both ways. That's an error, so pick the way that makes a sentence:
 
 ```{.mermarch .fails}
 entity gardener "Gardener" { means "Anyone who has bought" }

@@ -176,7 +176,7 @@ kind bakery.oven : compute {
 deck = bakery.oven "Deck oven" { trays 12 }
 ```
 
-Misspell a setting and you're told.
+Misspelling a setting is an error:
 
 ```{.mermarch .fails}
 kind bakery.oven : compute {

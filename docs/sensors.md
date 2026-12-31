@@ -171,7 +171,7 @@ mermarch table connections sensors.mermarch
 
 ## Change one thing
 
-A cheaper edge box has room for 12 hours of readings:
+A cheaper edge box has room for 12 hours of readings, which fails the rule about long outages:
 
 ```{.mermarch .fails env=cheap}
 include "sensors.mermarch"
@@ -180,7 +180,7 @@ environment cheap "Cheaper edge boxes" {
 }
 ```
 
-Settings such as `retention` are lengths of time, so a rule can compare `12h` with `3d`. Write a volume the tool can't read and it tells you what it wants:
+Settings such as `retention` are lengths of time, so a rule can compare `12h` with `3d`. A volume the tool can't read is an error that says what it wants:
 
 ```{.mermarch .fails}
 include "sensors.mermarch"

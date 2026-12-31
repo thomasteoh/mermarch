@@ -22,7 +22,7 @@ desk = app "Loans desk" {
 }
 ```
 
-A word nobody knows gets the closest match:
+A word nobody knows is an error, with the closest match:
 
 ```{.mermarch .fails}
 desk = app "Loans desk" { onwer "Lending team" }
@@ -253,6 +253,8 @@ view overdue "What the overdue report needs" {
 | `as` for the type of drawing, `title`, `direction`, `depth`, `labels`, `show`, `hops`, `lines`, `min_text`, `theme`, `interact`, `only`, `focus`, `trace`, `why`, `follow`, `use`, `logo`, `alt`, `layout`, `style` | `columns`, `bands`, `ref` and definitions such as `term`, `entity`, `class` and `control`. Every view shares them |
 
 `trace X up` or `trace X down` follows a column or element, and `why X` keeps only the reasons for an element. The same words work at the top of a file for a drawing with one purpose.
+
+`columns` describes the model's board, so putting it in a view is an error:
 
 ```{.mermarch .fails}
 desk = app "Loans desk"

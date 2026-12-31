@@ -113,7 +113,7 @@ const owners = new Set(model.elements.map((e) => e.owner).filter(Boolean));
 
 ## Problems
 
-A mistake in the source never throws. You get a list, and no `svg`:
+A mistake in the source never throws. You get a list of errors, and no `svg`. This one has a kind that's misspelt, which is an error:
 
 ```{.mermarch .fails}
 shop = ap "Web shop"

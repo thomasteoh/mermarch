@@ -57,7 +57,7 @@ pay -> bank "Charges"
 pay -[writes]-> ledger
 ```
 
-`LR`, `TB` and `TD` work too, for anyone arriving [from Mermaid](from-mermaid.md). Nothing else does:
+`LR`, `TB` and `TD` work too, for anyone arriving [from Mermaid](from-mermaid.md). Anything else is an error:
 
 ```{.mermarch .fails}
 direction left
@@ -97,7 +97,7 @@ orders = service "Orders"
 stores -> orders "Sends each sale"
 ```
 
-Lines win over a grid. If elements inside it are joined and aren't neighbours, the container goes back to a flow and says so:
+Lines win over a grid. If elements inside it are joined and aren't neighbours, the container goes back to a flow, with a warning:
 
 ```{.mermarch .fails}
 bakery = group "Bakery" {
@@ -248,7 +248,7 @@ The legend under the drawing lists only what the drawing uses. Colours come from
 
 A flow is comfortable up to about 25 cards. Past that, lines get long and titles get small. `mermarch check` measures it and fails when titles would print under 6 points on A4.
 
-This one has 40 services, and each calls the one shared service:
+This one has 40 services that each call one shared service, and it's an error because nobody could read it on paper:
 
 ```{.mermarch .fails}
 direction right
@@ -267,7 +267,7 @@ In the order I'd try them:
 4. `only` with one part of the system, and a second figure for the next part.
 5. A different view. A [matrix](matrix.md) stays readable with hundreds of lines.
 
-There's a hard stop as well. When lines pass too many other cards, a flow would take too long to arrange and nobody could follow it, so Mermarch draws [layers](layers.md) and tells you. Sixty services that all call each other will do it:
+There's a hard stop as well. When lines pass too many other cards, a flow would take too long to arrange and nobody could follow it, so Mermarch draws [layers](layers.md) and tells you. Sixty services that all call each other get this warning:
 
 ```{.mermarch .fails}
 min_text 1
@@ -277,7 +277,7 @@ for i in range(1, 60) {
 }
 ```
 
-One more message you may meet. An element can't be joined to itself, or to a container it's in:
+One more message you may meet. Joining an element to itself, or to a container it's in, is an error:
 
 ```{.mermarch .fails}
 orders = service "Orders"

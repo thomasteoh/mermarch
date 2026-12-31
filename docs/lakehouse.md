@@ -289,7 +289,7 @@ Three teams, by name, from one column. Lines marked coarse come from a connectio
 
 ## Change one thing
 
-A new cleaning step takes three hours rather than 45 minutes. An environment can say that without touching the design:
+A new cleaning step takes three hours rather than 45 minutes. An environment can say that without touching the design, and the check fails:
 
 ```{.mermarch .fails env=slow}
 include "lakehouse.mermarch"
@@ -298,7 +298,7 @@ environment slow "A slower clean" { extend clean { takes 3h } }
 
 Nobody wrote "06:40" anywhere. The tool added up the job times along the path and compared them with each promise. A job that says nothing about how long it takes counts as no time, so the real finish is never earlier than this.
 
-The other common mistake is a second version of a number:
+The other common mistake is a second version of a number, which is an error:
 
 ```{.mermarch .fails}
 include "lakehouse.mermarch"
@@ -306,7 +306,7 @@ takings = metric "Takings" { formula "sum(net_amount) * 1.1"; means net_sales; u
 gold.daily -[data]-> takings
 ```
 
-And a column that was never there:
+A column that was never there is an error too, and the message names it:
 
 ```{.mermarch .fails}
 include "lakehouse.mermarch"

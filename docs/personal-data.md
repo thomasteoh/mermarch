@@ -145,7 +145,7 @@ show columns
 
 ## Make a rule about it
 
-A list tells you where personal data is. A [rule](rules.md) says where it mustn't be, and fails the check when it gets there. `c has pii` is true whether someone wrote the class or Mermarch worked it out.
+A list tells you where personal data is. A [rule](rules.md) says where it mustn't be, and fails the check when it gets there. `c has pii` is true whether someone wrote the class or Mermarch worked it out. This design fails, and nobody wrote `pii` on the column it names:
 
 ```{.mermarch .fails}
 include "library.mermarch"
@@ -155,7 +155,7 @@ rule no_pii_in_gold "No personal data in gold" {
 }
 ```
 
-Two more that earn their keep: data that leaves for another company, and masks with no explanation.
+Two more that earn their keep: data that leaves for another company, and masks with no explanation. The library fails the first:
 
 ```{.mermarch .fails}
 include "library.mermarch"

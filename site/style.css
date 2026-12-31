@@ -94,7 +94,7 @@ td,th{padding:8px 16px 8px 0;border-bottom:1px solid var(--line);vertical-align:
 .here ul ul ul a{padding-left:24px;font-size:14px}
 .next{display:flex;justify-content:space-between;gap:16px;margin-top:64px;padding-top:20px;border-top:1px solid var(--line)}.next a{text-decoration:none;font-weight:600}.next a:hover{text-decoration:underline}.next [rel=next]{margin-left:auto;text-align:right}.next small{display:block;color:var(--muted);font-weight:400}
 .named{margin:16px 0}.file{margin:0;padding:7px 18px;font:13px "JetBrains Mono",ui-monospace,monospace;background:#dde8f3;border-radius:6px 6px 0 0}.named pre{margin:0!important;border-radius:0 0 6px 6px}.example .named{margin:0}
-.docs main .run{background:#072142;color:#dcebfa;white-space:pre-wrap;overflow-wrap:anywhere}.run .ask{color:var(--sky)}.docs main .run.bad{background:#5e1420;color:#ffe9ec;margin-top:-6px}
+.docs main .run{background:#072142;color:#dcebfa;white-space:pre-wrap;overflow-wrap:anywhere}.run .ask{color:var(--sky)}.docs main .run.bad{background:#5e1420;color:#ffe9ec;margin-top:-6px}.docs main .run.warned{background:#ffeec2;color:#4a3000;margin-top:-6px}
 .result-of{border-left:3px solid var(--line);padding-left:18px}.example figcaption{font-size:15px;color:var(--muted);margin-top:6px}
 @media(max-width:760px){.top{flex-wrap:wrap;gap:4px 16px}.find{order:9;flex:1 0 100%;margin:0 0 10px}}
 .run .quiet{color:#9fb4c9}

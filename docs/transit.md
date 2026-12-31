@@ -200,7 +200,7 @@ One warning about reading it. A colour says that data *can* get there along thes
 
 ## What goes wrong
 
-No data lines. A plain arrow is a request, and this view doesn't draw those:
+No data lines. A plain arrow is a request, and this view doesn't draw those, so there's a warning:
 
 ```{.mermarch .fails}
 view transit
@@ -211,7 +211,7 @@ tills -> orders
 
 Write `-[data]->` when data moves.
 
-Too many sources. Twelve colours is the most that anyone can tell apart, so beyond that eleven get their own and the rest share a grey one:
+Too many sources. Twelve colours is the most that anyone can tell apart. Beyond that eleven get their own, the rest share a grey one, and there's a warning:
 
 ```{.mermarch .fails}
 view transit
@@ -224,7 +224,7 @@ for i in range(1, 15) {
 
 Group the sources that behave alike and draw one line from the group, or trace up from one report, or name the few journeys that matter.
 
-A long name. A station has three short lines:
+A long name. A station has three short lines, so the end is cut, with a warning:
 
 ```{.mermarch .fails}
 view transit

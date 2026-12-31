@@ -233,14 +233,14 @@ extend books.match { status planned }
 
 ## What goes wrong
 
-No columns:
+A board with no columns is an error:
 
 ```{.mermarch .fails}
 view board
 desk = app "Loans desk"
 ```
 
-A name that isn't in either list:
+So is a name that isn't in either list, which gives an error with the nearest one:
 
 ```{.mermarch .fails}
 view board
@@ -248,7 +248,7 @@ columns "Collect", "Store"
 desk = app "Loans desk" { at "Colect" }
 ```
 
-Two columns for one element. Split it in two, or put it where the work happens:
+Two columns for one element. Split it in two, or put it where the work happens. Until you do, it's an error:
 
 ```{.mermarch .fails}
 view board
@@ -256,7 +256,7 @@ columns "Collect", "Store"
 desk = app "Loans desk" { at "Collect", "Store" }
 ```
 
-A forgotten band. The drawing still works, with the stray at the bottom:
+A forgotten band. The drawing still works, with the stray at the bottom, and a warning says so:
 
 ```{.mermarch .fails}
 view board

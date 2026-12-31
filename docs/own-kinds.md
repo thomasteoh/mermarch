@@ -13,7 +13,7 @@ kind shop.till : app {
 till = shop.till "Till" "By the front door" { number 4 }
 ```
 
-`shop.till` is an `app`, so it has an app's icon and settings. It also has two of its own. Leave out the number and you're told:
+`shop.till` is an `app`, so it has an app's icon and settings. It also has two of its own. Leaving out the number is an error, and so is a value that isn't in the list:
 
 ```{.mermarch .fails}
 kind shop.till : app {
@@ -48,7 +48,7 @@ kind name : parent {
 
 A kind can come before or after its first use, and in an included file. It belongs at the top level, outside loops and groups.
 
-Put a short word and a dot in front of the name, such as `shop.till`. That keeps your kinds apart from the ones that come with the tool, and from another team's. You can't replace a kind that's already there:
+Put a short word and a dot in front of the name, such as `shop.till`. That keeps your kinds apart from the ones that come with the tool, and from another team's. It's an error to replace a kind that's already there:
 
 ```{.mermarch .fails}
 kind app { number: number }
@@ -91,7 +91,7 @@ f = shop.fridge "Fridge 2" "Back wall" {
 }
 ```
 
-And what happens when the values don't fit:
+When the values don't fit, each one is an error:
 
 ```{.mermarch .fails}
 kind shop.fridge : system {
@@ -126,7 +126,7 @@ Choose between `needed` and `default` with care. A default is right when it's tr
 
 ### Patterns
 
-`matching` takes a regular expression. Anchor it with `^` and `$`, or it's happy with a match anywhere in the text. Add `says`, because few people read patterns for pleasure.
+`matching` takes a regular expression. Anchor it with `^` and `$`, or it's happy with a match anywhere in the text. Add `says`, because few people read patterns for pleasure. It becomes part of the error:
 
 ```{.mermarch .fails}
 kind shop.store : group {
@@ -142,14 +142,14 @@ It knows letters, `.`, `[a-z]`, `[^a-z]`, `\d`, `\w`, `\s`, groups in `( )`, `|`
 
 ### Names you can't use
 
-Every element already has settings such as `label`, `owner`, `status` and `tag`, so a property can't be called that. The language's own words, such as `kind` and `view`, are taken as well.
+Every element already has settings such as `label`, `owner`, `status` and `tag`, so a property can't be called that. The language's own words, such as `kind` and `view`, are taken as well. Using one is an error:
 
 ```{.mermarch .fails}
 kind shop.till : app { owner: text }
 till = shop.till "Till"
 ```
 
-You *can* reuse a name from the parent, and yours wins. `region` is any text on most kinds. A kind of yours can allow two:
+You *can* reuse a name from the parent, and yours wins. `region` is any text on most kinds. A kind of yours can allow two, and then any other is an error:
 
 ```{.mermarch .fails}
 kind shop.store_db : database {
@@ -225,7 +225,7 @@ A file's path starts from the folder of the drawing, even when the kind is in an
 
 Mermarch comes with kinds for common Azure services, such as `azure.key_vault` and `azure.storage_account`. Each is built on a general kind, so `azure.sql_database` is a `database` wherever that matters. [Kinds](kinds.md) has the list.
 
-For anything else, make your own on the closest general kind. A first try at a storage bucket:
+For anything else, make your own on the closest general kind. A first try at a storage bucket has an error, because `class` is taken:
 
 ```{.mermarch .fails}
 kind cloud.bucket : storage {
@@ -259,7 +259,7 @@ Don't try to describe a whole cloud. Add a kind when a design uses it, and a pro
 
 ## Making use of the facts
 
-Properties aren't drawn on cards. They're for checks and questions, and they show on the interactive page and in `mermarch model`. A rule can use any of them:
+Properties aren't drawn on cards. They're for checks and questions, and they show on the interactive page and in `mermarch model`. A rule can use any of them, and this fridge fails one:
 
 ```{.mermarch .fails}
 kind shop.fridge : system {

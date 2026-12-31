@@ -89,6 +89,8 @@ The rules for using them:
 - They have to be in the same container.
 - An element can be in one `row` or one `column`, and only one.
 
+Using an element twice is an error:
+
 ```{.mermarch .fails}
 yard = group "Yard" { gate = app "Gate" }
 hub = service "Sorting hub"
@@ -132,7 +134,7 @@ A grid fills across, then down, in the order of the file. It suits an inventory,
 
 ### Lines and grids
 
-A line between neighbours in a grid is drawn. One that would run through other cards can't be, so the container goes back to a flow and says so:
+A line between neighbours in a grid is drawn. One that would run through other cards can't be, so the container goes back to a flow, with a warning:
 
 ```{.mermarch .fails}
 fleet = group "Fleet" {

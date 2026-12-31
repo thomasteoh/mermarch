@@ -284,7 +284,7 @@ The last one does both. `trace bills up` cuts the drawing down, and `follow mone
 
 ## What goes wrong
 
-Only plain arrows go in a trace, because the connections already say what kind of line it is:
+Only plain arrows go in a trace, because the connections already say what kind of line it is. Any other arrow is an error:
 
 ```{.mermarch .fails}
 tills = source "Tills"
@@ -293,7 +293,7 @@ tills -[data]-> sales
 trace daily "Daily" { tills -[data]-> sales }
 ```
 
-A step with no line behind it. The rest is still numbered, and the message says which step to look at:
+A step with no line behind it. The rest is still numbered, and a warning says which step to look at:
 
 ```{.mermarch .fails}
 tills = source "Tills"
@@ -307,7 +307,7 @@ follow daily
 
 Usually you skipped an element, or the model is missing a connection. Fix the model, if it's the model that's wrong.
 
-A trace that isn't in this drawing at all, often because of `only` or `lines`:
+A trace that isn't in this drawing at all, often because of `only` or `lines`, gets a warning:
 
 ```{.mermarch .fails}
 tills = source "Tills"
@@ -320,7 +320,7 @@ only sales, report
 follow daily
 ```
 
-A name that isn't a trace:
+A name that isn't a trace is an error:
 
 ```{.mermarch .fails}
 tills = source "Tills"

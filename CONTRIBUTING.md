@@ -23,7 +23,7 @@ cargo fmt --all
 
 ## Documentation
 
-`site/build.sh` builds the website into `site/out`. It needs pandoc, the debug program (`cargo build`) and, for the playground, `rust/crates/wasm/build.sh`. Every `mermarch` block in `docs` is drawn, so a wrong example fails the build. A block marked `{.part}` is a fragment, and only its syntax is checked.
+`site/build.sh` builds the website into `site/out`. It needs pandoc, the debug program (`cargo build`) and, for the playground, `rust/crates/wasm/build.sh`. Every `mermarch` block in `docs` is drawn, so a wrong example fails the build. A block marked `{.part}` is a fragment, and only its syntax is checked. One marked `{.fails}` has a mistake on purpose, and the sentence before it has to say so, such as "a misspelt place is an error:".
 
 ## Speed
 

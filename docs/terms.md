@@ -36,7 +36,7 @@ term net_sales "Net sales" {
 
 On the [interactive page](interactive.md#look-into-a-column), a column that points at a term opens to show the term's definition and owner.
 
-`means` on a column or a metric points at a term by its short name. A term that isn't defined is an error. One with no owner or no definition is a warning, because an unowned definition drifts.
+`means` on a column or a metric points at a term by its short name. A term that isn't defined is an error. One with no owner or no definition is a warning, because an unowned definition drifts. This file has an error and both warnings:
 
 ```{.mermarch .fails}
 term net_sales "Net sales"
@@ -128,6 +128,8 @@ These run with `mermarch check`. Drawing the file doesn't run them, so a half-fi
 
 ### Two formulas for one term
 
+Two metrics that share a term but work it out differently are an error:
+
 ```{.mermarch .fails}
 term net_sales "Net sales" { means "Sales less refunds, without GST"; owner "Finance" }
 sales = dataset "Sales" { amount: int; refund: int }
@@ -143,13 +145,15 @@ If both are right, they're two terms. Give the second one its own name.
 
 ### Units that don't mix
 
+Adding one unit to another is an error:
+
 ```{.mermarch .fails}
 sales = dataset "Sales" { amount: int { unit AUD }; tips_nz: int { unit NZD } }
 total = metric "Total taken" { formula "sum(amount) + sum(tips_nz)"; unit AUD }
 sales -[data]-> total
 ```
 
-And a metric that says it's in one unit while its formula gives another:
+So is a metric that says it's in one unit while its formula gives another. This error names both:
 
 ```{.mermarch .fails}
 stock = dataset "Stock" { flour_kg: int { unit kg } }
@@ -159,7 +163,7 @@ stock -[data]-> flour
 
 ### Adding up a balance
 
-Stock at close on Monday and stock at close on Tuesday are mostly the same flour. Adding them is wrong, and it looks right. `balance yes` on the column catches it.
+Stock at close on Monday and stock at close on Tuesday are mostly the same flour. Adding them is wrong, and it looks right. `balance yes` on the column makes it an error:
 
 ```{.mermarch .fails}
 stock = dataset "Stock at close" { day: date; flour_kg: int { unit kg; balance yes } }
@@ -171,6 +175,8 @@ stock -[data]-> flour
 
 ### A name that nothing has
 
+A formula that uses a name nothing has gets a warning:
+
 ```{.mermarch .fails}
 sales = dataset "Sales" { amount: int }
 total = metric "Total taken" { formula "sum(amout)" }
@@ -181,7 +187,7 @@ This is a warning, and only when everything that feeds the metric lists its colu
 
 ### A metric with no term
 
-Once a file has terms, a metric without one is a warning.
+Once a file has terms, a metric without one is a warning:
 
 ```{.mermarch .fails}
 term net_sales "Net sales" { means "Sales less refunds, without GST"; owner "Finance" }

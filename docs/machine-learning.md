@@ -25,7 +25,7 @@ score = job "Judge it" "Pass if $\text{MAPE} \le 20\%$" { ref runbook }
 fit -[data]-> score
 ```
 
-Only one-line maths works, and not every command is there. The message names the one that isn't:
+Only one-line maths works, and not every command is there. The error names the one that isn't:
 
 ```{.mermarch .fails}
 fit = pipeline "Fit the model" "$\hat{y} = \beta_0 + \beta_1 h$"
@@ -197,7 +197,7 @@ environment slow "More history" { extend serve.predict { takes 4h } }
 
 ## Change one thing
 
-A data scientist adds a feature to catch readers who borrow a whole series:
+A data scientist adds a feature to catch readers who borrow a whole series, and it fails a rule:
 
 ```{.mermarch .fails}
 include "machine-learning.mermarch"

@@ -36,6 +36,8 @@ desk -> store
 - A name means one thing. Giving it a second value is an error, inside a block as well.
 - Inside braces, it exists only there. In an included file, only in that file.
 
+Giving a value twice in one place is an error:
+
 ```{.mermarch .fails}
 let days = 30
 let days = 60
@@ -107,7 +109,7 @@ Two elements in one place can't share a name, so a loop adds a key in brackets: 
 
 Pick a key that will still be right in a year. `site[hill]` stays the same element when you add a branch above it, so comparisons, waivers and links keep working. A position in the list doesn't.
 
-Each turn needs its own key, so a list that repeats an item is an error. So is using a whole record as the key.
+Each turn needs its own key, so a list that repeats an item is an error. So is using a whole record as the key. This loop has the first error:
 
 ```{.mermarch .fails}
 for b in ["central", "hill", "central"] {
@@ -180,7 +182,7 @@ desk -> store
 
 ### Text isn't a test
 
-A bare word that isn't yes, no or a value can't be a test, and neither can a comparison of two such words, which catches a mistyped name:
+A bare word that isn't yes, no or a value can't be a test, and neither can a comparison of two such words. Both are errors, which catches a mistyped name:
 
 ```{.mermarch .fails}
 let kiosk = yes
@@ -212,7 +214,7 @@ if holds >= "900 GB" { large = storage "Large store" "{holds}" }
 if opened < 2026-06-30 { audit = report "First year review" }
 ```
 
-Two values of different kinds can't be compared, because the answer would mean nothing:
+Comparing two values of different kinds is an error, because the answer would mean nothing:
 
 ```{.mermarch .fails}
 let keep = 30d
@@ -242,6 +244,8 @@ for n in names {
   site[id] = compute "{n}" { meta "srv-{id}-01" }
 }
 ```
+
+A function that doesn't exist is an error:
 
 ```{.mermarch .fails}
 let n = cuont(["a", "b"])

@@ -49,6 +49,8 @@ A dataset can say more about itself. None of these is drawn, but [rules](rules.m
 | `partition`, `format`, `history` | Words |
 | `ready_by` | A time of day, such as `"07:00"`. [Lineage](lineage.md) checks it against the runs before it |
 
+This length of time isn't one, so it's an error:
+
 ```{.mermarch .fails}
 daily = dataset "Trips by day" { retention "a while" }
 ```
@@ -91,7 +93,7 @@ trips = dataset "Trips" {
 
 `note` is for one column. When several columns share a meaning, write it once as a [term](terms.md) and point them at it with `means`.
 
-A name with a space in it goes in quotes: `"Trip no": string`. Two columns can't share a name, whatever their capitals.
+A name with a space in it goes in quotes: `"Trip no": string`. Two columns can't share a name, whatever their capitals, so this is an error:
 
 ```{.mermarch .fails}
 trips = dataset "Trips" {
@@ -151,7 +153,7 @@ bikes -[data]-> checks
 
 Grain is the fact people most often leave out, and the one that decides whether a sum is right. The [entities view](entities.md) reads keys and grain to work out which side of a join has many rows.
 
-Name something that isn't there and you're told:
+Naming something that isn't there is an error:
 
 ```{.mermarch .fails}
 checks = dataset "Safety checks" {
@@ -236,7 +238,7 @@ planner = system "Route planner app"
 clean -[data]-> feed -[serves]-> planner
 ```
 
-`compatible` is `backward`, `forward`, `full` or `none`, and is a note for readers. The columns are checked. If the data behind the contract loses a column or changes its type, `mermarch check` says what it breaks, and for whom:
+`compatible` is `backward`, `forward`, `full` or `none`, and is a note for readers. The columns are checked. If the data behind the contract loses a column or changes its type, that's an error, and the message says what it breaks and for whom:
 
 ```{.mermarch .fails}
 clean = dataset "Clean trips" {

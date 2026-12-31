@@ -293,6 +293,8 @@ interact { tooltips brief; flow always; reach 2; speed slow }
 
 None of these change a picture. An SVG or a PDF of the same file comes out as it did before.
 
+A value that doesn't fit is an error, as anywhere else:
+
 ```{.mermarch .fails}
 queue = queue "Print jobs"
 press = service "Press"

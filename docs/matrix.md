@@ -216,7 +216,7 @@ Widths and volumes don't show in a mark. If those matter, use a [flow](flow.md).
 
 ## What goes wrong
 
-Nothing to put in it. A matrix is made of connections, so a model with none gives an empty drawing:
+Nothing to put in it. A matrix is made of connections, so a model with none gives an empty drawing and a warning:
 
 ```{.mermarch .fails}
 view matrix
@@ -224,7 +224,7 @@ till = app "Till"
 orders = service "Orders"
 ```
 
-Too many columns to print. The message gives the size of the grid and what the words would come out at:
+Too many columns to print. The warning gives the size of the grid and what the words would come out at:
 
 ```{.mermarch .fails}
 view matrix

@@ -147,6 +147,8 @@ trips -[connects_to]-> office
 - A file is read once, however many others include it, so two parts can both include the same network.
 - Pictures named with `./` follow the same rules.
 
+So reaching outside the folder is an error:
+
 ```{.mermarch .fails}
 include "../shared/network.mermarch"
 ```

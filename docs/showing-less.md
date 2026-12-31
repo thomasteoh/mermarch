@@ -182,7 +182,7 @@ only street.docks, data.events, data.demand, fleet.planner, fleet.jobs, driver
 
 The list takes names, not kinds or tags. If you're after "everything that feeds the planner", a [trace](traces.md) finds the names for you and keeps up when the model changes.
 
-A name that isn't in the model is an error, and it stops the drawing. That's how you find out that a figure still asks for something you renamed:
+A name that isn't in the model is an error, and it stops the drawing. That's how you find out that a figure still asks for something you renamed. This one does, so it fails:
 
 ```{.mermarch .fails}
 shop = app "Shop"

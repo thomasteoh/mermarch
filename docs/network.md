@@ -186,7 +186,7 @@ mermarch table connections network.mermarch
 
 ## Change one thing
 
-A developer adds a storage account for exports, copied from an older template:
+A developer adds a storage account for exports, copied from an older template. It has a typo and it fails a rule:
 
 ```{.mermarch .fails}
 include "network.mermarch"

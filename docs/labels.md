@@ -59,7 +59,7 @@ d = service "Reorder" "$q^* = \sqrt{2 k d}$"
 | Words | `\text{}`, `\mathrm{}`, `\operatorname{}`, `\mathit{}`, and `\mathbf{}` or `\textbf{}` for bold |
 | Spaces | `\,` `\;` `\:` `\quad`. `\left` and `\right` are accepted and ignored |
 
-Anything else is an error, because a formula that's quietly wrong is worse than none.
+Anything else is an error, because a formula that's quietly wrong is worse than none:
 
 ```{.mermarch .fails}
 model = service "Forecast" "$\hat{y} = X \beta$"
@@ -96,7 +96,7 @@ a = app "The \"new\" till" "Path C:\\shop \u{2192} office"
 b = dataset "Template" "Holds \{name}, and 5 \* 3"
 ```
 
-Inside a formula, braces and backslashes belong to LaTeX, so `$x_{t}$` needs no escaping. Outside one, `{name}` is replaced by a value. If there's no such value you're told:
+Inside a formula, braces and backslashes belong to LaTeX, so `$x_{t}$` needs no escaping. Outside one, `{name}` is replaced by a value. If there's no such value, that's an error:
 
 ```{.mermarch .fails}
 note = dataset "Email template" "Dear {name}, your order is ready"
@@ -121,7 +121,7 @@ a = dataset "fct_daily_sales_by_store_and_product" "A name with no spaces breaks
 b = app "Self-service checkout for large trolleys" "A name with spaces breaks between words"
 ```
 
-Past the limit the end is left off with `…`, and a warning says where. Nothing is cut without one.
+Past the limit the end is left off with `…`, and a warning says where. Nothing is cut without a warning like this one:
 
 ```{.mermarch .fails}
 till = app "Till" "Takes cash, cards, gift cards, phones and watches, prints a receipt or sends one by text message, opens the drawer, weighs fruit, checks the age of a buyer when it needs to, and tells the office at the end of the day"
@@ -174,7 +174,7 @@ A definition is `ref name "What it is" "https://..."`. The address is optional, 
 
 Letters follow the order of first use, elements before lines. Every view of one file gives a source the same letter, so figure 2 and figure 5 agree. A source nobody cites isn't listed.
 
-Cite something you haven't defined and the message gives you the line to add:
+Citing something you haven't defined is an error, and the message gives you the line to add:
 
 ```{.mermarch .fails}
 till = app "Till" "Refunds for 30 days [^returns]"

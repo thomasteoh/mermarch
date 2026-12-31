@@ -245,7 +245,7 @@ An environment is a list of differences. When you add a service to the design, b
 
 ## Change one thing
 
-The budget is cut, and operations agrees that a day of lost rides is tolerable after all. Change the requirement and leave the decision:
+The budget is cut, and operations agrees that a day of lost rides is tolerable after all. Change the requirement and leave the decision, and the check fails:
 
 ```{.mermarch .fails env=relaxed}
 include "two-regions.mermarch"

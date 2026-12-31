@@ -245,7 +245,7 @@ till -> sales -> stock
 
 **Don't use `width` for a PDF.** It sets the width and leaves the height at 85%, so the drawing comes out stretched. `width=50%` is fine in web pages, Word and slides made for the web.
 
-A drawing that has to shrink to fit takes its words down with it. Mermarch checks for this and warns when anything would print under 6 points on A4:
+A drawing that has to shrink to fit takes its words down with it. Mermarch checks for this, and it's an error when anything would print under 6 points on A4:
 
 ```{.mermarch .fails}
 direction right

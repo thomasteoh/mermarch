@@ -212,7 +212,7 @@ mermarch diff no-cache.mermarch --env now merged
 
 The answer is short enough to paste in a pull request. Nothing is broken in the sense `diff` means, since nothing else relied on the cache by name. Whether the database can take the extra writes is still a question for a person.
 
-A mistake is louder than a change. Misspell a name while adding a fraud check, and you find out before anyone sees the drawing:
+A mistake is louder than a change. Misspelling a name while adding a fraud check is an error, so you find out before anyone sees the drawing:
 
 ```{.mermarch .fails}
 include "web-shop.mermarch"

@@ -9,7 +9,9 @@
 --   ```{.mermarch .source}            no drawing, but it has to compile
 --   ```{.mermarch .theme}             a theme file, which has to load
 --   ```{.mermarch .part}              a fragment: source only, and only its syntax is checked
---   ```{.mermarch .fails}             has to fail or warn, and shows what the tool says
+--   ```{.mermarch .fails}             has to fail or warn, and shows what the tool says. If it
+--                                     only warns, the drawing follows. The sentence before it
+--                                     says what's coming, such as "this is an error:"
 --   ```{.mermarch file="a.mermarch"}  also saves it, for later blocks and commands on the page
 --   ```{.json file="mermarch.json"}   any other language can be saved too
 --   ```{.run}                         mermarch commands, one a line, with what they print
@@ -71,9 +73,22 @@ local function draw(block, format)
   local said, code = shell(("mermarch render - --dir . --name %s --format %s%s 2>.said"):format(quote(block.attributes.file or page .. ".mermarch"), format, options(block)), block.text .. "\n")
   if code ~= 0 then
     local f = io.open(work .. "/.said")
-    stop("this example doesn't work", block.text, f and f:read("a"))
+    local why = f and f:read("a") or ""
+    if why:find("nothing to draw", 1, true) and block.classes:includes("fails") then return "" end
+    stop("this example doesn't work", block.text, why)
   end
   return said
+end
+
+local function about(block)
+  return escape(block.attributes.caption or block.text:match('title "([^"]*)"') or "The drawing this source makes")
+end
+
+local function picture(block, svg)
+  local w, h = svg:match('viewBox="[%d.-]+ [%d.-]+ ([%d.]+) ([%d.]+)"')
+  local at = save(("%s-%02d.svg"):format(page, count), svg)
+  -- Lazy pictures need their size, or the page jumps as they load.
+  return ('<a class="shot" href="%s"><img src="%s" alt="%s" width="%d" height="%d" loading="lazy"></a>'):format(at, at, about(block), math.ceil(w), math.ceil(h))
 end
 
 local function base64url(s)
@@ -146,20 +161,26 @@ function CodeBlock(block)
   if is("fails") then
     local said = shell(("mermarch check - --dir . --name %s%s"):format(quote(file or "example.mermarch"), options(block)), block.text .. "\n")
     if not said:find("%[[EW]%d+%]") then stop("this was meant to fail", block.text, said) end
-    return { source, pandoc.RawBlock("html", '<pre class="run bad">' .. escape((said:gsub("%s+$", ""))) .. "</pre>") }
+    local failed = said:find("%[E%d+%]")
+    local blocks = pandoc.Blocks({ source, pandoc.RawBlock("html", ('<pre class="run %s">%s</pre>'):format(failed and "bad" or "warned", escape((said:gsub("%s+$", ""))))) })
+    if not failed then
+      -- A view with nothing in it isn't worth showing, nor is a file of definitions.
+      count = count + 1
+      local svg = draw(block, "svg")
+      if svg:find("data-id", 1, true) then blocks:insert(pandoc.RawBlock("html", "<figure>" .. picture(block, svg) .. "</figure>")) end
+    end
+    return blocks
   end
   count = count + 1
   if is("source") then
     draw(block, "svg")
     return source
   end
-  local name = ("%s-%02d"):format(page, count)
-  local about = escape(block.attributes.caption or block.text:match('title "([^"]*)"') or "The drawing this source makes")
   local figure
   local broad = is("wide") or is("interactive") or is("drawing")
   if is("interactive") then
-    local at = save(name .. ".html", draw(block, "html"))
-    figure = ('<iframe class="page" src="%s" title="%s" loading="lazy"></iframe><p class="try"><a href="%s">Open it on its own</a></p>'):format(at, about, at)
+    local at = save(("%s-%02d.html"):format(page, count), draw(block, "html"))
+    figure = ('<iframe class="page" src="%s" title="%s" loading="lazy"></iframe><p class="try"><a href="%s">Open it on its own</a></p>'):format(at, about(block), at)
   else
     local svg = draw(block, "svg")
     local w, h = svg:match('viewBox="[%d.-]+ [%d.-]+ ([%d.]+) ([%d.]+)"')
@@ -168,9 +189,7 @@ function CodeBlock(block)
     for line in block.text:gmatch("[^\n]+") do
       if #line > 50 then broad = true end
     end
-    local at = save(name .. ".svg", svg)
-    -- Lazy pictures need their size, or the page jumps as they load.
-    figure = ('<a class="shot" href="%s"><img src="%s" alt="%s" width="%d" height="%d" loading="lazy"></a>'):format(at, at, about, math.ceil(w), math.ceil(h))
+    figure = picture(block, svg)
   end
   if block.attributes.caption then figure = figure .. "<figcaption>" .. escape(block.attributes.caption) .. "</figcaption>" end
   local blocks = pandoc.Blocks({})
@@ -185,6 +204,32 @@ function CodeBlock(block)
   local classes = { "example" }
   if broad then classes[2] = "wide" end
   return pandoc.Div(blocks, pandoc.Attr("", classes))
+end
+
+-- A reader who meets a red or amber box should already know it's meant, so the
+-- sentence before each one has to say. Under a heading with a code, the
+-- example has to give that code.
+function Blocks(list)
+  local codes = {}
+  for i, b in ipairs(list) do
+    if b.t == "Header" then
+      codes = {}
+      for c in pandoc.utils.stringify(b):gmatch("%f[%w][EW]%d%d%d%f[%W]") do codes[#codes + 1] = c end
+    end
+    local kind, said = (b.t == "RawBlock" and b.text or ""):match('^<pre class="run (%l+)">(.*)</pre>$')
+    if kind then
+      local lead = list[i - 2] and (list[i - 2].t == "Para" or list[i - 2].t == "Plain") and pandoc.utils.stringify(list[i - 2]) or ""
+      local last = lead:gsub(".*[.?!] ", "")
+      local clear = kind == "bad" and (last:find("%f[%a]errors?%f[%A]") or last:find("%f[%a]fails?%f[%A]")) or kind == "warned" and (last:find("warn") or last:find("%f[%a]note%f[%A]"))
+      if not clear or last:sub(-1) ~= ":" then
+        stop(("the sentence before this example has to end with a colon and say it's %s"):format(kind == "bad" and "an error, or that it fails" or "a warning"), lead, said)
+      end
+      for c in last:gmatch("%f[%w][EW]%d%d%d%f[%W]") do codes[#codes + 1] = c end
+      for _, c in ipairs(codes) do
+        if not said:find("[" .. c .. "]", 1, true) then stop("this example doesn't give " .. c, lead, said) end
+      end
+    end
+  end
 end
 
 function Link(link)

@@ -2,7 +2,7 @@
 
 What to do when a drawing looks wrong, a file won't open, or the program won't start, and what Mermarch can't do yet.
 
-Start with `check`. It finds most problems and names the line:
+Start with `check`. It finds most problems and names the line. This file has an error:
 
 ```{.mermarch .fails}
 till = app "Till"
@@ -13,6 +13,8 @@ prices = group "Prices" { api = service "Price list" }
 The code in brackets has its own entry in [errors and warnings](problems.md). This page is for the rest: things that work but look wrong, and things outside your file.
 
 ## The words are too small
+
+Titles that would print too small are an error:
 
 ```{.mermarch .fails}
 direction right
@@ -94,7 +96,7 @@ A flow puts an element after the ones that point at it. So the arrows decide the
 | A grid drawn as a flow | Lines reach inside its cells, and there's a warning | Join the lines to the cells themselves |
 | The whole drawing moved after an edit | Mermarch works out the layout again each time | Use a [board](board.md), where columns and bands stay put |
 
-You can't move a box by a few pixels or give it coordinates. That's on purpose: positions set by hand are wrong again after the next change. `row`, `column`, `layout` and `at` are the tools you have, and [positions](positions.md) covers them.
+You can't move a box by a few pixels or give it coordinates. That's on purpose: positions set by hand are wrong again after the next change. `row`, `column`, `layout` and `at` are the tools you have, and [positions](positions.md) covers them. When lines get in the way of a grid, you get a warning:
 
 ```{.mermarch .fails}
 layout grid 2
@@ -107,6 +109,8 @@ In that one, `shops -> office` keeps the grid.
 
 ## Characters look wrong or missing
 
+A character no bundled font has gets a warning:
+
 ```{.mermarch .fails}
 door = app "Shop door ☃"
 ```
@@ -116,6 +120,8 @@ Mermarch comes with its own font so that every machine draws the same thing. It 
 In an SVG the reader's machine fills in from its own fonts, so the words show but may not fit their box. In a PNG or a PDF, it depends on the fonts of the machine that drew it. To fix it, name a font that has the characters in your [theme](themes.md). For a tick or a snowflake, use an [icon](icons.md).
 
 ## An icon is missing
+
+An icon that can't be found gets a warning:
 
 ```{.mermarch .fails}
 oven = compute "Oven" { icon "bakery/oven" }
@@ -156,7 +162,7 @@ If a command is slow, `mermarch bench FILE` says which step takes the time.
 
 ## Includes and paths
 
-An include starts from the folder of the file it's written in. It can't leave the folder of the file you're drawing:
+An include starts from the folder of the file it's written in. It can't leave the folder of the file you're drawing, so this is an error:
 
 ```{.mermarch .fails}
 include "../shared/network.mermarch"

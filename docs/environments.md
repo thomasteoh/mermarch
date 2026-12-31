@@ -67,7 +67,7 @@ mermarch check tracking.mermarch --env prdo
 | `a -> b` | Add a connection |
 | `let`, `for`, `if` | Work out any of the above |
 
-Kinds, modules, rules, views and other definitions belong outside. They're about the model, and not about one place it runs. So does `use`, because one environment can't bring in another.
+Kinds, modules, rules, views and other definitions belong outside. They're about the model, and not about one place it runs. So does `use`, because one environment can't bring in another. This view is in the wrong place, so it's an error:
 
 ```{.mermarch .fails}
 api = service "Tracking API"

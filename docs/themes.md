@@ -78,7 +78,7 @@ Rounded cards with a stripe down the side. The stripe's colour shows the layer: 
 include "orders.mermarch"
 ```
 
-`clean` can also be written `default`. A name that isn't one of these is an error, with a suggestion when you're close.
+`clean` can also be written `default`. A name that isn't one of these is an error, with a suggestion when you're close:
 
 ```{.mermarch .fails}
 theme drak
@@ -177,7 +177,7 @@ for l in ["application", "data"] {
 | `interact` | A block | How an [interactive page](interactive.md) behaves |
 | `extends` | A theme name or file | What this theme starts from |
 
-A colour is six hex digits after a `#`, in quotes, or a name set with `let`. Colour words such as `red` don't work.
+A colour is six hex digits after a `#`, in quotes, or a name set with `let`. Colour words such as `red` don't work, and using one is an error:
 
 ```{.mermarch .fails}
 theme { ink navy }
@@ -234,7 +234,7 @@ b -[writes]-> c "saves"
 d -[access]-> c "may read"
 ```
 
-Two styles have to differ by more than colour, because some readers can't see the difference and some printers have no colour. Change the dash, or make the widths differ by 0.5.
+Two styles have to differ by more than colour, because some readers can't see the difference and some printers have no colour. Change the dash, or make the widths differ by 0.5. Two that are too alike are an error:
 
 ```{.mermarch .fails}
 theme { line data { width 1.5 } }
@@ -299,13 +299,13 @@ font mono "Brand Mono" "fonts/mono.ttf"
 
 You can also give a name with no files. The drawing then uses whatever font of that name the reader has, but the boxes are still measured with the built-in one, so text can sit loosely or tightly. Name the files whenever you have them.
 
-A character that no font has is a warning, so you find out before your reader does.
+A character that no font has is a warning, so you find out before your reader does:
 
 ```{.mermarch .fails}
 shop = app "ร้านหนังสือ"
 ```
 
-A font file that isn't there stops the drawing:
+A font file that isn't there is an error, and stops the drawing:
 
 ```{.mermarch .fails}
 theme { font sans "Brand" "fonts/regular.ttf" "fonts/semibold.ttf" }
@@ -314,7 +314,7 @@ shop -> orders
 
 ## Colours that can't be read
 
-Mermarch works out the contrast between every text colour and what's behind it, using the WCAG formula. Text needs 4.5 to 1. Icons and lines need 3 to 1. A theme that falls short is an error, with the numbers, and nothing is drawn.
+Mermarch works out the contrast between every text colour and what's behind it, using the WCAG formula. Text needs 4.5 to 1. Icons and lines need 3 to 1. A theme that falls short is an error, with the numbers, and nothing is drawn:
 
 ```{.mermarch .fails}
 theme { ink "#9AA5AE"; line data { colour "#CFE3F2" } }

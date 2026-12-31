@@ -129,7 +129,7 @@ Reading it from the top:
 
 ## Read the messages
 
-Mermarch checks what you write. A message gives the line, what's wrong and often the fix.
+Mermarch checks what you write. A message gives the line, what's wrong and often the fix. This file has two spelling mistakes, and each is an error:
 
 ```{.mermarch .fails}
 web = app "Web shop"

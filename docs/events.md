@@ -175,14 +175,14 @@ The list goes past the direct readers. `order.packed` and the text messages depe
 
 ## Change one thing
 
-The team adds a topic for refunds and keeps its messages for two days:
+The team adds a topic for refunds and keeps its messages for two days. The check fails:
 
 ```{.mermarch .fails}
 include "events.mermarch"
 refunded = box.topic "order.refunded" { retention 2d }
 ```
 
-Two different guards caught it. The kind noticed the missing partitions, and the rule noticed the short life. Next, a fifth consumer with one of its settings left out:
+Two different guards caught it. The kind noticed the missing partitions, and the rule noticed the short life. Next, a fifth consumer with one of its settings left out, which is an error:
 
 ```{.mermarch .fails}
 include "events.mermarch"

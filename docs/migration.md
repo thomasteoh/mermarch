@@ -155,7 +155,7 @@ Read the second list from the top and it's the order of service for the last wee
 
 ## Change one thing
 
-The stores say the tills can't move until winter. If the old shop stays and nobody thinks about it, a rule can object:
+The stores say the tills can't move until winter. If the old shop stays and nobody thinks about it, a rule can make the check fail:
 
 ```{.mermarch .fails env=target_late}
 include "migration.mermarch"
@@ -173,7 +173,7 @@ rule nothing_left "Nothing from the old server is left in the target" {
 
 The rule also fails for today and for midway, which is fair, because it describes the end. Keep it in a file of its own that includes the plan and draws only the target.
 
-The rule that is in the plan covers another failure. Add a stopgap with no owner and it speaks up:
+The rule that is in the plan covers another failure. Add a stopgap with no owner and the check fails:
 
 ```{.mermarch .fails env=midway}
 include "migration.mermarch"

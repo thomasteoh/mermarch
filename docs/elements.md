@@ -31,7 +31,7 @@ web-shop = app "Web shop"
 web-shop -> "rg-shop/prod"."orders.v2"
 ```
 
-Declaring a name twice in one place is an error, because one of them would be lost without a word.
+Declaring a name twice in one place is an error, because one of them would be lost without a word:
 
 ```{.mermarch .fails}
 orders = database "Orders"
@@ -41,7 +41,7 @@ orders = dataset "Orders table"
 
 ### Undeclared names
 
-A name you only use in an arrow becomes a `box`: no icon, and its name as its label. That's handy for a sketch. When the new name looks like one you have, you're warned, because it's usually a slip.
+A name you only use in an arrow becomes a `box`: no icon, and its name as its label. That's handy for a sketch. When the new name looks like one you have, it's usually a slip, so you get a warning:
 
 ```{.mermarch .fails}
 orders = service "Orders"
@@ -118,7 +118,7 @@ Containers nest up to 64 deep. Three is about as many as anyone can read. An emp
 
 Outside a container, an element's name is its path: `net.back.db`. Inside, a short name works, and it's looked up where you are first, then one level out, and so on to the top. That's why `front.web -> back.api` works inside `net`, and why two groups can each have an `api`.
 
-The path is also the element's ID everywhere else, such as in `mermarch trace FILE net.back.db up`. Ask for something that isn't there and you're told:
+The path is also the element's ID everywhere else, such as in `mermarch trace FILE net.back.db up`. Asking for something that isn't there is an error:
 
 ```{.mermarch .fails}
 back = group "Back" {
@@ -212,7 +212,7 @@ These work on every kind. None of them is drawn on the card, but they're in the 
 | `rto` | The longest it can be down | `rto 4h` |
 | `rpo` | The most data it can lose, as time | `rpo 1h` |
 
-Each kind adds more. A `database` can have `backup` and `holds`, a `pipeline` has `schedule` and `takes`. [Kinds](kinds.md) lists them all, and values are checked:
+Each kind adds more. A `database` can have `backup` and `holds`, a `pipeline` has `schedule` and `takes`. [Kinds](kinds.md) lists them all. A value that doesn't fit is an error, and so is a property the kind doesn't have:
 
 ```{.mermarch .fails}
 load = pipeline "Load orders" { takes "a while" }

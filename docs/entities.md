@@ -271,7 +271,7 @@ A column matched only by its name, such as `branch_id` here, gets no preference.
 
 ## What goes wrong
 
-Tables missing. You'll see a count, and the fix is to describe their columns or to leave them out on purpose:
+Tables missing. A warning gives the count, and the fix is to describe their columns or to leave them out on purpose:
 
 ```{.mermarch .fails}
 view entities
@@ -280,7 +280,7 @@ members = dataset "Members" { member_id: string key }
 archive = dataset "Old loans"
 ```
 
-A column that points nowhere:
+A column that points nowhere is an error:
 
 ```{.mermarch .fails}
 view entities
@@ -288,7 +288,7 @@ entity member "Member" { means "Anyone with a library card"; key member_id }
 loans = dataset "Loans" { loan_id: string key; member_id: string -> membr }
 ```
 
-A grain that isn't a column:
+So is a grain that isn't a column, with an error that names it:
 
 ```{.mermarch .fails}
 view entities

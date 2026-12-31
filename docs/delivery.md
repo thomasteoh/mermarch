@@ -511,7 +511,7 @@ The install script checks the file it downloaded against the published checksums
 
 ## Keep it that way
 
-The second point in the brief can be a [rule](rules.md), so a shortcut fails `mermarch check`. Here somebody has pointed the release straight at the tag to save ten minutes:
+The second point in the brief can be a [rule](rules.md), so a shortcut fails `mermarch check`. Here somebody has pointed the release straight at the tag to save ten minutes, which fails the rule:
 
 ```{.mermarch .fails}
 direction right

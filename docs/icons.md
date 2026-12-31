@@ -114,7 +114,7 @@ sales = dataset "Sales"
 shop -[writes]-> sales
 ```
 
-A `picture` doesn't need the `./`. Leave out `alt` and you're told:
+A `picture` doesn't need the `./`. Leave out `alt` and you get a warning:
 
 ```{.mermarch .fails}
 shop = app "Corner shop" { picture "shopfront.svg" }
@@ -256,6 +256,8 @@ Convert the words in an SVG to outlines first. Mermarch doesn't have the fonts i
 ```{.xml file="sign.svg"}
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 60 24"><text x="2" y="17" font-size="16">Open</text></svg>
 ```
+
+This icon still has words in it, so it gets a warning:
 
 ```{.mermarch .fails}
 door = app "Shop door" { icon "./sign.svg" }

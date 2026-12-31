@@ -75,7 +75,7 @@ api -[logs_to]-> logs "Operations"
 | `realises` | Software provides a capability | Operations | Application to capability |
 | `applies_to` | A requirement is about something | Operations | Requirement, goal or constraint to anything |
 
-Eight of them warn when an end doesn't fit, because a wrong one gives a wrong answer later: `satisfies`, `realises`, `applies_to`, `runs_on`, `stored_in`, `governed_by`, `grants` and `member_of`. The others are drawn as you wrote them.
+Eight of them warn when an end doesn't fit, because a wrong one gives a wrong answer later: `satisfies`, `realises`, `applies_to`, `runs_on`, `stored_in`, `governed_by`, `grants` and `member_of`. The others are drawn as you wrote them. Here one line ends at the wrong kind of thing, and another has a misspelt relation, which is an error:
 
 ```{.mermarch .fails}
 api = service "Booking API"
@@ -220,7 +220,7 @@ raw -[derives]-> trips { volume "2 GB/day" }
 trips -[serves]-> late { volume "50 MB/day" }
 ```
 
-The legend gives the smallest and the largest. Any unit works, such as `"3000 orders/hour"`, as long as every volume in the drawing has the same one. Bytes convert themselves, so `MB/day` and `GB/day` go together.
+The legend gives the smallest and the largest. Any unit works, such as `"3000 orders/hour"`, as long as every volume in the drawing has the same one. Bytes convert themselves, so `MB/day` and `GB/day` go together. Two that can't be compared are an error:
 
 ```{.mermarch .fails}
 gps -[data]-> raw { volume "40 GB/day" }
@@ -266,7 +266,7 @@ fleet -> cloud "Mobile network"
 
 Draw one line to the container when the fact is about all of it. Draw it to the element inside when only that one is involved. A trace that passes through a container line is marked `coarse`, because the file doesn't say which element inside it means.
 
-An element can't connect to a container it's in, or to itself:
+It's an error to connect an element to a container it's in, or to itself:
 
 ```{.mermarch .fails}
 cloud = group "Fleet platform" {
@@ -307,6 +307,8 @@ These go in braces after the last name. Nothing else is allowed there.
 | `volume` | An amount above zero, such as `"40 GB/day"` |
 | `status` | `live`, `planned`, `unconfirmed` |
 | `tip` | More words, shown on the [interactive page](interactive.md) |
+
+Anything else is an error:
 
 ```{.mermarch .fails}
 yard -> api { colour "red" }

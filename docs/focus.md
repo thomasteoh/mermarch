@@ -191,7 +191,7 @@ An element can be on both sides at once if there's a loop. It's drawn once, and 
 
 ## What goes wrong
 
-More than one name:
+More than one name is an error:
 
 ```{.mermarch .fails}
 shop = app "Web shop"
@@ -202,7 +202,7 @@ focus shop, api
 
 Put the two in a group and focus on that, or make two named views.
 
-A name that doesn't exist, often because the element is inside a container and needs its full name:
+So is a name that doesn't exist. This error often means the element is inside a container and needs its full name:
 
 ```{.mermarch .fails}
 core = group "Orders" { api = service "Orders API" }

@@ -119,7 +119,7 @@ A pattern makes nothing until someone chooses it, even when it's the only one th
 
 ## An open choice
 
-With patterns that fit and no decision, `mermarch check` fails and says what's to be chosen, with the costs.
+With patterns that fit and no decision, `mermarch check` fails and says what's to be chosen, with the costs:
 
 ```{.mermarch .fails}
 include "shop.mermarch"
@@ -178,7 +178,7 @@ adr2 = decision "Pay a provider to take cards" {
 }
 ```
 
-One word on its own is taken for a pattern's name, so a typo is caught:
+One word on its own is taken for a pattern's name, so a typo is an error:
 
 ```{.mermarch .fails}
 include "shop.mermarch"
@@ -186,7 +186,7 @@ include "patterns.mermarch"
 adr1 = decision "Keep a live copy" { addresses recover; choose second_copi }
 ```
 
-Two decisions can't disagree about a pattern:
+It's an error for two decisions to disagree about a pattern:
 
 ```{.mermarch .fails}
 orders = database "Orders"
@@ -199,7 +199,7 @@ adr3 = decision "Keep costs down" { addresses recover; choose snapshots; over se
 
 Options in words aren't compared like this. Mermarch can't tell whether two phrases mean the same thing.
 
-A decision that addresses something and chooses nothing is still open. It's reported until someone settles it, which makes it a good way to write down who's thinking about what.
+A decision that addresses something and chooses nothing is still open. It's an error until someone settles it, which makes it a good way to write down who's thinking about what:
 
 ```{.mermarch .fails}
 include "shop.mermarch"
@@ -209,7 +209,7 @@ adr1 = decision "How to protect orders" { addresses recover; owner "Data team" }
 
 ## When the ground shifts
 
-Say the shop relaxes the requirement from one hour to a day. The live copy was chosen for a one-hour limit, and its pattern no longer applies. The decision is stale, and the check says so:
+Say the shop relaxes the requirement from one hour to a day. The live copy was chosen for a one-hour limit, and its pattern no longer applies. The decision is stale, and the check fails:
 
 ```{.mermarch .fails}
 site = app "Web shop"
@@ -259,7 +259,7 @@ mermarch eject decided.mermarch second_copy
 
 Paste that into the file, take the pattern out, and change it as you like. The decision has to change too, since the pattern it chose has gone: put the choice in words. After that a change to the requirement no longer reaches these elements, so eject when you must, and not by habit.
 
-`extend` doesn't reach what a pattern made, and says so:
+`extend` doesn't reach what a pattern made, so this is an error:
 
 ```{.mermarch .fails}
 include "decided.mermarch"
@@ -276,7 +276,7 @@ mermarch table requirements decided.mermarch
 
 "Met by" comes from `satisfies`, "Decided by" from decisions that have chosen something, and "Gaps" lists requirements that nothing meets, that apply to nothing, or whose answer isn't live yet.
 
-A rule can insist on it. Here, every requirement has to have a decision:
+A rule can insist on it. Here, every requirement has to have a decision, and one fails:
 
 ```{.mermarch .fails}
 include "decided.mermarch"

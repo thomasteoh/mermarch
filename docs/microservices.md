@@ -191,7 +191,7 @@ Three lines, and the change of owner is one of them. In a slide deck that sort o
 
 ## Change one thing
 
-Somebody adds a service in a hurry:
+Somebody adds a service in a hurry, and it fails a rule:
 
 ```{.mermarch .fails}
 include "microservices.mermarch"

@@ -138,7 +138,7 @@ Add `--json` to feed the answer to something else.
 
 Two habits get a warning without you writing a rule.
 
-A grant straight to a person is easy to forget when they change jobs:
+A grant straight to a person is easy to forget when they change jobs, so it's a warning:
 
 ```{.mermarch .fails}
 priya = person "Priya"
@@ -146,7 +146,7 @@ trips = dataset "Trips by day" { tone gold }
 priya -[grants]-> trips "Read"
 ```
 
-And a grant on bronze data, or on something that holds it, because bronze is as it arrived, with whatever personal data came along:
+So is a grant on bronze data, or on something that holds it. Bronze is as it arrived, with whatever personal data came along, so this gets a warning:
 
 ```{.mermarch .fails}
 contractors = role "Contractors"
@@ -180,7 +180,7 @@ Compare two versions of the file with `mermarch diff` and the review is only wha
 | `r.members` | Every person, team and role in it, at any depth |
 | `p.member_of` | Every role and team someone is in, at any depth |
 
-People who get in through a role aren't in `d.granted_to`, so `p.grants` on a person means something was granted straight to them. For the people, add `for p in r.members`.
+People who get in through a role aren't in `d.granted_to`, so `p.grants` on a person means something was granted straight to them. For the people, add `for p in r.members`. This design breaks all three rules, and the ones without `severity warning` are errors:
 
 ```{.mermarch .fails}
 class pii "Personal data"
@@ -211,7 +211,7 @@ rule used "Every role has someone in it" {
 }
 ```
 
-Put a role inside the analysts and the first rule catches that too, with no change to it:
+Put a role inside the analysts and the first rule fails that too, with no change to it:
 
 ```{.mermarch .fails}
 class pii "Personal data"

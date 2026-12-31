@@ -204,7 +204,7 @@ Colours tell territories apart and mean nothing more. They repeat after a while 
 
 ## What goes wrong
 
-One region. Nothing in the file says how to split it:
+One region. Nothing in the file says how to split it, and a warning tells you what would:
 
 ```{.mermarch .fails}
 view map
@@ -213,7 +213,7 @@ sales = dataset "Sales"
 till -[writes]-> sales
 ```
 
-A name that's too long. A place has room for two short lines, so the end is cut and you're told which one:
+A name that's too long. A place has room for two short lines, so the end is cut and a warning says which one:
 
 ```{.mermarch .fails}
 view map

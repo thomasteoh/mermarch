@@ -53,7 +53,7 @@ quay = station "Old quay" { bikes 8; power solar }
 | `element` | The name of an element | `given hub: element` |
 | `elements` | A list of names | `given readers: elements` |
 
-The first six rows work like the properties of a [kind](own-kinds.md#property-types), and values are checked the same way. Leave out something that has no default, or misspell one, and you hear about it where you used the module:
+The first six rows work like the properties of a [kind](own-kinds.md#property-types), and values are checked the same way. The message points at where you used the module. Leaving out something that has no default is an error, and so is misspelling one:
 
 ```{.mermarch .fails}
 module station {
@@ -73,7 +73,7 @@ park = station "Park gate" { bikes 24; owner "Street team"; status planned }
 
 ## Connecting a module to the rest
 
-A module sees only what it makes and what it's given. It can't reach out to a name that happens to exist in the file, because then it would work in one file and not in another.
+A module sees only what it makes and what it's given. It can't reach out to a name that happens to exist in the file, because then it would work in one file and not in another. Trying to is an error:
 
 ```{.mermarch .fails}
 module station {
@@ -145,6 +145,8 @@ north = suburb "North side" {
 }
 ```
 
+Here's a module that does, which is an error:
+
 ```{.mermarch .fails}
 module station { spare = station }
 park = station "Park gate"
@@ -168,7 +170,7 @@ extend park {
 extend park.dock { tip "Closed for repairs in **June**." }
 ```
 
-`extend` works on any element, wherever it was made. Use it to add facts to an element from an included file. It can add and never change: setting something that's already set is an error, unless an [environment](environments.md) does it.
+`extend` works on any element, wherever it was made. Use it to add facts to an element from an included file. It can add and never change. Setting something that's already set is an error, unless an [environment](environments.md) does it:
 
 ```{.mermarch .fails}
 dock = system "Dock" { owner "Street team" }
@@ -210,6 +212,8 @@ quay = station "Old quay" { bikes 8; sends trips }
 - `let` values stay in the file that has them. A module still sees the ones in its own file, as `maker` shows.
 - An `include` can go inside a container, and then its elements land in there. It can't go inside a module, a pattern or an environment.
 
+A file that isn't there is an error:
+
 ```{.mermarch .fails}
 include "parts/statoins.mermarch"
 trips = service "Trip service"
@@ -241,6 +245,8 @@ rule scheme_owned "Every station has an owner" {
   says "{d} has no owner"
 }
 ```
+
+This file uses the library's module twice. The second station has no owner, so it fails the library's rule:
 
 ```{.mermarch .fails}
 include "scheme/library.mermarch"

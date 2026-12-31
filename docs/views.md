@@ -194,7 +194,7 @@ view meaning
 
 Write `view` and one of the ten words at the top level. The last one in the file wins, so a file can include another and change its view, which is what every drawing above does.
 
-Three views need something first. `view board` needs `columns`, and `view focus` needs an element:
+Three views need something first. Leaving out the `columns` of `view board` is an error:
 
 ```{.mermarch .fails}
 app = app "Shop"
@@ -202,6 +202,8 @@ db = database "Orders"
 app -> db
 view board
 ```
+
+Leaving out the element of `view focus` is an error too:
 
 ```{.mermarch .fails}
 app = app "Shop"
@@ -212,7 +214,7 @@ view focus
 
 `focus orders` on its own does the job of both lines. The third is transit, which needs at least one data line and warns you when there isn't one.
 
-A typing mistake gets a suggestion:
+A typing mistake is an error, with a suggestion:
 
 ```{.mermarch .fails}
 app = app "Shop"
@@ -286,7 +288,7 @@ What a view can set:
 | `use` | An [environment](environments.md) |
 | `theme`, `logo`, `interact`, `alt` | How it looks and behaves |
 
-`columns`, `bands` and definitions such as terms belong to the file, because every view shares them:
+`columns`, `bands` and definitions such as terms belong to the file, because every view shares them. In a view they're an error:
 
 ```{.mermarch .fails}
 app = app "Shop"
@@ -295,7 +297,7 @@ app -> db
 view poster "On a page" { as board; columns "Front", "Back" }
 ```
 
-Elements can't go in a view either. A view picks from the model and never adds to it:
+Elements can't go in a view either. A view picks from the model and never adds to it, so this is an error:
 
 ```{.mermarch .fails}
 app = app "Shop"

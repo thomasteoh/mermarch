@@ -193,7 +193,7 @@ mermarch trace integration.mermarch wh.orders.suburb up
 
 ## Change one thing
 
-A developer adds a discount column. In the ERP it's a whole number of percent, but the contract promises a decimal:
+A developer adds a discount column. In the ERP it's a whole number of percent, but the contract promises a decimal, so the check fails:
 
 ```{.mermarch .fails}
 include "integration.mermarch"

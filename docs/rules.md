@@ -2,7 +2,7 @@
 
 Write down what every design has to follow, and Mermarch checks it each time the file changes.
 
-A rule says what to look at, what must be true, and what to tell the person who broke it.
+A rule says what to look at, what must be true, and what to tell the person who broke it. One of these databases fails it:
 
 ```{.mermarch .fails}
 orders = database "Orders" { owner "Shop team" }
@@ -26,7 +26,7 @@ Set the owner of the stock database and the message goes. Rules run in every com
 | `says "..."` | The message, with values in `{ }`. Without it, Mermarch uses the rule's title |
 | `severity warning` | Warn, and let `check` pass. The other choice is `error`, which it is if you don't say |
 
-At least one `for` is needed. Leave out `needs` and every match is a problem, which suits "never do this":
+At least one `for` is needed. Leave out `needs` and every match is a problem, which suits "never do this". This rule has `severity warning`, so a match is a warning and not an error:
 
 ```{.mermarch .fails}
 site = app "Web shop"
@@ -72,7 +72,7 @@ rule owned "Every database but one has an owner" {
 }
 ```
 
-Two `for` lines work through every combination, and the second can use the first's name. This one checks gold tables for personal data:
+Two `for` lines work through every combination, and the second can use the first's name. This one checks gold tables for personal data, and fails because it finds some:
 
 ```{.mermarch .fails}
 class pii "Personal data"
@@ -95,7 +95,7 @@ Nobody marked `contact` as personal. The class came down the lineage, and a colu
 
 ### Entities
 
-A rule can hold the business's own ideas to a standard. This one asks for an owner before anyone builds a table:
+A rule can hold the business's own ideas to a standard. This one asks for an owner before anyone builds a table, and `visit` fails it:
 
 ```{.mermarch .fails}
 entity member "Member" { means "Anyone with a loyalty card"; owner "Marketing" }
@@ -137,7 +137,7 @@ An entity has `name`, `label`, `means`, `owner`, `domain`, `key`, `parent`, `rel
 
 `yes` and `true` are the same answer, and so are `no` and `false`. A status, tone, layer or `one_of` property can only be one of its words, so a rule that compares it with any other word, such as `d.tone == glod`, is an error.
 
-Leave off the name and the word means something else, so that's caught:
+Leave off the name and the word means something else, so that's an error:
 
 ```{.mermarch .fails}
 orders = database "Orders"
@@ -166,7 +166,7 @@ rule masked "No personal data in gold" {
 }
 ```
 
-A kind that doesn't exist is an error too. The kind for anything at all is `any`, not `element`.
+A kind that doesn't exist is an error too. The kind for anything at all is `any`, so `element` is an error:
 
 ```{.mermarch .fails}
 orders = database "Orders"
@@ -298,7 +298,7 @@ waive owned on old {
 
 A problem is about what the first `for` line matched. If a rule has a second one, such as `for r in d.granted_to`, a waiver on a container of roles doesn't excuse the datasets they reach. Name the role itself, or the dataset.
 
-All three are needed, since an exception with no end is a rule change nobody admitted to:
+All three are needed, since an exception with no end is a rule change nobody admitted to. Leaving one out is an error:
 
 ```{.mermarch .fails}
 old = database "Old orders"

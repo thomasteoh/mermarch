@@ -250,7 +250,7 @@ Shown above: `from` names a column that isn't there. It's an error the first tim
 
 ### An incremental load with nothing to go by
 
-A pipeline with `mode incremental` loads only new rows, so something it reads needs a column with `watermark yes`.
+A pipeline with `mode incremental` loads only new rows, so something it reads needs a column with `watermark yes`. This one doesn't, so there's a warning:
 
 ```{.mermarch .fails}
 till = dataset "Till sales" { sale_id: string key; amount: int }
@@ -262,7 +262,7 @@ It keeps quiet when the source lists no columns, when it's a `queue`, or when it
 
 ### A promise the schedule breaks
 
-`ready_by` is when something is due. `starts` and `takes` say when a job runs and for how long. Mermarch adds up the chain before it and works out the earliest it could be ready.
+`ready_by` is when something is due. `starts` and `takes` say when a job runs and for how long. Mermarch adds up the chain before it and works out the earliest it could be ready. If that's after the promise, it's an error:
 
 ```{.mermarch .fails}
 load = pipeline "Load sales" { starts "05:00"; takes 90m }
@@ -280,7 +280,7 @@ load -[writes]-> clean -[data]-> build -[serves]-> board
 
 ### A contract that can't be kept
 
-A [contract](data.md#contracts) lists columns that the data behind it doesn't have, or has as another type.
+A [contract](data.md#contracts) lists columns that the data behind it doesn't have, or has as another type. This one has both faults, and each is an error:
 
 ```{.mermarch .fails}
 clean = dataset "Clean sales" { sale_id: string; amount: float }
@@ -293,7 +293,7 @@ It's reported only when something reads the contract, because a promise to nobod
 
 ### Platforms that can't reach each other
 
-A pipeline runs on one platform and reads from another, and nothing joins the two networks.
+A pipeline runs on one platform and reads from another, and nothing joins the two networks. That's a warning:
 
 ```{.mermarch .fails}
 till = dataset "Till sales"

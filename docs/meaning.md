@@ -43,7 +43,7 @@ facts -[data]-> count
 
 ### Two formulas for one word
 
-This is the argument the view exists to settle. Both metrics say they're sales, and one forgets the refunds:
+This is the argument the view exists to settle. Both metrics say they're sales, and one forgets the refunds, which is an error:
 
 ```{.mermarch .fails}
 view meaning
@@ -193,14 +193,14 @@ mermarch table glossary numbers.mermarch
 
 ## What goes wrong
 
-No terms:
+A file with no terms has nothing to draw here, so there's a warning:
 
 ```{.mermarch .fails}
 view meaning
 total = metric "Sales" { formula "sum(paid)" }
 ```
 
-A term that isn't defined, which is nearly always a typing mistake:
+A term that isn't defined is an error, and nearly always a typing mistake:
 
 ```{.mermarch .fails}
 view meaning

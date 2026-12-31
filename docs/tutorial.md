@@ -288,7 +288,7 @@ rule owned "Everything we run has an owner" {
 }
 ```
 
-Include it as well, and check:
+Include it as well, and check. There's a mistake waiting in the bakery's design, and it fails the new rule:
 
 ```{.mermarch .fails file="bakery.mermarch"}
 title "Bakery orders"

@@ -235,7 +235,7 @@ control c4 "Tell members about a breach" { framework "Club privacy promise"; cla
 
 ## Change one thing
 
-Marketing asks for a birthday offers table, built from the members database:
+Marketing asks for a birthday offers table, built from the members database, and it fails two rules:
 
 ```{.mermarch .fails today=2026-12-26}
 include "privacy.mermarch"

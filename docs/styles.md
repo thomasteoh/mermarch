@@ -102,7 +102,7 @@ style redesign { texture hatch }
 stock = service "Stock" { style redesing }
 ```
 
-Rules in a theme or an included file can match nothing, because they're shared by drawings that differ. A rule in the drawing itself gets a warning when its name, tag, owner or domain matches nothing. The easy slip is to define a style and expect it to find an element or a tag of that name:
+Rules in a theme or an included file can match nothing, because they're shared by drawings that differ. A rule in the drawing itself gets a warning when its name, tag, owner or domain matches nothing. The easy slip is to define a style and expect it to find an element or a tag of that name, and this warning catches it:
 
 ```{.mermarch .fails}
 style storefront { fill "#FFF1CC" }
@@ -111,7 +111,7 @@ storefront = app "Storefront"
 
 To use it, write `style storefront` inside the element's braces. A file with [environments](environments.md) doesn't get this warning, because one of them may add what the rule is for.
 
-A rule that looks like a misspelt kind gets a suggestion, wherever it is:
+A rule that looks like a misspelt kind gets a warning with a suggestion, wherever it is:
 
 ```{.mermarch .fails}
 style databse { shape cylinder }

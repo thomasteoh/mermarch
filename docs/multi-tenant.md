@@ -187,7 +187,7 @@ Three elements and two connections, and all of the old ones untouched.
 
 ## Change one thing
 
-Mocha Lane opens in Auckland, and somebody points the New Zealand API at the database in Australia to save time:
+Mocha Lane opens in Auckland, and somebody points the New Zealand API at the database in Australia to save time. It fails a rule:
 
 ```{.mermarch .fails}
 include "multi-tenant.mermarch"
@@ -196,7 +196,7 @@ region[nz].api -[writes]-> tenant[mocha].db
 
 The rule compares the region of each database with the region of whatever writes to it. It took five lines and it covers customers who haven't signed up yet.
 
-A typo in a size is caught where it's written, because `copies` is a number:
+A typo in a size is an error where it's written, because `copies` is a number:
 
 ```{.mermarch .fails}
 include "multi-tenant.mermarch"
