@@ -91,6 +91,10 @@ jobs:
           echo "PLAYWRIGHT=$RUNNER_TEMP/pw/node_modules/playwright" >> "$GITHUB_ENV"
       - name: So does a browser
         run: ci/try.sh node rust/crates/wasm/test/browser.mjs "$PLAYWRIGHT"
+      - name: The page follows columns as the command line does
+        run: |
+          node rust/crates/wasm/test/columns.mjs rust/target/debug/mermarch
+          ci/try.sh node rust/crates/wasm/test/follow.mjs "$PWD/rust/target/debug/mermarch" "$PLAYWRIGHT"
       - name: Drawings work in another site's page
         run: ci/try.sh node rust/crates/wasm/test/embed.mjs "$PLAYWRIGHT"
       - run: |

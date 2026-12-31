@@ -253,6 +253,7 @@ impl Writer<'_> {
         self.deep += 1;
         self.set("unit", &f.unit);
         self.set("means", &f.term);
+        self.set("note", &f.note);
         self.set("null", &f.null);
         self.list("values", &f.values);
         for (word, yes) in [("balance", f.balance), ("watermark", f.watermark)] {

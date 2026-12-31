@@ -131,7 +131,7 @@ A setting that isn't there compares as false. `d.rpo <= 1h` is false for a datab
 
 An element has these facts, and any setting its kind has: `name`, `label`, `path`, `kind`, `detail`, `meta`, `product`, `owner`, `domain`, `layer`, `tone`, `status`, `tags`, `class`, `icon`, `tip`, `parent`, `inside`, `columns`, `grain`, `unit`, `formula` and `means`.
 
-A column has `name`, `label`, `path`, `dataset`, `type`, `key`, `unit`, `means`, `entity`, `null`, `values`, `balance`, `watermark`, `how`, `class` and `masks`.
+A column has `name`, `label`, `path`, `dataset`, `type`, `key`, `unit`, `means`, `note`, `entity`, `null`, `values`, `balance`, `watermark`, `how`, `class` and `masks`.
 
 An entity has `name`, `label`, `means`, `owner`, `domain`, `key`, `parent`, `related` and `tables`. `related` is every entity it has a relationship with, either way round.
 

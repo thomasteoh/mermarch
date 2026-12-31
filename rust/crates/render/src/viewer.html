@@ -91,6 +91,19 @@ code,#tip code{font:.92em %MONO%}
 aside .cols{width:100%;border-collapse:collapse;font-size:12.5px}
 aside .cols td{padding:4px 6px 4px 0;border-top:1px solid %BORDER%;vertical-align:top;overflow-wrap:anywhere}
 aside .cols small{color:%MUTED%;display:block}
+aside .fields>li{border-top:1px solid %BORDER%}
+aside .fields>li>span{display:block;padding:5px 0}
+aside .fields [aria-expanded=true]{font-weight:600}
+.field{padding:0 0 10px 10px;border-left:2px solid %ACCENT%;margin:2px 0 8px;font-size:13px}
+.field dl{margin:4px 0 8px}
+.field h4{font-size:12px;margin:8px 0 2px;color:%MUTED%}
+.field p{margin:0 0 4px}
+.view>svg{overflow:visible}
+.cols-on{pointer-events:none}
+.cols-on rect{fill:%CARD%;stroke:%ACCENT%;stroke-width:1.5}
+.cols-on text{font:600 11.5px %SANS%;fill:%INK%;text-anchor:middle}
+.cols-on.maybe rect{stroke-dasharray:3 2}
+.cols-on.maybe text{font-weight:400}
 @media (max-width:700px){main{flex-direction:column}aside{width:auto;max-height:45%;border-left:0;border-top:1px solid %BORDER%}#find{width:130px}}
 @media print{header>:not(.logo),#steps button,#zoom,#tip,aside{display:none!important}html,body{height:auto}body,main,#stage{display:block;overflow:visible}.view{position:static;transform:none!important}.view svg{width:100%;height:auto;max-height:88vh}header:not(:has(.logo)){display:none}header{border:0}#steps{position:static;border:0}#sources summary{list-style:none}#sources ol{position:static;border:0;max-height:none;max-width:none;padding:0}*{print-color-adjust:exact}}
 </style>
@@ -125,13 +138,132 @@ aside .cols small{color:%MUTED%;display:block}
 (function () {
   "use strict";
   var data = JSON.parse(document.getElementById("data").textContent);
+  // Columns: follows data from one to the next, as `trace` in lineage.rs does.
+  // Element i is two points, 2i where data arrives and 2i + 1 where it leaves.
+  // The columns come after those. A link is from, to and why: a connection by
+  // number, -1 between parts, -2 between columns, -3 from a whole table.
+  function columns(els, links, told, made) {
+    var n = els.length, first = [], holder = [], next = [], prev = [], ways = new Map(), groups = null;
+    function add(a, b, why, blurs, wide) {
+      (next[a] = next[a] || []).push([b, why, blurs, wide]);
+      (prev[b] = prev[b] || []).push([a, why, blurs, wide]);
+    }
+    els.forEach(function (e, i) {
+      first.push(2 * n + holder.length);
+      (e.fields || []).forEach(function (f, k) {
+        var p = 2 * n + holder.length;
+        holder.push([i, k]);
+        add(p, 2 * i + 1, -1, false);
+        if (f.open) add(2 * i, p, -1, true);
+      });
+    });
+    for (var i = 0; i < links.length; i += 3) add(links[i], links[i + 1], links[i + 2], links[i + 2] >= 0 || links[i + 2] === -3);
+    for (i = 0; i < told.length; i += 3) add(told[i], told[i + 1], told[i + 2], true, true);
+    function where(p) { return p < 2 * n ? [p >> 1, null] : holder[p - 2 * n]; }
+    function size(i) { return (els[i].fields || []).length; }
+    function passes(i) { return (next[2 * i] || []).some(function (l) { return l[0] === 2 * i + 1; }); }
+    // Every point reached, with whether it's only known for a whole table.
+    // `wide` keeps off columns and goes by connections alone.
+    function walk(starts, up, wide) {
+      var seen = new Map(), todo = [starts.slice(), []];
+      [0, 1].forEach(function (c) {
+        while (todo[c].length) {
+          var p = todo[c].pop();
+          if (seen.has(p)) continue;
+          seen.set(p, c === 1);
+          ((up ? prev : next)[p] || []).forEach(function (l) {
+            if (!seen.has(l[0]) && !(wide ? l[0] >= 2 * n : l[3])) todo[c || (!wide && l[2]) ? 1 : 0].push(l[0]);
+          });
+        }
+      });
+      return seen;
+    }
+    // Connections from one table to another, past pipelines and the like.
+    function way(a, b) {
+      var k = a + " " + b;
+      if (!ways.has(k)) {
+        var after = walk([2 * a + 1], false, true), before = walk([2 * b], true, true), out = new Set(), through = new Set();
+        after.forEach(function (_, p) {
+          (next[p] || []).forEach(function (l) { if (l[1] >= 0 && before.has(l[0])) out.add(l[1]); });
+          if (p % 2 === 0 && before.has(p) && passes(p / 2)) through.add(p / 2);
+        });
+        made.forEach(function (l) { if (l[1] === a && l[2] === b) out.add(l[0]); });
+        ways.set(k, { lines: out, through: through });
+      }
+      return ways.get(k);
+    }
+    var at = new Map(els.map(function (e, i) { return [e.id, i]; }));
+    function inside(i, box) {
+      for (var p = els[i].parent; p != null; p = els[p].parent) {
+        p = typeof p === "number" ? p : at.get(p);
+        if (p === box) return true;
+      }
+      return false;
+    }
+    // The elements on the way, each with its columns by position. `sure` is
+    // false when nothing says which of them it is. What holds the column isn't on
+    // its own way.
+    function trace(i, k, up) {
+      var start = first[i] + k, seen = walk([start], up, false), found = new Map(), lines = new Set(), through = new Set();
+      seen.forEach(function (coarse, p) {
+        var w = where(p), e = w[0];
+        if (w[1] == null ? (p % 2 === 1) !== up || (!up && size(e)) : p === start) return;
+        if (inside(i, e) || inside(e, i)) return;
+        if (!found.has(e)) found.set(e, { sure: false, columns: [], maybe: [], any: false });
+        var f = found.get(e);
+        if (!coarse) f.sure = true;
+        if (w[1] != null) (coarse ? f.maybe : f.columns).push(w[1]);
+      });
+      found.forEach(function (f, e) {
+        if (!f.sure) { f.any = f.maybe.length === size(e) && size(e) > 0; if (f.any) f.maybe = []; }
+      });
+      seen.forEach(function (_, p) {
+        (next[p] || []).forEach(function (l) {
+          if (!seen.has(l[0])) return;
+          if (l[1] >= 0 && !l[3]) lines.add(l[1]);
+          if (l[1] < -1) {
+            var a = where(p)[0], b = where(l[0])[0], w = way(a, b);
+            w.lines.forEach(function (x) { lines.add(x); });
+            w.through.forEach(function (x) { if (!found.has(x) && x !== i) through.add(x); });
+          }
+        });
+      });
+      return { found: found, lines: lines, through: through };
+    }
+    // What a column is made from, or what's made from it, one step away.
+    function near(i, k, up) {
+      return ((up ? prev : next)[first[i] + k] || []).filter(function (l) { return l[1] < -1; }).map(function (l) { return where(l[0]); });
+    }
+    // The columns that go along some connections.
+    function carried(raw) {
+      if (!groups) {
+        groups = new Map();
+        next.forEach(function (list, p) {
+          list.forEach(function (l) {
+            var a = where(p), b = where(l[0]), k = a[0] + " " + b[0];
+            if (l[1] >= -1 || a[0] === b[0]) return;
+            if (!groups.has(k)) groups.set(k, []);
+            groups.get(k).push([a, b]);
+          });
+        });
+      }
+      var out = [];
+      groups.forEach(function (list, k) {
+        var e = k.split(" "), on = way(+e[0], +e[1]).lines;
+        if (raw.some(function (r) { return on.has(r); })) out = out.concat(list);
+      });
+      return out;
+    }
+    return { trace: trace, near: near, carried: carried };
+  }
+  // End of columns.
   var $ = function (id) { return document.getElementById(id); };
   var stage = $("stage"), panel = $("panel");
   function push(m, k, v) { if (!m.has(k)) m.set(k, []); m.get(k).push(v); }
   // An environment can change what's there, so each has facts of its own.
   // Elements name each other by position in the file. Everything below uses ids.
   function world(w) {
-    var all = w.elements, byId = new Map(), leaves = new Map(), out = new Map(), into = new Map(), links = [], told = new Set();
+    var all = w.elements, byId = new Map(), leaves = new Map(), out = new Map(), into = new Map(), links = [], told = new Map();
     all.forEach(function (e) { e.leaf = true; byId.set(e.id, e); leaves.set(e.id, new Set()); });
     all.forEach(function (e) {
       if (e.parent != null) { all[e.parent].leaf = false; e.parent = all[e.parent].id; }
@@ -142,27 +274,31 @@ aside .cols small{color:%MUTED%;display:block}
       if (e.leaf) for (var p = e; p; p = byId.get(p.parent)) leaves.get(p.id).add(e.id);
     });
     // A connection between groups holds for everything inside them.
-    w.links.forEach(function (l) {
+    w.links.forEach(function (l, n) {
       leaves.get(all[l.from].id).forEach(function (a) { leaves.get(all[l.to].id).forEach(function (b) {
         var k = JSON.stringify([a, b, l.line]);
-        if (told.has(k)) return;
-        told.add(k);
-        links.push(Object.assign({}, l, { from: a, to: b, line: data.kinds[l.line] }));
+        if (told.has(k)) { told.get(k).raw.push(n); return; }
+        told.set(k, Object.assign({}, l, { from: a, to: b, line: data.kinds[l.line], raw: [n] }));
+        links.push(told.get(k));
       }); });
     });
     links.forEach(function (l) {
       push(out, l.from, l); push(into, l.to, l);
       if (l.both) { var r = { from: l.to, to: l.from, line: l.line, label: l.label, twin: l }; push(out, r.from, r); push(into, r.to, r); }
     });
-    return { apart: w.apart, all: all, byId: byId, leaves: leaves, links: links, out: out, into: into };
+    all.forEach(function (e, i) { e.at = i; });
+    var f = w.apart ? data.worlds[w.base] : w;
+    return { apart: w.apart, own: w.own, terms: f.terms || [], columns: f.flow ? columns(all.slice(0, w.own), numbers(f.flow.links, 3), numbers(f.flow.told || "", 3), (f.flow.made || []).map(function (n) { return [n, f.links[n].from, f.links[n].to]; })) : null, all: all, byId: byId, leaves: leaves, links: links, out: out, into: into };
   }
   data.worlds.forEach(function (w) {
     w.apart = w.base != null;
+    w.own = w.apart ? data.worlds[w.base].own : w.elements.length;
     if (w.apart) w.elements = JSON.parse(JSON.stringify(data.worlds[w.base].elements)).concat(w.elements);
   });
   var worlds = data.worlds.map(world), main = worlds[0], here, all, byId, leaves, links, out, into;
   function enter(w) {
     if (w === here) return false;
+    if (here && state.col != null) state.colName = byId.get(state.pick).fields[state.col].name;
     here = w; all = w.all; byId = w.byId; leaves = w.leaves; links = w.links; out = w.out; into = w.into;
     $("names").replaceChildren.apply($("names"), all.map(function (e) { var o = document.createElement("option"); o.value = e.label; o.label = e.id; return o; }));
     return true;
@@ -177,7 +313,7 @@ aside .cols small{color:%MUTED%;display:block}
   });
 
   var flowed = data.interact.flow;
-  var state = { name: data.name || null, walk: "", step: 1, view: data.start, depth: String(data.depth), shade: "", way: "both", pick: null, root: data.focus == null ? null : all[data.focus].id };
+  var state = { name: data.name || null, walk: "", step: 1, view: data.start, depth: String(data.depth), shade: "", way: "both", pick: null, col: null, root: data.focus == null ? null : all[data.focus].id };
   var hidden = new Set();
   if ((data.show || []).length) document.querySelectorAll("[data-show]").forEach(function (b) { if (!data.show.includes(b.dataset.show)) hidden.add(b.dataset.show); });
   var asked = Array.from(hidden); // what the drawing itself leaves out. A named view has already done so
@@ -316,6 +452,52 @@ aside .cols small{color:%MUTED%;display:block}
     });
     return { seen: seen, used: Array.from(used) };
   }
+  // The same for one column, by what the columns say. Lines and cards that only
+  // other columns use stay faded.
+  function columnTrace() {
+    var i = byId.get(state.pick).at, cards = new Map(), seen = new Set([state.pick]), raw = new Set();
+    ["up", "down"].forEach(function (d) {
+      if (state.way !== "both" && state.way !== d) return;
+      var t = here.columns.trace(i, state.col, d === "up");
+      t.lines.forEach(function (x) { raw.add(x); });
+      t.through.forEach(function (x) { seen.add(all[x].id); });
+      t.found.forEach(function (f, e) {
+        var id = all[e].id, c = cards.get(id) || { columns: [], maybe: [], any: false };
+        seen.add(id);
+        c.columns = c.columns.concat(f.columns); c.maybe = c.maybe.concat(f.maybe); c.any = c.any || f.any;
+        cards.set(id, c);
+      });
+    });
+    var own = cards.get(state.pick) || { columns: [], maybe: [], any: false };
+    own.columns = [state.col].concat(own.columns);
+    cards.set(state.pick, own);
+    var used = here.apart ? [] : links.filter(function (l) { return seen.has(l.from) && seen.has(l.to) && l.raw.some(function (r) { return raw.has(r); }); });
+    return { seen: seen, used: used, cards: cards };
+  }
+  // Names the columns on the cards they're in.
+  function paintColumns(v, cards) {
+    v.querySelectorAll(".cols-on").forEach(function (g) { g.remove(); });
+    if (!cards || !["board", "flow", "layers", "entities", "focus"].includes(current().like)) return;
+    v.querySelectorAll(".el").forEach(function (g) {
+      var c = cards.get(g.dataset.id), e = byId.get(g.dataset.id), face = g.querySelector(".face");
+      if (!c || !face || g.dataset.back) return;
+      function label(k) { return e.fields[k].name; }
+      var sure = c.columns.map(label), names = sure.length ? sure.concat(c.maybe.map(function (k) { return "perhaps " + label(k); })) : c.any ? ["any column"] : c.maybe.map(label);
+      if (!names.length) return;
+      var box = face.getBBox(), ns = g.namespaceURI, mark = document.createElementNS(ns, "g"), back = document.createElementNS(ns, "rect"), text = document.createElementNS(ns, "text");
+      mark.setAttribute("class", "cols-on" + (sure.length ? "" : " maybe"));
+      mark.append(back, text); g.append(mark);
+      for (var n = names.length; n > 0; n--) {
+        text.textContent = (sure.length ? "" : "perhaps ") + names.slice(0, n).join(", ") + (n < names.length ? " +" + (names.length - n) : "");
+        if (text.getComputedTextLength() <= box.width - 20) break;
+      }
+      // One long name loses its end.
+      for (var s = text.textContent; n === 0 && s.length > 4 && text.getComputedTextLength() > box.width - 20;) { s = s.slice(0, -1); text.textContent = s + "\u2026"; }
+      var w = text.getComputedTextLength() + 14, x = box.x + box.width / 2, y = box.y + box.height;
+      text.setAttribute("x", x); text.setAttribute("y", y + 4);
+      [["x", x - w / 2], ["y", y - 9], ["width", w], ["height", 18], ["rx", 9]].forEach(function (a) { back.setAttribute(a[0], a[1]); });
+    });
+  }
   function covers(id, set) {
     var hit = false;
     (leaves.get(id) || []).forEach(function (x) { hit = hit || set.has(x); });
@@ -388,7 +570,7 @@ aside .cols small{color:%MUTED%;display:block}
     paintNear(); save(); sight(marks);
   }
   function tour(name) {
-    state.walk = name; state.step = 1; state.pick = null;
+    state.walk = name; state.step = 1; state.pick = state.col = null;
     if (state.view === "focus") state.view = data.start === "focus" || data.start === "named" ? "flow" : data.start;
     details(); show(); keepInSight(); step(0);
   }
@@ -397,9 +579,10 @@ aside .cols small{color:%MUTED%;display:block}
     var w = walking();
     $("steps").hidden = !w; $("walk").value = w ? w.name : "";
     current().node.querySelectorAll(".now,.past").forEach(function (g) { g.classList.remove("now", "past"); });
+    paintColumns(current().node, null);
     if (w) { paintWalk(current().node, w); return; }
     // A focus view already shows one trace, so nothing in it is dimmed.
-    var v = current().node, t = state.view === "focus" ? null : trace();
+    var v = current().node, t = state.col != null ? columnTrace() : state.view === "focus" ? null : trace();
     v.classList.toggle("tracing", !!t);
     v.querySelectorAll(".el").forEach(function (g) {
       g.classList.toggle("on", !!t && covers(g.dataset.id, t.seen));
@@ -407,9 +590,12 @@ aside .cols small{color:%MUTED%;display:block}
     });
     v.querySelectorAll(".ln").forEach(function (g) {
       var a = leaves.get(g.dataset.from), b = leaves.get(g.dataset.to);
-      g.classList.toggle("on", !!t && t.used.some(function (l) { return a.has(l.from) && b.has(l.to); }));
+      g.classList.toggle("on", !!t && t.used.some(function (l) { return joins(l, a, b); }));
     });
+    if (t) paintColumns(v, t.cards);
   }
+  // A drawing of columns shows a line that reads the way the data goes.
+  function joins(l, a, b) { return a.has(l.from) && b.has(l.to) || state.view === "named" && l.line === "Data" && a.has(l.to) && b.has(l.from); }
 
   // Hide some line styles. Cards stay where they are, and fade when none of
   // their lines are left.
@@ -498,7 +684,7 @@ aside .cols small{color:%MUTED%;display:block}
   }
   function under(g) { // the relations one drawn line stands for
     var a = leaves.get(g.dataset.from), b = leaves.get(g.dataset.to);
-    return links.filter(function (l) { return l.line === g.dataset.line && a.has(l.from) && b.has(l.to); });
+    return links.filter(function (l) { return l.line === g.dataset.line && joins(l, a, b); });
   }
   function reach(id) {
     var start = leaves.get(id), seen = new Set(start), used = new Set();
@@ -525,7 +711,7 @@ aside .cols small{color:%MUTED%;display:block}
       var r = reach(g.dataset.id);
       seen = r.seen;
       var used = Array.from(r.used);
-      lit = function (x) { var a = leaves.get(x.dataset.from), b = leaves.get(x.dataset.to); return used.some(function (l) { return l.line === x.dataset.line && a.has(l.from) && b.has(l.to); }); };
+      lit = function (x) { var a = leaves.get(x.dataset.from), b = leaves.get(x.dataset.to); return used.some(function (l) { return l.line === x.dataset.line && joins(l, a, b); }); };
     }
     v.classList.toggle("near", !!g && set.highlight === "on" && lines.some(lit));
     var always = set.flow === "always" && lines.length <= most;
@@ -535,6 +721,12 @@ aside .cols small{color:%MUTED%;display:block}
       beads(x, set.flow !== "off" && (on || (always && !g) || x.classList.contains("now")));
     });
     v.querySelectorAll(".el").forEach(function (x) { x.classList.toggle("by", !!seen && covers(x.dataset.id, seen)); });
+  }
+  // "email → buyer, sha256"
+  function says(s) {
+    var a = s[0], b = s[1], to = b[1] == null ? null : all[b[0]].fields[b[1]];
+    var x = a[1] == null ? "any column" : all[a[0]].fields[a[1]].name, y = to ? to.name : all[b[0]].label;
+    return (x === y ? x : x + " \u2192 " + y) + (to && to.how ? ", " + to.how : "");
   }
   function describe(g) {
     tip.replaceChildren();
@@ -550,6 +742,11 @@ aside .cols small{color:%MUTED%;display:block}
         said.add(k);
         row(l.label); row(l.volume, 1); row(l.tip, 1);
       });
+      if (full && here.columns && !here.apart) {
+        var some = here.columns.carried([].concat.apply([], all.map(function (l) { return l.raw; }))), lines = new Set(some.map(says));
+        Array.from(lines).slice(0, 5).forEach(function (s) { row(s); });
+        if (lines.size > 5) row("and " + (lines.size - 5) + " more columns", 1);
+      }
       if (full && !here.apart) row(g.dataset.line + (all.length > 1 ? ", " + all.length + " connections" : ""), 1);
       return;
     }
@@ -668,7 +865,7 @@ aside .cols small{color:%MUTED%;display:block}
   function focus(id, back) {
     if (!canFocus || !main.byId.has(id)) return;
     if (!back && state.view === "focus" && state.root !== id) trail.push(state.root);
-    leave("focus"); state.root = id; state.pick = id; state.walk = "";
+    leave("focus"); state.root = id; state.pick = id; state.col = null; state.walk = "";
     details(); show();
   }
 
@@ -687,6 +884,64 @@ aside .cols small{color:%MUTED%;display:block}
       li.append(b); ul.append(li);
     });
     panel.append(ul);
+  }
+  // Every column is a button. The one that's open says all that's known of it.
+  function fields(e) {
+    panel.append(make("h3", "Columns"));
+    var ul = make("ul", null, "fields");
+    e.fields.forEach(function (f, k) {
+      var li = make("li"), on = state.col === k;
+      if (here.columns && e.at < here.own) {
+        var b = make("button", f.name);
+        b.setAttribute("aria-expanded", on);
+        b.append(make("small", [f.type, f.key && "key", f.unit].concat((f.classes || []).map(function (c) { return c[0]; })).filter(Boolean).join(", ")));
+        b.onclick = function () { pickColumn(e.id, on ? null : k); };
+        li.append(b);
+        if (on) li.append(column(e, f, k));
+      } else li.append(make("span", f.name));
+      ul.append(li);
+    });
+    panel.append(ul);
+  }
+  function column(e, f, k) {
+    var box = make("div", null, "field"), t = here.terms[f.term], dl = make("dl");
+    if (f.note) box.append(make("p", f.note));
+    function fact(name, v) { if (v) dl.append(make("dt", name), make("dd", v)); }
+    if (t) { fact("Means", t.label + (t.means ? ": " + t.means : "")); fact("Agreed by", t.owner); fact("Also called", (t.also || []).join(", ")); }
+    fact("Identifies", f.entity);
+    fact("One of", (f.values || []).join(", "));
+    fact("If empty", !f.null ? "" : /^yes$/i.test(f.null) ? "Allowed" : f.null);
+    fact("Class", (f.classes || []).map(function (c) { return c[0] + (c[1] ? ", from where it comes from" : ""); }).join("; "));
+    fact("Hides", (f.masks || []).join(", "));
+    if (f.balance) fact("Adding up", "It's a level, so not over dates");
+    if (f.watermark) fact("New rows", "This column tells which are new");
+    fact("How", f.how);
+    if (dl.childNodes.length) box.append(dl);
+    function go(title, list, none) {
+      box.append(make("h4", title));
+      if (!list.length) { box.append(make("p", none)); return; }
+      var ul = make("ul"), seen = new Set();
+      list.forEach(function (w) {
+        if (seen.has(w.join())) return;
+        seen.add(w.join());
+        var x = all[w[0]], li = make("li"), b = make("button", w[1] == null ? x.label : x.fields[w[1]].name);
+        b.append(make("small", w[1] == null ? (title === "Comes from" ? "Any of its columns" : x.kind.replace(/_/g, " ")) : x.label));
+        b.onclick = function () { pickColumn(x.id, w[1]); };
+        li.append(b); ul.append(li);
+      });
+      box.append(ul);
+    }
+    var fed = f.open && here.columns.trace(e.at, k, true).found.size, use = here.columns.trace(e.at, k, false).found.size;
+    go("Comes from", here.columns.near(e.at, k, true), !f.open ? "Made here, not copied" : fed ? "Nobody has said, so it could be anything that arrives here" : "Nobody has said, and nothing arrives here");
+    go("Used by", here.columns.near(e.at, k, false), use ? "Nothing names it, but data from this table goes on" : "Nothing");
+    return box;
+  }
+  function pickColumn(id, k) {
+    if (state.view === "focus" && state.root !== id) focus(id);
+    if (walking() && k != null) state.walk = "";
+    pick(id, k);
+    var on = panel.querySelector("[aria-expanded=true]");
+    if (on) { on.focus({ preventScroll: true }); on.scrollIntoView({ block: "nearest" }); }
   }
   function details() {
     panel.replaceChildren();
@@ -721,7 +976,7 @@ aside .cols small{color:%MUTED%;display:block}
     panel.append(dl);
     if (e.formula) table("Formula", [e], function () { return [[e.formula, ""], [e.term ? "Term: " + e.term : "", e.unit || ""]]; });
     if (e.grain) panel.append(make("p", "One row per " + e.grain));
-    table("Columns", e.fields, function (f) { return [[f.name, [f.type, f.key && "key"].filter(Boolean).join(", ")], [f.means || "", f.unit || ""]]; });
+    if (e.fields) fields(e);
     table("Metrics", e.metrics, function (m) { return [[m.name, m.term ? "Term: " + m.term : "No term"], [m.formula, m.unit || ""]]; });
     var mine = leaves.get(e.id), a = [], b = [];
     links.forEach(function (l) {
@@ -734,9 +989,9 @@ aside .cols small{color:%MUTED%;display:block}
     list("Goes to", b, "to");
     panel.scrollTop = 0;
   }
-  function pick(id) {
+  function pick(id, k) {
     var was = panel.hidden;
-    state.pick = id;
+    state.pick = id; state.col = k == null ? null : k;
     details(); paintTrace(); save();
     if (was !== panel.hidden) keepInSight();
   }
@@ -746,7 +1001,10 @@ aside .cols small{color:%MUTED%;display:block}
   function show() {
     var v = current();
     if (enter(v.world)) {
-      if (!byId.has(state.pick)) state.pick = null;
+      var e = byId.get(state.pick), name = state.colName;
+      if (!e) state.pick = null;
+      // The same column can be somewhere else in another environment.
+      if (state.col != null) { var k = e && here.columns ? (e.fields || []).findIndex(function (f) { return f.name === name; }) : -1; state.col = k < 0 ? null : k; }
       details();
     }
     open(v);
@@ -767,7 +1025,7 @@ aside .cols small{color:%MUTED%;display:block}
   // The address remembers the view, so a link opens where you left it.
   function save() {
     var w = walking(), h = "#view=" + state.view + (state.view === "named" ? "&name=" + encodeURIComponent(state.name) : "") + (state.view === "flow" ? "&depth=" + state.depth : "") + (state.view === "focus" ? "&root=" + encodeURIComponent(state.root) : "") + (document.querySelector("[data-show]") ? "&lines=" + shown().map(encodeURIComponent).join(",") : "") + (set.flow !== flowed ? "&flow=" + set.flow : "") + (state.shade ? "&colour=" + encodeURIComponent(state.shade) : "") +
-      (w ? "&walk=" + encodeURIComponent(w.name) + "&step=" + state.step : "") + (state.pick ? "&pick=" + encodeURIComponent(state.pick) + "&way=" + state.way : "");
+      (w ? "&walk=" + encodeURIComponent(w.name) + "&step=" + state.step : "") + (state.pick ? "&pick=" + encodeURIComponent(state.pick) + "&way=" + state.way + (state.col != null ? "&column=" + encodeURIComponent(byId.get(state.pick).fields[state.col].name) : "") : "");
     try { history.replaceState(null, "", h); } catch (err) { /* not allowed inside some frames */ }
   }
 
@@ -796,6 +1054,10 @@ aside .cols small{color:%MUTED%;display:block}
   if (q.has("depth")) state.depth = q.get("depth");
   if (shades.some(function (s) { return s[0] === q.get("colour"); })) state.shade = q.get("colour");
   if (current().world.byId.has(q.get("pick"))) state.pick = q.get("pick");
+  if (state.pick && q.has("column") && current().world.columns) {
+    var picked = (current().world.byId.get(state.pick).fields || []).findIndex(function (f) { return f.name.toLowerCase() === q.get("column").toLowerCase(); });
+    if (picked >= 0) state.col = picked;
+  }
   if (["both", "up", "down"].includes(q.get("way"))) state.way = q.get("way");
   if (!flows.some(function (v) { return v.depth === state.depth; })) state.depth = "0";
   $("detail").value = state.depth; $("shade").value = state.shade; $("way").value = state.way;
@@ -864,7 +1126,13 @@ aside .cols small{color:%MUTED%;display:block}
     if (ev.key !== "Enter") return;
     var t = this.value.trim().toLowerCase();
     var hit = t && all.find(function (e) { return (e.label + " " + e.id).toLowerCase().includes(t); });
-    if (hit) found(hit.id);
+    if (hit) return found(hit.id);
+    // Then a column, such as `clean.email`.
+    if (t && here.columns) all.slice(0, here.own).some(function (e) {
+      var k = (e.fields || []).findIndex(function (f) { return (e.id + "." + f.name).toLowerCase().includes(t); });
+      if (k >= 0) pickColumn(e.id, k);
+      return k >= 0;
+    });
   });
   $("in").onclick = function () { current().touched = true; zoom(1.25); };
   $("out").onclick = function () { current().touched = true; zoom(.8); };

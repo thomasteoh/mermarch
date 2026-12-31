@@ -702,6 +702,7 @@ const MORE: &[&str] = &[
     "rto",
     "rpo",
     // On a column.
+    "note",
     "null",
     "values",
     "from",

@@ -210,9 +210,9 @@ pub fn real(path: &Path) -> PathBuf {
     path.canonicalize().ok().or_else(beside).unwrap_or_else(|| path.to_path_buf())
 }
 
-/// Standard output, or a file that's either all there or as it was.
+/// Standard output, which `-` names too, or a file that's either all there or as it was.
 pub fn write(out: Option<&Path>, bytes: &[u8]) -> Result<(), String> {
-    let Some(path) = out else {
+    let Some(path) = out.filter(|p| *p != Path::new("-")) else {
         let mut o = std::io::stdout().lock();
         return match o.write_all(bytes).and_then(|_| o.flush()) {
             // Whoever was reading has seen enough.

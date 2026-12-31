@@ -23,8 +23,14 @@ Mermarch follows semantic versioning. Until 1.0, a minor version can change the 
 - An arrow can start or end a line, so a long chain fits over several.
 - An option of a decision can be one word in quotes, such as `choose "Snowflake"`.
 
+- On the interactive page, each column in the details opens to show its definition and owner, its class, what it comes from and what uses it. Picking one lights up its path and names the column on each card. The address keeps it, and Find takes `clean.amount`.
+- A data line's tooltip lists the columns that go along it, as in `email → buyer, sha256`.
+- `note "Rounded to cents"` on a column says what it holds. It's in the details, the table of columns, `diff` and rules.
+- `-o -` writes to standard output. It used to make a file called `-`.
+
 ### Files that may now fail or draw differently
 
+- `trace daily.total up` with `show columns` now lists only the columns on the way, with lines from column to column. It used to list every column of each table.
 - `caption`, `footer`, `border` and `legend` are settings of a drawing now, so a plain `box` can no longer have a property with one of those names. A kind of your own still can.
 - Some files that used to pass now fail, because they gave a wrong answer without saying so:
   - A setting written twice in one block is an error. The last one used to win.

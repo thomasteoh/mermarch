@@ -404,6 +404,7 @@ fn edge(from: Id, to: Id, label: &str, tail: End, head: End, tip: String, at: &S
         volume: 0.0,
         unit: String::new(),
         count: 1,
+        rows: (None, None),
         at: at.clone(),
     }
 }

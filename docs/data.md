@@ -77,6 +77,7 @@ trips = dataset "Trips" {
 |---|---|
 | `key` | After the type, not in braces. This column is part of the primary key |
 | `-> entity` | After the type. This column [identifies something](terms.md), such as a customer |
+| `note` | What it holds, in your own words, such as `"Rounded to cents"` |
 | `unit` | What it's measured in, such as `AUD` or `km` |
 | `means` | The [agreed term](terms.md) it stands for |
 | `null` | What an empty value means. `null yes` says it can be empty and no more, and `null no` that it never is, as when you leave it out |
@@ -87,6 +88,8 @@ trips = dataset "Trips" {
 | `from` | [Where it comes from](lineage.md) |
 | `how` | What's done to it on the way |
 | `masks` | A [class that stops here](personal-data.md) |
+
+`note` is for one column. When several columns share a meaning, write it once as a [term](terms.md) and point them at it with `means`.
 
 A name with a space in it goes in quotes: `"Trip no": string`. Two columns can't share a name, whatever their capitals.
 
@@ -179,7 +182,7 @@ use test
 
 Columns are left off the cards unless you ask, so a drawing of forty tables stays a drawing.
 
-`show columns` puts every column on, with its type, key, unit, class and the entity it points to. The rest, such as `null` and `values`, goes in the [table of columns](#get-the-columns-out). `show keys` puts on only the keys and the columns that point to an entity, which is usually enough to discuss how tables join.
+`show columns` puts every column on, with its type, key, unit, class and the entity it points to. The rest, such as `note`, `null` and `values`, goes in the [table of columns](#get-the-columns-out), and in the details of each column on the [interactive page](interactive.md#look-into-a-column). `show keys` puts on only the keys and the columns that point to an entity, which is usually enough to discuss how tables join.
 
 ```{.mermarch .source file="fleet.mermarch"}
 entity rider "Rider" { means "Someone with an account"; key rider_id }

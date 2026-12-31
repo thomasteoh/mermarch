@@ -11,7 +11,7 @@
 
 use crate::diag::Diagnostic;
 use crate::expr::column_path;
-use crate::kinds::{End, Follow, Line};
+use crate::kinds::{End, Follow, Line, Show, View};
 use crate::meaning;
 use crate::model::*;
 use crate::stage::Stage;
@@ -545,6 +545,10 @@ fn family(m: &Model, i: Id) -> BTreeSet<Id> {
 /// column it goes by what columns say, and only by lines where they say
 /// nothing. For an element it goes by both.
 pub fn trace(m: &Model, of: &Target, up: bool) -> Traced {
+    follow(m, of, up).0
+}
+
+fn follow<'a>(m: &'a Model, of: &Target, up: bool) -> (Traced, Graph<'a>, Walk) {
     let g = Graph::data(m);
     let (mut w, i) = (Walk::default(), of.element);
     let column = of.column.as_ref().and_then(|c| m[i].fields.iter().position(|f| f.name.eq_ignore_ascii_case(c))).map(|k| g.base[i.0 as usize] + k as u32);
@@ -575,7 +579,7 @@ pub fn trace(m: &Model, of: &Target, up: bool) -> Traced {
         lines.extend(g.lines(&after, &before));
     }
     lines.extend(g.mapped(&w));
-    Traced { of: of.clone(), up, found, through, lines: lines.into_iter().collect() }
+    (Traced { of: of.clone(), up, found, through, lines: lines.into_iter().collect() }, g, w)
 }
 
 const REASONS: Way = Way { up: false, whole: true, columns: false };
@@ -628,6 +632,143 @@ pub fn impact(m: &Model, of: &Target) -> Impact {
 pub(crate) struct Shown {
     pub elements: Vec<bool>,
     pub lines: Vec<bool>,
+    pub path: Option<Path>,
+}
+
+/// A column of an element, or the element itself.
+pub(crate) type Spot = (Id, Option<usize>);
+
+/// What tracing one column reached, column by column.
+pub(crate) struct Path {
+    /// The columns to list for each element, by position, and whether each is
+    /// only possible. One with none listed could use any of its columns.
+    pub columns: BTreeMap<Id, Vec<(usize, bool)>>,
+    pub steps: Vec<(Spot, Spot)>,
+    pub through: BTreeSet<Id>,
+    /// Lines known only for whole elements, by where they start and end.
+    pub coarse: BTreeSet<(Id, Id)>,
+    /// Every line that was followed, even when nothing came of it.
+    pub followed: BTreeSet<(Id, Id)>,
+}
+
+impl Path {
+    fn new(t: &Traced, g: &Graph, w: &Walk) -> Self {
+        let place = |i: Id, name: &String| g.m[i].fields.iter().position(|f| f.name == *name);
+        let mut columns: BTreeMap<Id, Vec<(usize, bool)>> = BTreeMap::new();
+        for f in &t.found {
+            let list = columns.entry(f.element).or_default();
+            list.extend(f.columns.iter().filter_map(|c| Some((place(f.element, c)?, f.coarse))));
+            list.extend(f.maybe.iter().filter_map(|c| Some((place(f.element, c)?, true))));
+        }
+        let own = t.of.column.as_ref().and_then(|c| g.m[t.of.element].fields.iter().position(|f| f.name.eq_ignore_ascii_case(c)));
+        columns.entry(t.of.element).or_default().extend(own.map(|k| (k, false)));
+        columns.values_mut().for_each(|l| {
+            l.sort_unstable();
+            l.dedup_by_key(|c| c.0);
+        });
+        let mut steps = BTreeSet::new();
+        for &p in &w.order {
+            let to = g.next.of(p).iter().filter(|(q, h)| matches!(h, Hop::Column | Hop::Whole | Hop::Said(_)) && w.at(*q).is_some());
+            steps.extend(to.filter_map(|(q, _)| Some((g.place(p)?, g.place(*q)?))));
+        }
+        // A line that was followed, but only to columns that all come from
+        // elsewhere, has nothing to show.
+        let mut ends: BTreeSet<u32> = BTreeSet::new();
+        for &p in &w.order {
+            let Some((i, k)) = g.place(p) else { continue };
+            let last = || !g.next.of(leaves(i)).iter().any(|(_, h)| matches!(h, Hop::Line(_)));
+            let open = k.map_or_else(|| g.passes(i) && last(), |k| g.m[i].fields[k].open());
+            if open && w.at(arrives(i)).is_some() {
+                ends.insert(arrives(i));
+            }
+        }
+        let mut todo: Vec<u32> = ends.iter().copied().collect();
+        let mut coarse = BTreeSet::new();
+        let mut near = Vec::new();
+        while let Some(p) = todo.pop() {
+            g.steps(p, Way { up: true, whole: false, columns: true }, &mut near);
+            for &(q, h) in near.iter().filter(|(q, _)| w.at(*q).is_some() && !g.is_column(*q)) {
+                if let (Hop::Line(_), Some(a), Some(b)) = (h, g.place(q), g.place(p)) {
+                    coarse.insert((a.0, b.0));
+                }
+                if ends.insert(q) {
+                    todo.push(q);
+                }
+            }
+        }
+        let followed = g.lines(w, w).filter(|&k| g.told.get(k) != Some(&true)).flat_map(|k| {
+            let (a, b) = g.m.edges[k].flow();
+            [(a, b), (b, a)].into_iter().take(1 + usize::from(g.m.edges[k].both))
+        });
+        let through = t.found.iter().map(|f| f.element).filter(|&i| g.passes(i)).chain(t.through.iter().copied()).collect();
+        Self { followed: followed.collect(), columns, steps: steps.into_iter().collect(), through, coarse }
+    }
+}
+
+/// How data moves between columns, for a page to follow by itself. Element `i`
+/// has two points, `2i` where data arrives and `2i + 1` where it leaves. Its
+/// columns come after those of all elements, in order.
+#[derive(Debug, Default)]
+pub struct Flow {
+    /// From, to, and either the position of a line in `lines` or a reason.
+    pub links: Vec<(u32, u32, i64)>,
+    /// The same, for lines that a formula says more than. Only a question
+    /// about whole elements follows them.
+    pub told: Vec<(u32, u32, i64)>,
+}
+
+impl Flow {
+    /// Between parts of an element or a container.
+    pub const PART: i64 = -1;
+    /// Between columns.
+    pub const COLUMN: i64 = -2;
+    /// Out of a whole dataset into a column.
+    pub const WHOLE: i64 = -3;
+}
+
+/// The flow of a model whose elements are numbered by `order`, or none when it
+/// has no columns. `line` numbers its lines. What joins a column to its own
+/// element is left out, because it follows from the column.
+pub fn flow(m: &Model, order: &[Id], line: impl Fn(usize) -> Option<usize>) -> Option<Flow> {
+    order.iter().any(|&i| !m[i].fields.is_empty()).then_some(())?;
+    let g = Graph::data(m);
+    let mut at: BTreeMap<u32, u32> = BTreeMap::new();
+    let mut n = order.len() as u32 * 2;
+    for (k, &i) in order.iter().enumerate() {
+        at.insert(arrives(i), k as u32 * 2);
+        at.insert(leaves(i), k as u32 * 2 + 1);
+        for c in g.columns(i) {
+            at.insert(c, n);
+            n += 1;
+        }
+    }
+    let mut out = Flow::default();
+    let mut near = Vec::new();
+    for (&p, &a) in &at {
+        // Lines a formula says more than are only in the wider way of walking.
+        g.steps(p, Way { up: false, whole: false, columns: true }, &mut near);
+        let own = |q: u32| g.is_column(p) != g.is_column(q);
+        for &(q, h) in &near {
+            let Some(&b) = at.get(&q) else { continue };
+            match h {
+                Hop::Part if own(q) => {}
+                Hop::Part | Hop::Inside => out.links.push((a, b, Flow::PART)),
+                Hop::Column | Hop::Said(_) => out.links.push((a, b, Flow::COLUMN)),
+                Hop::Whole => out.links.push((a, b, Flow::WHOLE)),
+                Hop::Line(k) => out.links.extend(line(k as usize).map(|k| (a, b, k as i64))),
+            }
+        }
+        for &(q, h) in g.next.of(p) {
+            if let Hop::Line(k) = h
+                && g.told.get(k as usize) == Some(&true)
+                && let (Some(&b), Some(k)) = (at.get(&q), line(k as usize))
+            {
+                out.told.push((a, b, k as i64));
+            }
+        }
+    }
+    out.links.sort_unstable();
+    Some(out)
 }
 
 /// None when the drawing asks for neither. With both, it shows either one.
@@ -636,13 +777,18 @@ pub(crate) fn shown(m: &Model) -> Option<Shown> {
     if ask.trace.is_none() && ask.why.is_none() {
         return None;
     }
-    let mut out = Shown { elements: vec![false; m.elements.len()], lines: vec![false; m.edges.len()] };
+    let mut out = Shown { elements: vec![false; m.elements.len()], lines: vec![false; m.edges.len()], path: None };
     let mut keep = |ids: &mut dyn Iterator<Item = Id>, lines: &[usize]| {
         ids.for_each(|i| out.elements[i.0 as usize] = true);
         lines.iter().for_each(|&k| out.lines[k] = true);
     };
+    let mut path = None;
     if let Some(a) = &ask.trace {
-        let t = trace(m, &a.of, a.up);
+        let (t, g, w) = follow(m, &a.of, a.up);
+        let cards = matches!(ask.view, None | Some(View::Flow | View::Layers | View::Board));
+        if a.of.column.is_some() && ask.why.is_none() && ask.show.contains(&Show::Columns) && cards {
+            path = Some(Path::new(&t, &g, &w));
+        }
         keep(&mut t.found.iter().map(|f| f.element).chain(t.through).chain([a.of.element]), &t.lines);
     }
     if let Some(t) = &ask.why {
@@ -667,6 +813,7 @@ pub(crate) fn shown(m: &Model) -> Option<Shown> {
         }
     }
     out.elements[0] = true;
+    out.path = path;
     Some(out)
 }
 
@@ -681,6 +828,29 @@ const MARK: usize = 100;
 pub(crate) fn infer(s: &mut Stage) {
     mark(s);
     join(s);
+}
+
+/// A line for data that only the columns say moves.
+pub(crate) fn data(from: Id, to: Id, why: String, at: &crate::diag::Span) -> Edge {
+    Edge {
+        from,
+        to,
+        relation: "data".into(),
+        line: Line::Data,
+        label: Default::default(),
+        head: Line::Data.head(),
+        tail: End::None,
+        both: false,
+        tip: Default::default(),
+        status: None,
+        origin: Origin::Inferred { why },
+        weight: 0,
+        volume: 0.0,
+        unit: String::new(),
+        count: 1,
+        rows: (None, None),
+        at: at.clone(),
+    }
 }
 
 /// The steps that looking for missing lines may take.
@@ -718,24 +888,7 @@ fn join(s: &mut Stage) {
                 break;
             }
             let why = format!("`{}` comes from `{}`", short(&column_path(m, *b, *k)), short(&f.from[*n].path));
-            all.push(Edge {
-                from: *a,
-                to: *b,
-                relation: "data".into(),
-                line: Line::Data,
-                label: Default::default(),
-                head: Line::Data.head(),
-                tail: End::None,
-                both: false,
-                tip: Default::default(),
-                status: None,
-                origin: Origin::Inferred { why },
-                weight: 0,
-                volume: 0.0,
-                unit: String::new(),
-                count: 1,
-                at: f.at.clone(),
-            });
+            all.push(data(*a, *b, why, &f.at));
         }
     }
     if let Some(at) = short_of {

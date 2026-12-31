@@ -150,6 +150,12 @@ trace daily.average up
 show columns
 ```
 
+With `show columns`, a card lists only the columns on the way, and lines go from column to column. `clean.buyer` isn't there, because the average has nothing to do with it. A column made from its neighbour says so in words, and a card with `perhaps` on it has columns that nobody has traced.
+
+Lines meet columns only when the flow goes to the right, so that's the way it's drawn unless you say otherwise. With `direction down`, or in another view, the cards still list only those columns and the lines join the cards. `row` and `column` have no say in a drawing of one column. Leave out `show columns` for the tables alone.
+
+On the [interactive page](interactive.md#look-into-a-column) you can follow any column without writing a `trace` at all.
+
 Put it in a [named view](traces.md) to keep it with the file. For a path you want to narrate, step by step, write a [trace](traces.md) of your own.
 
 ## See what a change would touch

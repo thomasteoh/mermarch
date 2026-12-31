@@ -825,3 +825,28 @@ fn an_option_with_nothing_to_do_is_refused() {
         assert_eq!(d.list(), ["a.mermarch"], "{args}");
     }
 }
+
+/// `-` is standard output, and never a file with that name.
+#[test]
+fn a_dash_is_standard_output() {
+    let d = Dir::new("dash");
+    d.put("a.mermarch", GOOD);
+    let (plain, dash) = (run(&d.0, &["render", "a.mermarch"]), run(&d.0, &["render", "a.mermarch", "-o", "-"]));
+    assert!(dash.code == 0 && dash.out == plain.out && d.list() == ["a.mermarch"], "{:?}", d.list());
+}
+
+#[test]
+fn a_columns_note_is_in_the_table_the_diff_and_the_rules() {
+    let d = Dir::new("notes");
+    d.put(
+        "a.mermarch",
+        "a = dataset \"A\" { x: int { note \"Rounded to cents\" } }\nrule r \"R\" {\n  for c in every column\n  needs c.note\n  says \"{c.path} has no note\"\n}\n",
+    );
+    d.put("b.mermarch", "a = dataset \"A\" { x: int }\n");
+    let r = run(&d.0, &["table", "columns", "a.mermarch"]);
+    assert!(r.out.contains("Rounded to cents"), "{}{}", r.out, r.err);
+    let r = run(&d.0, &["check", "a.mermarch"]);
+    assert_eq!(r.code, 0, "{}", r.err);
+    let r = run(&d.0, &["diff", "a.mermarch", "b.mermarch"]);
+    assert!(r.out.contains("note"), "{}{}", r.out, r.err);
+}

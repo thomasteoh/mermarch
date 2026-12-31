@@ -3,7 +3,7 @@
 use mermarch_core::concepts;
 use mermarch_core::eval::say_amount;
 use mermarch_core::kinds::{End, Status};
-use mermarch_core::{Id, Model, Reference, Rich, Run};
+use mermarch_core::{Id, Model, Reference, Rich, Run, lineage};
 use serde::Serialize;
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
@@ -84,17 +84,81 @@ pub struct Element<'a> {
     unit: &'a str,
 }
 
-#[derive(Serialize)]
+#[derive(Default, Serialize)]
 struct Column<'a> {
     name: &'a str,
     #[serde(rename = "type")]
     kind: &'a str,
     #[serde(skip_serializing_if = "none")]
     unit: &'a str,
-    #[serde(skip_serializing_if = "String::is_empty")]
-    means: String,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     key: bool,
+    #[serde(skip_serializing_if = "none")]
+    note: &'a str,
+    /// The term it stands for, by position.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    term: Option<usize>,
+    /// What it identifies.
+    #[serde(skip_serializing_if = "none")]
+    entity: &'a str,
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    values: &'a [String],
+    #[serde(skip_serializing_if = "none")]
+    null: &'a str,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    balance: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    watermark: bool,
+    /// Each with whether it only follows from where the column comes from.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    classes: Vec<(&'a str, bool)>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    masks: Vec<&'a str>,
+    #[serde(skip_serializing_if = "none")]
+    how: &'a str,
+    /// Whether nothing says where it comes from.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    open: bool,
+}
+
+/// An agreed word, for the columns that stand for it.
+#[derive(Serialize)]
+pub struct Meaning<'a> {
+    label: &'a str,
+    #[serde(skip_serializing_if = "none")]
+    means: &'a str,
+    #[serde(skip_serializing_if = "none")]
+    owner: &'a str,
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    also: &'a [String],
+}
+
+pub fn meanings(m: &Model) -> Vec<Meaning<'_>> {
+    m.terms.iter().map(|t| Meaning { label: &t.label, means: &t.means, owner: &t.owner, also: &t.also }).collect()
+}
+
+/// How data moves between columns, packed like a view's lists.
+#[derive(Serialize)]
+pub struct Flow {
+    links: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    told: String,
+    /// Lines that only say what the columns do, by position.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    made: Vec<usize>,
+}
+
+/// Which connections the page knows, by their position in the model.
+fn known<'a, 'b>(m: &'a Model, at: &'b BTreeMap<Id, usize>) -> impl Iterator<Item = (usize, &'a mermarch_core::Edge)> + use<'a, 'b> {
+    m.edges.iter().enumerate().filter(|(_, e)| at.contains_key(&e.from) && at.contains_key(&e.to))
+}
+
+pub fn flow(m: &Model, order: &[Id], at: &BTreeMap<Id, usize>) -> Option<Flow> {
+    let place: BTreeMap<usize, usize> = known(m, at).enumerate().map(|(n, (k, _))| (k, n)).collect();
+    let f = lineage::flow(m, order, |k| place.get(&k).copied())?;
+    let pack = |l: Vec<(u32, u32, i64)>| super::pieces::numbers(l.into_iter().flat_map(|(a, b, k)| [i64::from(a), i64::from(b), k]), 3);
+    let made = known(m, at).enumerate().filter(|(_, (_, e))| e.origin.is_inferred()).map(|(n, _)| n).collect();
+    Some(Flow { links: pack(f.links), told: pack(f.told), made })
 }
 
 #[derive(Serialize)]
@@ -166,9 +230,24 @@ pub fn elements<'a>(m: &'a Model, order: &[Id], at: &BTreeMap<Id, usize>, refs: 
         }
     }
     let column = |f: &'a mermarch_core::Field| {
-        let means = term(&f.term);
-        let means = if means.is_empty() && !f.entity.is_empty() { format!("identifies {}", f.entity) } else { means.to_string() };
-        Column { name: &f.name, kind: &f.kind, unit: &f.unit, means, key: f.key }
+        let class = |c: &'a str| m.class(c).map_or(c, |c| c.label.as_str());
+        Column {
+            name: &f.name,
+            kind: &f.kind,
+            unit: &f.unit,
+            key: f.key,
+            note: &f.note,
+            term: m.terms.iter().position(|t| t.name == f.term),
+            entity: m.entity(&f.entity).map_or(f.entity.as_str(), |n| &n.label),
+            values: &f.values,
+            null: &f.null,
+            balance: f.balance,
+            watermark: f.watermark,
+            classes: f.classes.iter().map(|c| (class(&c.class), c.origin.is_inferred())).collect(),
+            masks: f.masks.iter().map(|c| class(c)).collect(),
+            how: &f.how,
+            open: f.open(),
+        }
     };
     let element = |&i: &Id| {
         let e = &m[i];
@@ -221,7 +300,7 @@ pub fn extras(m: &Model, base: usize) -> Vec<Element<'_>> {
             owner: &n.owner,
             domain: &n.domain,
             parent: domains.iter().position(|d| **d == *n.domain).map(|i| first + i),
-            fields: n.key.iter().map(|k| Column { name: k, kind: "", unit: "", means: String::new(), key: true }).collect(),
+            fields: n.key.iter().map(|k| Column { name: k, key: true, ..Column::default() }).collect(),
             ..Element::default()
         })
         .chain(terms)
@@ -290,9 +369,8 @@ pub fn walks<'a>(m: &'a Model, at: &BTreeMap<Id, usize>) -> Vec<Walk<'a>> {
 }
 
 pub fn links<'a>(m: &'a Model, at: &BTreeMap<Id, usize>) -> Vec<Link<'a>> {
-    m.edges
-        .iter()
-        .filter_map(|e| {
+    known(m, at)
+        .filter_map(|(_, e)| {
             Some(Link {
                 from: *at.get(&e.from)?,
                 to: *at.get(&e.to)?,
